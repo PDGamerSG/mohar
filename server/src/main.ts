@@ -16,9 +16,14 @@ if (!master) {
 const [db, graph] = await Promise.all([openStore(), openGraph()]);
 // Behind the host's proxy the client address is the last entry the proxy added.
 const hops = Number(process.env.PROXY_HOPS ?? 0);
+let seen = false; // Log once how many addresses the proxies add, so PROXY_HOPS can be set right. No address is logged.
 const { app, close } = createApp({
   db, graph, vault: new Vault(master), ...(process.env.MQTT_URL && { mqttUrl: process.env.MQTT_URL }),
-  ip: (c) => (hops && c.req.header("x-forwarded-for")?.split(",").at(-hops)?.trim()) || getConnInfo(c).remote.address || "unknown",
+  ip: (c) => {
+    const chain = c.req.header("x-forwarded-for")?.split(",") ?? [];
+    if (chain.length && !seen) { seen = true; console.log(`Forwarded addresses: ${chain.length}. PROXY_HOPS is ${hops}.`); }
+    return (hops && chain.at(-hops)?.trim()) || getConnInfo(c).remote.address || "unknown";
+  },
 });
 const server = serve({ fetch: app.fetch, port: Number(process.env.PORT ?? 8787) }, (i) => console.log(`Mohar on http://localhost:${i.port} | ${db.kind} | graph ${graph.engine}`));
 for (const s of ["SIGINT", "SIGTERM"] as const) process.once(s, () => { server.close(); void close().finally(() => process.exit(0)); });
