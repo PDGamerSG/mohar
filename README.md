@@ -6,6 +6,8 @@ In July 2026, people used a free phone app to switch off e-rickshaw batteries ov
 
 Mohar makes a financed battery obey only sealed commands. The battery checks each seal itself, never cuts power while the vehicle is moving, and turns back on when the driver pays by UPI, even with no network.
 
+The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. If the company disappears, the battery keeps working.
+
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Lender console with a fleet of simulated batteries](docs/images/console.png)
@@ -30,28 +32,48 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 1. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
 2. Skip three days. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
 3. Open the driver page and pay. The power returns.
-4. Scan the QR code with another phone and attack. Battery DL-ER-0430 is an ordinary one and stops. The sealed ones refuse.
-5. Press **Send firmware that crashes** and skip three hours. One battery tries it, goes back to its old version, and the rollout stops by itself.
-6. Download the evidence file and open it at `/verify`. Then backdate one warning and check it again.
+4. Press **Send the same stop to all four**. A battery, a water pump, an electricity meter and an oxygen machine each answer in their own way.
+5. Press **Drill: a thief has every lender key**. Nothing stops.
+6. Scan the QR code with another phone and attack. Battery DL-ER-0430 is an ordinary one and stops. The sealed ones refuse.
+7. Press **Send firmware that crashes** and skip three hours. One battery tries it, goes back to its old version, and the rollout stops by itself.
+8. Download the evidence file and open it at `/verify`. Then backdate one warning, or hide one entry, and check it again.
 
 ## What it does
 
 **On the battery** (`firmware/`, C99, one source for ESP32, WebAssembly and native tests)
 
 - Checks an Ed25519 seal on every command, plus battery number, expiry, a counter against replays, and the role of the key. A payments key cannot pause a battery.
-- Cuts power in one place only, after the vehicle has been parked for two minutes. A broken sensor or ten seconds of silence counts as moving.
-- Refuses any limit with less than 48 hours' notice, measured from delivery. A pause sealed before the latest payment is refused.
+- Refuses any limit that the lender signed without the guardian. A new lender key and new firmware need two signatures as well.
+- Cuts power in one place only, after the vehicle has been parked for two minutes with the key off, between 10 am and 5 pm. Standing in traffic with the key on does not count as parked for the first 30 minutes. A broken sensor counts as moving.
+- Refuses any limit with less than 48 hours' notice, counted in hours the battery was awake. Refuses any limit inside time already paid for.
+- Is never stopped by silence. If nobody pays and nobody sends anything, it slows down after the grace period and stays on.
 - Works with no network: 9-digit backup codes, and a four-hour emergency unlock every 30 days.
 - Accepts new firmware only if it is sealed, unchanged and newer. It installs while parked, and undoes itself if the new version does not report healthy in ten minutes.
 - Raises an alarm at 60 °C or a 10 °C rise in a minute, and refuses charging. It does not cut the ride. The battery's own protection circuit stays in charge of the cells.
 - Keeps a chained log and signs it with a key made on the battery. A copied label cannot sign.
+
+**The same agent on other machines**
+
+| Machine | When it may stop |
+| --- | --- |
+| Battery | Parked two minutes with the key off, 10 am to 5 pm |
+| Water pump | Ten minutes idle, never during a watering turn, 10 am to 5 pm |
+| Electricity meter | 10 am to 2 pm, never on Sunday |
+| Care machine, such as an oxygen concentrator | Never. It accepts no limit at all, and an unknown machine type is treated this way |
+
+**The guardian** (`server/src/guardian.ts`)
+
+- Holds its own key. It signs a limit only against a fresh report signed by the machine itself, and only if that report shows enough unpaid days.
+- Keeps its own count: at most a tenth of the fleet, or three machines, in 24 hours.
+- On its own it can only help a driver: protect during a dispute, a promise to pay or a medical need, and free every machine if the company disappears.
 
 **In the cloud** (`server/`, TypeScript)
 
 - A rules engine in plain code decides. The vault seals only decisions made by that engine.
 - Rentals can be limited after 2 days late. On a loan, a speed cap needs 30 days, and a pause needs 60 days and a week of the speed cap first.
 - Fleet brake: at most a tenth of the fleet (or three batteries) can be limited in a day, and one button takes every planned limit back.
-- A dispute, a promise to pay or a warning that cannot be delivered lifts the limit.
+- A dispute or a promise to pay lifts the limit and blocks new ones. A warning that cannot be delivered lifts the limit too. A battery with no network hears this only when the driver's phone carries the message to it.
+- A machine that is offline cannot be limited, because the guardian needs its fresh report.
 - If power returns more than an hour after payment, or a limit was wrong, the driver is credited ₹250 for each started hour.
 - The lender sees a driver's place to about 1 km. The exact place opens only during a removal alarm, and that is logged.
 - Firmware goes to one battery, then four, then the rest. A failure stops it.
@@ -64,8 +86,8 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 **For everyone else**
 
-- `/battery`: is this battery genuine, and how was it used? The browser checks the signatures.
-- `/verify`: check a lender's evidence file without uploading it. The same check runs offline with `npm run verify -- file.json`.
+- `/battery`: is this machine genuine, and how was it used? The browser checks the signatures.
+- `/verify`: check a lender's evidence file without uploading it. It finds changed entries, entries hidden as "about somebody else", and commands the machine obeyed that the lender did not show. The same check runs offline with `npm run verify -- file.json`.
 
 ## How a command travels
 
@@ -76,9 +98,11 @@ rules engine      plain code; returns a decision with every rule it checked
       |
 vault             seals that decision for one battery, with a counter and an expiry
       |
+guardian          for a limit: reads the battery's own report, then signs too, or refuses
+      |
 any carrier       MQTT, or the driver's own phone; none of them is trusted
       |
-battery agent     checks the seal, the counter, the role and the notice
+battery agent     checks both seals, the counter, the role, the notice and the paid time
       |
 two minutes parked, then the switch moves
 ```
@@ -99,12 +123,12 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 
 | Real | Simulated |
 | --- | --- |
-| Battery agent, seals, codes, log chain | Vehicles, motion, cells and temperatures |
-| Rules engine, vault, audit log, evidence check | Bluetooth radio (an HTTP endpoint anyone can reach) |
+| Battery agent, seals, codes, log chain | Vehicles, pumps, meters, motion, cells and temperatures |
+| Rules engine, vault, guardian checks, audit log, evidence check | Bluetooth radio (an HTTP endpoint anyone can reach) |
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
 
-The ESP32 sketch compiles (995,925 bytes of flash, 75%). It has **not** been run on a board or in Wokwi yet, so its signature-check time is unknown. Firmware updates are not wired up on the ESP32.
+The first version of the ESP32 sketch compiled (995,925 bytes of flash, 75%). The current version has been checked for syntax only, not compiled with the ESP32 tools. Neither has been run on a board or in Wokwi, so the signature-check time is unknown. Firmware updates are not wired up on the ESP32.
 
 ## Tests
 
@@ -120,22 +144,26 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 
 | What | Result |
 | --- | --- |
-| Hostile commands against the native agent | 2,700 sent, 0 accepted |
+| Hostile commands against the native agent | 4,200 sent, 0 accepted |
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
-| `npm run attack -- 2000`, 11 kinds of attack | 22,000 sent, 0 got through |
-| Server tests | 52 passed on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 51 pass and one is skipped |
-| Sealing in the cloud, one process | about 2,600 commands a second |
+| `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
+| Server tests | 60 passed on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 59 pass and one is skipped |
+| Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
 These are software tests we wrote ourselves. They are not a certificate.
 
 ## Limits you should know
 
-- All signing keys come from one master secret in this prototype, including the key meant to stay offline. A real deployment needs a hardware module and a separate offline root key.
+- All signing keys come from one master secret in this prototype, including the key meant to stay offline. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware module, a separate offline root key, and a guardian run by somebody else, such as an ombudsman or a drivers' union.
+- A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.
+- The guardian checks that every battery gets the same firmware image. It does not check what is in the image.
+- If the guardian disappears, no new limit is possible. We chose that it fails towards the driver.
 - Someone with tools can bypass any electronic switch by rewiring the cells. Mohar can raise an alarm, not prevent that.
 - Anyone near the keypad can lock it for an hour with five wrong codes. Payment over the network still works during that time.
 - The battery's clock never runs backwards, but a forged time source could push it forward. Time messages carry a code made with the battery's secret for this reason.
 - Whether a lender may limit a vehicle someone lives on is not settled law. Mohar's rules are a floor we chose.
+- The idea of a notice before a cut is not ours. Nevada law already asks lenders for 48 hours' notice and no cut while driving ([NRS 598.9715](https://nevada.public.law/statutes/nrs_598.9715)). Mohar makes the battery enforce it.
 
 ## Rules we looked at
 

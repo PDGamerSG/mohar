@@ -21,9 +21,9 @@ const KINDS = ["battery", "pump", "meter", "care"];
 export async function checkPassport(x, nonce) {
   const key = hex(x.devicePublicKey), r = hex(x.report), n = (i) => u32(r, 22 + 4 * i);
   const checks = [
-    row("The registry vouches for this battery's key", await certified(x, x.registryKey)),
-    row("The battery holds that key right now", x.nonce === nonce && await signed(key, join(enc.encode("MHRWHO"), idBytes(x.pack), hex(nonce)), hex(x.proof)), "It signed a random number this page made up a moment ago."),
-    row("The battery signed this record itself", r.length === 66 && idText(r.slice(0, 6)) === "MHRPAS" && idText(r.slice(6, 22)) === x.pack && await signed(key, r, hex(x.signature))),
+    row("The registry vouches for this machine's key", await certified(x, x.registryKey)),
+    row("The machine holds that key right now", x.nonce === nonce && await signed(key, join(enc.encode("MHRWHO"), idBytes(x.pack), hex(nonce)), hex(x.proof)), "It signed a random number this page made up a moment ago."),
+    row("The machine signed this record itself", r.length === 66 && idText(r.slice(0, 6)) === "MHRPAS" && idText(r.slice(6, 22)) === x.pack && await signed(key, r, hex(x.signature))),
   ];
   return {
     genuine: checks.every((c) => c.ok), checks,
