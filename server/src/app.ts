@@ -16,8 +16,8 @@ import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css" };
-const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
 export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
@@ -87,7 +87,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
   for (const [path, file] of Object.entries(PAGES))
-    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": "no-cache" }));
+    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": file.endsWith("woff2") ? "public, max-age=604800" : "no-cache" }));
 
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
   app.get("/api/capabilities", (c) => c.json({
@@ -98,7 +98,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.get("/api/selftest", (c) => { limit(`self:${ip(c)}`, 10, 60_000); return c.json(selfTest(vault)); });
 
   app.post("/api/rooms", async (c) => {
-    limit(`room:${ip(c)}`, 12, 3_600_000);
+    limit(`room:${ip(c)}`, 40, 3_600_000); // a hall full of visitors shares one address
     if (rooms.size >= MAX_LIVE) throw new HTTPException(503, { message: "The demo is full. Try again in a few minutes." });
     const abc = "abcdefghijkmnpqrstuvwxyz23456789", id = [...randomBytes(10)].map((b) => abc[b % 32]).join("");
     const r = attach(Room.create(id, trust));

@@ -10,7 +10,7 @@ The lender cannot stop it alone either. A limit needs a second signature from an
 
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
-![Lender console with a fleet of simulated batteries](docs/images/console.png)
+![Guided story: an order needs two seals before the battery accepts it](docs/images/story.png)
 
 ## Try it
 
@@ -23,13 +23,13 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787 and press **Start demo fleet**. No account or key is needed. Features that need an outside service fall back, and the home page lists what is live and what is simulated.
+Open http://localhost:8787. The home page is a guided story in eight steps. The drawing is an illustration, and every answer beside it comes from the real battery code. Press the buttons, or press **Play the whole story**. No account or key is needed. Features that need an outside service fall back, and the home page lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
-### Two-minute tour
+### Take over the fleet yourself
 
-1. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
+1. Press **Start demo fleet** on the home page. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
 2. Skip three days. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
 3. Open the driver page and pay. The power returns.
 4. Press **Send the same stop to all four**. A battery, a water pump, an electricity meter and an oxygen machine each answer in their own way.
@@ -114,7 +114,7 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/src` | Battery agent and its WebAssembly surface |
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
-| `web` | Working pages and `checks.js`, the shared verifier |
+| `web` | Guided story, working pages, and `checks.js`, the shared verifier |
 | `scripts` | Attack run, benchmark, separate device, evidence check |
 
 Postgres holds rooms, payments and the log. Without a server, an embedded Postgres is used. Neo4j groups refused commands into attack campaigns and traces removed batteries; without it, the same questions are answered in memory.
@@ -175,6 +175,8 @@ These are software tests we wrote ourselves. They are not a certificate.
 ## Disclosures
 
 **Made before Round 2:** the concept, the Round 1 deck, and a small JavaScript model of the battery logic (19 December 2026). None of that code is in this repository. The battery agent was written again in C, and everything else here is new.
+
+**Font:** [Anek](https://github.com/EkType/Anek) by Ek Type (SIL Open Font Licence, in `web/fonts`).
 
 **Open source used:** [Monocypher](https://monocypher.org) 4.0.2 (BSD-2-Clause or CC0, copied into `firmware/vendor`), Hono, `@hono/node-server`, MQTT.js, node-postgres, node-qrcode and Zod (MIT), PGlite, the Neo4j driver and the Anthropic SDK (Apache-2.0). The ESP32 sketch uses Arduino-ESP32 and PubSubClient. Tests use Aedes.
 

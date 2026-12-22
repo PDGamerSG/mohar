@@ -1,25 +1,57 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
-<header class="top"><strong>Mohar</strong><span>Every command, sealed.</span></header>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar: a battery that stops only on a sealed order</title><meta name="description" content="Walk through how Mohar keeps strangers, thieves and even the lender from stopping an e-rickshaw."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/story.css"></head><body>
+<header class="top"><strong>Mohar</strong><nav><a href="#story">How it works</a><a href="#built">What we built</a><a href="#tests">Test it</a></nav><button id="play">Play the whole story</button></header>
+
+<div id="story">
+<div class="intro"><div><h1>A battery that stops only on a sealed order</h1><p>In July 2026, strangers stopped moving e-rickshaws with a free phone app. Press the buttons to see what we built instead. The drawing is an illustration. Every answer comes from the real battery code.</p></div></div>
+
+<svg id="scene" viewBox="360 0 720 400" preserveAspectRatio="xMidYMax meet" role="img" aria-label="A Delhi street with an e-rickshaw between a lender's office and a guardian's office">
+<defs>
+<g id="rick">
+  <path class="roof" d="M-134-150q0-18 18-18H52q20 0 30 16l6 12h-222z"/><path class="fringe" d="M-134-140h222v5l-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7z"/>
+  <path class="post" d="M-124-138v60M-22-138v66M82-140l16 50"/>
+  <g class="people"><path class="shirt2" d="M-92-72v-26q0-14 15-14t15 14v26z"/><circle class="skin" cx="-77" cy="-122" r="11"/><path class="hair" d="M-88-122a11 11 0 0 1 22-2q-8-5-22 2z"/>
+  <path class="shirt" d="M-2-68v-30q0-14 16-14 14 0 15 13l33 8-2 8-33-3v18z"/><circle class="skin" cx="16" cy="-122" r="11"/><path class="hair" d="M5-122a11 11 0 0 1 22-3q-9-4-22 3z"/></g>
+  <path class="seat" d="M-122-104q8-2 10 8l4 24h52v10h-66zM-10-72h46v10h-46z"/>
+  <path class="body" d="M-130-78h16v24h84v-8h72l12 20h2l4-50h38q14 4 19 32l3 26H-130z"/>
+  <path class="stripe" d="M-130-46h249l1 8h-250z"/><path class="bar" d="M58-94l10-8M62-92v-20"/><circle class="light" cx="112" cy="-72" r="7"/>
+  <g class="wheel" transform="translate(-84 -19)"><g><circle r="19"/><path d="M-13 0h26M0-13v26"/></g></g><g class="wheel" transform="translate(94 -19)"><g><circle r="19"/><path d="M-13 0h26M0-13v26"/></g></g>
+</g>
+<g id="stampm"><circle r="25"/><circle r="20"/><text y="7">मोहर</text></g>
+<g id="stampg"><rect x="-34" y="-15" width="68" height="30" rx="4"/><text y="6">Guardian</text></g>
+</defs>
+<rect class="sky" x="-1200" width="3840" height="400"/><circle class="sun" cx="1130" cy="66" r="30"/>
+<path class="far" d="M-1200 292v-70h90v-50h64v36h80v-64h56v90h74v-48h90v58h66v-84h48v44h84v88zM1560 292V200h80v-46h66v70h84v-40h60v-36h70v82h76v-30h64v92zM-420 292v-94h60v-30h84v56h70v-36h90v104z"/>
+<path class="far" d="M0 292V190h70v-26h60v40h54v-66h72v44h52v110zM1100 292V170h64v-38h58v60h70v-30h60v44h88v86z"/>
+<path class="far" d="M560 292V206h36v-20h40v34h40v-52q24-34 48 0v44h46v-26h44v36h50v70z"/>
+<g class="street">
+  <g class="office" id="lender"><path d="M392 292V150h156v142z"/><path class="sign" d="M384 142h172v34H384z"/><text x="470" y="166">Lender</text><path class="glass" d="M408 192h54v36h-54zM478 192h54v36h-54zM408 242h54v50h-54z"/></g>
+  <g class="office guard" id="guardian"><path d="M892 292V150h156v142z"/><path class="sign" d="M884 142h172v34H884z"/><text x="970" y="166">Guardian</text><path class="glass" d="M908 192h54v36h-54zM978 192h54v36h-54zM978 242h54v50h-54z"/></g>
+</g>
+<path class="kerb0" d="M-1200 288h3840v14h-3840z"/><path class="kerb1" d="M-1200 295h3840"/>
+<path class="road" d="M-1200 302h3840v98h-3840z"/><path class="lane" d="M-1200 360h4000"/>
+<g class="street">
+  <g id="bus"><path class="busb" d="M-250-150h226q20 0 22 20l4 106H-250z"/><path class="glass" d="M-236-134h44v42h-44zM-182-134h44v42h-44zM-128-134h44v42h-44zM-60-134h38q14 0 15 14l2 32h-55z"/><path class="busl" d="M-250-70H0v10h-250z"/><circle r="22" cx="-200" cy="-22"/><circle r="22" cx="-44" cy="-22"/></g>
+  <g id="vehicle" transform="translate(720 352)"><g class="bob"><use href="#rick"/><g id="batt"><rect x="-66" y="-68" width="62" height="32" rx="4"/><path d="M-33-64l-9 13h8l-3 11 11-14h-8l4-10z"/></g></g></g>
+  <g id="stranger" transform="translate(500 352)"><path class="dark" d="M-14-4v-52q0-18 16-18t16 18v52h-11v-34h-9v34z"/><circle class="skin" cx="2" cy="-86" r="11"/><path class="dark" d="M-11-88a13 13 0 0 1 26 0h6v4h-32z"/><path class="arm" d="M12-62l22-8"/><rect class="phone" x="32" y="-84" width="10" height="18" rx="2"/></g>
+  <g id="nonet" transform="translate(820 176)"><path d="M-16 6v-6M-5 6v-13M6 6v-20M17 6v-28M-22 10l46-36"/></g>
+  <text id="plate" x="720" y="390"></text>
+</g>
+<g id="machines"></g><g id="fleet24"></g><g id="chain"></g>
+<rect class="night" x="-1200" width="3840" height="400"/>
+<g id="sky-clock" transform="translate(720 34)"><text id="clock"></text></g>
+<g id="slip"><rect x="-58" y="-36" width="116" height="72" rx="3"/><text id="slipt" y="-14"></text><g id="s1" transform="translate(-30 14) rotate(-12) scale(.8)"><use href="#stampm"/></g><g id="s2" transform="translate(24 16) rotate(6) scale(.78)"><use href="#stampg"/></g><path id="cross" d="M-40-24l80 48M40-24l-80 48"/></g>
+</svg>
+
+<ol id="steps" aria-label="Steps of the story"></ol>
+<div class="panel"><div class="words"><h2 id="title" tabindex="-1"></h2><p id="text"></p><div class="row" id="acts"></div><p class="say" id="say" role="status"></p></div><div class="answer" id="answer" aria-live="polite"></div></div>
+</div>
+
 <main>
-<h1>In July 2026, strangers stopped moving e-rickshaws with a free phone app.</h1>
-<p class="big">Mohar makes a financed battery obey only sealed commands, and never cuts power while the vehicle is moving. Drivers unlock it by paying rent on UPI, online or offline.</p>
-<p>The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not paid for. The battery checks all of this itself. If the company disappears, the battery keeps working.</p>
-<section><h2>Start a private demo fleet</h2><p>You get 24 simulated batteries in Delhi, a solar pump, an electricity meter and an oxygen machine, a lender console, driver pages, and a page for attacking them from another phone.</p>
-<div class="row"><button class="main" id="start">Start demo fleet</button><span class="say" id="say" role="status"></span></div></section>
-<section><h2>Attack the battery software now</h2><p>Runs forged, replayed, changed and random commands against the same agent code that builds for ESP32.</p>
-<div class="row"><button id="test">Run self-test</button><span class="say" id="tsay" role="status"></span></div><div id="result" class="scroll"></div></section>
-<section><h2>Check us</h2><p>Got an evidence file from a lender? <a href="/verify">Check it in your browser</a>. Nothing is uploaded.</p></section>
-<section><h2>What is real and what is simulated</h2><div id="caps">Loading…</div></section>
+<div id="built"><h2 class="head">What we built</h2><p class="lede">Follow an order from the lender to the battery. At every stop, something can refuse it.</p><div id="map"></div></div>
+<div id="tests"><h2 class="head">Test it yourself</h2>
+<div class="duo"><div><h3>Attack the battery code now</h3><p>Sends forged, replayed, changed and random orders to the same code that we build for the ESP32 chip.</p><div class="row"><button id="test">Run self-test</button><span class="say" id="tsay" role="status"></span></div></div>
+<div><h3>Take over a demo fleet</h3><p>You get 24 simulated batteries, a water pump, a power meter and an oxygen machine. Be the lender, the driver or the attacker.</p><div class="row"><button class="main" id="start">Start demo fleet</button><a class="button" href="/verify">Check an evidence file</a><span class="say" id="ssay" role="status"></span></div></div></div>
+<div id="result" class="scroll"></div>
+<h3>What is real and what is simulated</h3><div id="caps">Loading…</div></div>
 </main>
-<script type="module">
-import { h, $, show, api, guard } from "/app.js";
-$("#start").onclick = guard("#say", async () => { $("#say").textContent = "Starting…"; const r = await api("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}`; });
-$("#test").onclick = guard("#tsay", async () => {
-  $("#tsay").textContent = "Running…"; const r = await api("/api/selftest");
-  $("#tsay").textContent = r.passed ? "Passed" : "Failed"; $("#tsay").className = `say ${r.passed ? "ok" : "bad"}`;
-  show("#result", h("table", {}, h("thead", {}, h("tr", {}, ...["Area", "Attack", "Sent", "Got through", "Last answer"].map((x) => h("th", {}, x)))), h("tbody", {}, ...r.rows.map((x) => h("tr", {}, h("td", {}, x.area), h("td", {}, x.attack), h("td", {}, x.sent), h("td", { class: x.accepted ? "bad" : "ok" }, x.accepted), h("td", {}, x.example))))),
-    h("p", {}, `One-hour ride with a stop already due: ${r.motion.cutWhileMoving ? "power was cut while moving" : "power stayed on"}. Power went off ${r.motion.cutAfterParkedSeconds} seconds after parking.`), h("p", { class: "soft" }, `${r.note} Not tested: ${r.notTested.join(" ")}`));
-});
-const c = await api("/api/capabilities"), li = (a, b) => h("li", {}, h("b", {}, a + ": "), b);
-show("#caps", h("ul", {}, li("Real code", "battery agent, seals, rules engine, audit log, offline codes"), li("Database", c.database), li("Graph", c.graph), li("Payments", c.payments === "simulated" ? "simulated UPI" : "Razorpay test mode"), li("Speech", c.speech.join(", then ") || "browser voice"), li("Advisor", c.advisor ? "Claude, read-only" : "fixed summary"), li("Separate devices", c.mqtt ? `MQTT, ${c.mqtt.connected ? "connected" : "not connected"}` : "off"), li("Simulated", c.simulated.join(", "))));
-</script></body></html>
+<script type="module" src="/story.js"></script></body></html>
