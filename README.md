@@ -122,7 +122,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 11 kinds of attack | 22,000 sent, 0 got through |
-| Server tests | 50 passed. The Neo4j comparison test needs a Neo4j server |
+| Server tests | 51 passed on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 50 pass and one is skipped |
 | Sealing in the cloud, one process | about 2,600 commands a second |
 
 These are software tests we wrote ourselves. They are not a certificate.
