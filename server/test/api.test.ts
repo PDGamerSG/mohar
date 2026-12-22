@@ -25,7 +25,7 @@ const driverKey = async (id: string) => (await con(`/packs/${id}/driver-link`, {
 before(async () => {
   tcp.listen(0, "127.0.0.1"); await once(tcp, "listening");
   url = `mqtt://127.0.0.1:${(tcp.address() as { port: number }).port}`;
-  s = createApp({ db: await openStore("", ""), vault, graph: new MemoryGraph(), mqttUrl: url });
+  s = createApp({ db: await openStore(process.env.TEST_DATABASE_URL ?? "", ""), vault, graph: new MemoryGraph(), mqttUrl: url });
   ({ room, consoleKey } = (await call("/api/rooms", { body: {} })).json);
 });
 after(async () => { await s.close(); broker.close(); tcp.close(); });

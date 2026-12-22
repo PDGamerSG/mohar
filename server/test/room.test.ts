@@ -108,7 +108,7 @@ test("a leaked lender key is replaced across the fleet and commands still work",
 });
 
 test("a room survives a restart, and its log still verifies", async () => {
-  const db = await openStore("", ""), r = room("saveroom22"); r.restrict(R, "SCHEDULE_PAUSE"); r.advance(HOUR); await r.save(db);
+  const db = await openStore(process.env.TEST_DATABASE_URL ?? "", ""), r = room("saveroom22"); r.restrict(R, "SCHEDULE_PAUSE"); r.advance(HOUR); await r.save(db);
   const q = (await Room.load(db, "saveroom22", vault, new MemoryGraph()))!;
   assert.deepEqual(q.stateJson(), r.stateJson());
   assert.equal(q.audit.verify().ok, true);
