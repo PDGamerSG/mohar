@@ -1,7 +1,7 @@
 // The rules engine. Plain code, no model, no I/O. Every "yes" it gives is a Decision object,
 // and the vault refuses to seal anything that is not one.
 export const DAY = 86400, HOUR = 3600, NOTICE = 2 * DAY;
-export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEASE: 4, CLEAR_TAMPER: 5, LIMP: 6, ROTATE_KEY: 7 } as const;
+export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEASE: 4, CLEAR_TAMPER: 5, LIMP: 6, ROTATE_KEY: 7, UPDATE: 8 } as const;
 export type Action = keyof typeof ACTION;
 export type Role = "payments" | "lender" | "service" | "root";
 
@@ -10,25 +10,34 @@ export type Loan = {
   plan: "rental" | "loan";
   principal: number; paid: number; dailyRent: number; // paise
   consentAt: number | null; disputeOpen: boolean;
+  /** The driver's own date for paying. No limit may be set while it runs. */
+  promise: { amount: number; until: number; madeAt: number } | null;
+  lastPromiseAt: number | null; promisesBroken: number;
 };
+/** Fleet-wide brakes, so one stolen login or one bad script cannot stop a city. */
+export type Fleet = { size: number; limitedToday: number; frozen: boolean };
 export type PackFacts = { creditUntil: number; pauseAt: number; limpAt: number; released: boolean; tamperedAt: number };
 export type Check = { rule: string; ok: boolean; detail: string };
-export type Decision = Readonly<{ ok: true; pack: string; role: Role; action: Action; value: number; checks: Check[]; newKey?: Uint8Array }>;
+export type Decision = Readonly<{ ok: true; pack: string; role: Role; action: Action; value: number; checks: Check[]; extra?: Uint8Array }>;
 export type Refusal = Readonly<{ ok: false; pack: string; action: Action; checks: Check[] }>;
 
 const made = new WeakSet<object>();
 export const isDecision = (d: object) => made.has(d);
 
-function decide(pack: string, role: Role, action: Action, value: number, checks: Check[], newKey?: Uint8Array): Decision | Refusal {
+function decide(pack: string, role: Role, action: Action, value: number, checks: Check[], extra?: Uint8Array): Decision | Refusal {
   if (checks.some((c) => !c.ok)) return Object.freeze({ ok: false, pack, action, checks });
-  const d: Decision = Object.freeze({ ok: true, pack, role, action, value, checks, ...(newKey && { newKey }) });
+  const d: Decision = Object.freeze({ ok: true, pack, role, action, value, checks, ...(extra && { extra }) });
   made.add(d);
   return d;
 }
 
 export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // offline backstop inside the pack
-const GATES = { rental: { LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
+export const GATES = { rental: { LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
 export const daysOverdue = (creditUntil: number, now: number) => Math.max(0, Math.floor((now - creditUntil) / DAY));
+
+const STEP_DOWN = 7 * DAY;
+/** At most a tenth of the fleet per day, but never fewer than three. */
+export const fleetCap = (size: number) => Math.max(3, Math.floor(size / 10));
 
 /** First moment at or after t that falls between 10:00 and 17:00 in India, when a driver can still get help. */
 export function daytime(t: number) {
@@ -37,14 +46,17 @@ export function daytime(t: number) {
   return s <= close ? t : t + DAY - s + open;
 }
 
-export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; now: number }) {
-  const { facts, loan, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
-  const at = daytime(now + NOTICE + HOUR);
+export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; fleet: Fleet; now: number }) {
+  const { facts, loan, fleet, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
+  const at = daytime(now + NOTICE + HOUR), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
   return decide(o.pack, "lender", o.action, at, [
     { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this battery." },
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },
     { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The driver has disputed this. A person must close the dispute first." : "None." },
+    { rule: "No promise to pay running", ok: !loan.promise, detail: loan.promise ? "The driver gave a payment date that has not passed yet." : "None." },
+    ...(loan.plan === "loan" && o.action === "SCHEDULE_PAUSE" ? [{ rule: "Speed cap tried first for 7 days", ok: capped, detail: capped ? "The milder step did not work." : "On a loan the milder step comes first. It lets the driver keep earning." }] : []),
+    { rule: "Fleet brake", ok: !fleet.frozen && fleet.limitedToday < most, detail: fleet.frozen ? "All limits are frozen for this fleet." : `${fleet.limitedToday} of at most ${most} batteries limited in 24 hours.` },
     { rule: "48 hours' notice, daytime only", ok: true, detail: "Takes effect only while parked. The battery checks the notice again itself." },
   ]);
 }
@@ -57,9 +69,11 @@ export function payment(o: { pack: string; loan: Loan; amount: number }): (Decis
   const out = [decide(o.pack, "payments", "ADD_CREDIT", days * DAY, [
     { rule: "Pays for at least one day", ok: days >= 1, detail: `₹${o.amount / 100} at ₹${o.loan.dailyRent / 100} a day is ${days} day(s).` },
   ])];
-  if (o.loan.paid >= o.loan.principal) out.push(decide(o.pack, "lender", "RELEASE", 0, [{ rule: "Fully paid", ok: true, detail: "The battery now belongs to the driver." }]));
+  if (o.loan.paid >= o.loan.principal) out.push(release(o.pack, o.loan));
   return out;
 }
+export const release = (pack: string, loan: Loan) =>
+  decide(pack, "lender", "RELEASE", 0, [{ rule: "Fully paid", ok: loan.paid >= loan.principal, detail: "The battery now belongs to the driver." }]);
 
 /** The pack accepts codes up to five ahead, so never leave more than four unused. */
 export function backupCode(o: { issued: number; used: number }): Check[] {
@@ -69,6 +83,29 @@ export function backupCode(o: { issued: number; used: number }): Check[] {
 
 export const clearTamper = (pack: string, inspected: boolean) =>
   decide(pack, "service", "CLEAR_TAMPER", 0, [{ rule: "Inspected by a person", ok: inspected, detail: inspected ? "Service desk confirmed the battery." : "Inspection not confirmed." }]);
+
+export const PROMISE_DAYS = { rental: 3, loan: 10 } as const;
+/** The driver names a date. If the rules accept it, any limit is lifted until then. */
+export function promise(o: { loan: Loan; amount: number; until: number; released: boolean; now: number }): Check[] {
+  const { loan, now } = o, max = PROMISE_DAYS[loan.plan], last = loan.lastPromiseAt;
+  return [
+    { rule: "Contract still open", ok: !o.released, detail: o.released ? "Nothing is owed." : "Balance is still due." },
+    { rule: "One promise at a time", ok: !loan.promise, detail: loan.promise ? "An earlier date is still running." : "None running." },
+    { rule: "One extension in 30 days", ok: last === null || now - last >= 30 * DAY, detail: last === null ? "First one." : `Last one ${Math.floor((now - last) / DAY)} days ago.` },
+    { rule: `Date within ${max} days`, ok: o.until > now && o.until <= now + max * DAY + 12 * HOUR, detail: `Asked for ${Math.max(0, Math.ceil((o.until - now) / DAY))} day(s).` },
+    { rule: "At least one day's rent", ok: o.amount >= loan.dailyRent, detail: `₹${o.amount / 100} promised, ₹${loan.dailyRent / 100} is one day.` },
+  ];
+}
+
+export const COMPENSATION = 250_00; // paise per hour, the figure RBI set for financed phones; used here by choice
+/** Owed when power is late to return after a payment, or when a limit turns out to be wrong. Started hours count. */
+export function compensation(o: { loan: Loan; seconds: number; wrongful: boolean }) {
+  const late = o.wrongful ? o.seconds : o.seconds - HOUR;
+  return late <= 0 ? 0 : Math.min(o.loan.principal, Math.ceil(late / HOUR) * COMPENSATION);
+}
+
+export const update = (pack: string, running: number, version: number, hash: Uint8Array) =>
+  decide(pack, "root", "UPDATE", version, [{ rule: "Newer than the firmware running", ok: version > running, detail: `Version ${version} over ${running}.` }, { rule: "Image hash present", ok: hash.length === 32, detail: "First half of SHA-512." }], hash);
 
 export const rotate = (pack: string, slot: number, newKey: Uint8Array) =>
   decide(pack, "root", "ROTATE_KEY", slot, [{ rule: "Only an issuer key slot", ok: slot >= 0 && slot < 3 && newKey.length === 32, detail: `Slot ${slot}.` }], newKey);

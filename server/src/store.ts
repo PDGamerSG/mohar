@@ -1,5 +1,5 @@
 // Postgres in production, the same SQL on an embedded Postgres (PGlite) for local runs and tests.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 type Rows = Record<string, any>[];
 export interface Store {
@@ -28,18 +28,20 @@ export async function openStore(url = process.env.DATABASE_URL, dir = process.en
   return { kind: dir ? "embedded postgres (file)" : "embedded postgres (memory)", query: async (s, p) => (await db.query(s, p as any[])).rows as Rows, close: () => db.close() };
 }
 
-export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; data: unknown; prev: string };
+export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; data: unknown; salt: string };
 export type AuditRow = { entry: string; hash: string };
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** Append-only log. Each entry carries the hash of the one before it, so no entry can change quietly. */
+const link = (prev: string, entry: string) => sha256(prev + sha256(entry));
+/** Append-only log. hash = SHA-256(previous hash + SHA-256(entry)), so no entry can change quietly, and an entry about
+ *  another driver can be replaced by its digest without breaking the chain. The salt stops anyone guessing what it said. */
 export class AuditLog {
   rows: AuditRow[] = [];
   #unsaved = 0;
   get head() { return this.rows.at(-1)?.hash ?? "0".repeat(64); }
   add(at: number, kind: string, pack: string | null, data: unknown) {
-    const entry = JSON.stringify({ seq: this.rows.length + 1, at, kind, pack, data, prev: this.head } satisfies AuditEntry);
-    this.rows.push({ entry, hash: sha256(entry) });
+    const entry = JSON.stringify({ seq: this.rows.length + 1, at, kind, pack, data, salt: randomBytes(8).toString("hex") } satisfies AuditEntry);
+    this.rows.push({ entry, hash: link(this.head, entry) });
   }
   verify() { return verifyChain(this.rows); }
   async flush(db: Store, room: string) {
@@ -61,7 +63,7 @@ export function verifyChain(rows: AuditRow[]): { ok: boolean; entries: number; b
   let prev = "0".repeat(64);
   for (const [i, r] of rows.entries()) {
     const e = JSON.parse(r.entry) as AuditEntry;
-    if (e.seq !== i + 1 || e.prev !== prev || sha256(r.entry) !== r.hash) return { ok: false, entries: rows.length, brokenAt: i + 1 };
+    if (e.seq !== i + 1 || link(prev, r.entry) !== r.hash) return { ok: false, entries: rows.length, brokenAt: i + 1 };
     prev = r.hash;
   }
   return { ok: true, entries: rows.length, brokenAt: null };

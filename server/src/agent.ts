@@ -6,22 +6,35 @@ import { readFileSync } from "node:fs";
 const wasm = new WebAssembly.Module(readFileSync(new URL("../../firmware/mohar_agent.wasm", import.meta.url)));
 type Fn = (...n: number[]) => number;
 const x = new WebAssembly.Instance(wasm).exports as unknown as Record<
-  "_initialize" | "io" | "slots" | "state_size" | "state_ptr" | "init" | "receive" | "code" | "emergency" | "tamper" | "tick" | "view" | "event" | "attest", Fn
+  "_initialize" | "io" | "slots" | "state_size" | "state_ptr" | "init" | "receive" | "code" | "emergency" | "tamper" | "tick" | "view" | "event" | "attest" |
+  "health" | "update_data" | "update_end" | "update_due" | "update_started" | "update_healthy" | "passport" | "prove" | "log_seq", Fn
 > & { memory: WebAssembly.Memory };
 x._initialize();
 const IO = x.io(), SIZE = x.state_size();
-const io = () => new Uint8Array(x.memory.buffer, IO, 512);
+const io = () => new Uint8Array(x.memory.buffer, IO, 1024);
 
 export const RESULTS = ["accepted", "not a sealed command", "bad seal", "sealed for another pack", "expired", "replayed", "role not allowed",
   "less than 48 hours' notice", "older than the latest payment", "value not allowed", "loan already closed", "wrong code", "keypad locked",
-  "emergency unlock already used"] as const;
-export const EVENTS = ["", "command", "backup code", "emergency unlock", "power off", "power on", "tamper alarm", "speed cap on", "speed cap off"] as const;
+  "emergency unlock already used", "firmware is not newer", "image does not match its seal", "new firmware failed its trial"] as const;
+export const EVENTS = ["", "command", "backup code", "emergency unlock", "power off", "power on", "tamper alarm", "speed cap on", "speed cap off",
+  "firmware", "heat alarm", "heat alarm over"] as const;
+export const UPDATE_STEP = ["", "image checked", "started, on trial", "confirmed", "undone"] as const;
 
 export type View = {
   on: boolean; moving: boolean; released: boolean; tamperedAt: number; creditUntil: number; pauseAt: number; stopAt: number;
   emergencyUntil: number; emergencyNext: number; keypadLockedUntil: number; stoppedAt: number; codeIndex: number; logSeq: number;
-  clock: number; limpAt: number; limited: boolean; logHead: string;
+  clock: number; limpAt: number; limited: boolean;
+  fwVersion: number; fwState: number; fwNext: number; fwTrialUntil: number; temp: number; hotAt: number; chargeOk: boolean;
+  usedMah: number; ratedMah: number; warmSeconds: number; heatAlarms: number; tampers: number; logHead: string;
 };
+/** The agent's view is 28 numbers in this order, the same over WebAssembly and over MQTT. temp is in 0.1 C and can be negative. */
+export const viewOf = (n: number[], logHead: string): View => ({
+  on: !!n[0], moving: !!n[1], released: !!n[2], tamperedAt: n[3]!, creditUntil: n[4]!, pauseAt: n[5]!, stopAt: n[6]!, emergencyUntil: n[7]!,
+  emergencyNext: n[8]!, keypadLockedUntil: n[9]!, stoppedAt: n[10]!, codeIndex: n[11]!, logSeq: n[12]!, clock: n[13]!, limpAt: n[14]!, limited: !!n[15],
+  fwVersion: n[16]!, fwState: n[17]!, fwNext: n[18]!, fwTrialUntil: n[19]!, temp: n[20]! | 0, hotAt: n[21]!, chargeOk: !!n[22],
+  usedMah: n[23]!, ratedMah: n[24]!, warmSeconds: n[25]!, heatAlarms: n[26]!, tampers: n[27]!, logHead,
+});
+export const VIEW_SIZE = 28;
 export type PackEvent = { seq: number; at: number; kind: number; detail: number; result: number };
 
 const free = Array.from({ length: x.slots() }, (_, i) => x.slots() - 1 - i);
@@ -31,15 +44,17 @@ export class PackAgent {
   readonly slot: number;
   /** Power state after the last call, kept here so the simulation can read it without copying the whole view. */
   powered = true;
+  /** The answer of the last temperature check. */
+  chargeOk = false;
   constructor() {
     const s = free.pop();
     if (s === undefined) throw new Error("no free pack slots");
     this.slot = s;
   }
-  init(o: { id: string; keys: Uint8Array[]; secret: Uint8Array; deviceSeed: Uint8Array; now: number; creditUntil: number; grace: number }) {
+  init(o: { id: string; keys: Uint8Array[]; secret: Uint8Array; deviceSeed: Uint8Array; now: number; creditUntil: number; grace: number; ratedMah?: number }) {
     io().set(Buffer.concat([idBytes(o.id), ...o.keys, o.secret, o.deviceSeed]));
-    x.init(this.slot, o.now, o.creditUntil, o.grace);
-    this.powered = true;
+    x.init(this.slot, o.now, o.creditUntil, o.grace, o.ratedMah ?? 100_000);
+    this.powered = true; this.#seen = null;
     return this;
   }
   receive(token: Uint8Array, now: number) {
@@ -59,13 +74,12 @@ export class PackAgent {
   }
   view(): View {
     x.view(this.slot);
-    const b = Buffer.from(io().slice(0, 96)), u = (i: number) => b.readUInt32LE(i * 4);
-    return {
-      on: !!u(0), moving: !!u(1), released: !!u(2), tamperedAt: u(3), creditUntil: u(4), pauseAt: u(5), stopAt: u(6), emergencyUntil: u(7),
-      emergencyNext: u(8), keypadLockedUntil: u(9), stoppedAt: u(10), codeIndex: u(11), logSeq: u(12), clock: u(13), limpAt: u(14),
-      limited: !!u(15), logHead: b.subarray(64, 96).toString("hex"),
-    };
+    return viewOf(Array.from(new Uint32Array(x.memory.buffer, IO, VIEW_SIZE)), Buffer.from(x.memory.buffer, IO + VIEW_SIZE * 4, 32).toString("hex"));
   }
+  #seen: View | null = null;
+  /** The last view, read again only if the battery logged something since. Every change of credit, limits, power, alarms and
+   *  firmware is logged, so those are current. The clock, temperature and motion in it may be old. */
+  brief(): View { return this.#seen?.logSeq === x.log_seq(this.slot) >>> 0 ? this.#seen : (this.#seen = this.view()); }
   /** Events after `seq` that the pack still holds (it keeps the last 32). */
   eventsAfter(seq: number, last: number): PackEvent[] {
     const out: PackEvent[] = [];
@@ -76,6 +90,18 @@ export class PackAgent {
     }
     return out;
   }
+  /** Returns whether charging is allowed. */
+  health(tempC: number, currentMa: number, sensorOk: boolean, now: number) { return (this.chargeOk = x.health(this.slot, Math.round(tempC * 10), Math.round(currentMa), sensorOk ? 1 : 0, now) === 1); }
+  updateData(image: Uint8Array) {
+    for (let i = 0; i < image.length; i += 1024) { const part = image.subarray(i, i + 1024); io().set(part); const r = x.update_data(this.slot, part.length); if (r) return r; }
+    return 0;
+  }
+  updateEnd(now: number) { return x.update_end(this.slot, now); }
+  updateDue() { return x.update_due(this.slot) === 1; }
+  updateStarted(now: number) { return x.update_started(this.slot, now); }
+  updateHealthy(now: number) { return x.update_healthy(this.slot, now); }
+  passport() { x.passport(this.slot); return { report: Buffer.from(io().slice(0, 62)), signature: Buffer.from(io().slice(62, 126)) }; }
+  prove(nonce: Uint8Array) { if (nonce.length !== 32) throw new Error("nonce must be 32 bytes"); io().set(nonce); x.prove(this.slot); return Buffer.from(io().slice(0, 64)); }
   attest() {
     x.attest(this.slot);
     return { report: Buffer.from(io().slice(0, 62)), signature: Buffer.from(io().slice(62, 126)) };
@@ -86,7 +112,8 @@ export class PackAgent {
     const b = Buffer.from(b64, "base64");
     if (b.length !== SIZE) throw new Error("saved pack state has another layout");
     new Uint8Array(x.memory.buffer, x.state_ptr(this.slot), SIZE).set(b);
-    this.powered = this.view().on;
+    const v = (this.#seen = this.view());
+    this.powered = v.on; this.chargeOk = v.chargeOk;
     return this;
   }
   dispose() { free.push(this.slot); }

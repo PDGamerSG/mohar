@@ -6,15 +6,17 @@
  *   mohar_receive()  for every sealed token, whoever delivered it
  *   mohar_code()     for every 9-digit code typed on a keypad
  *   mohar_tick()     for every sensor reading; the only place power is ever cut
+ *   mohar_health()   for every temperature reading, at least every two minutes
  */
 #ifndef MOHAR_AGENT_H
 #define MOHAR_AGENT_H
 #include <stdint.h>
+#include "monocypher-ed25519.h"
 
 #define MOHAR_ID_SIZE 16
 #define MOHAR_BODY_SIZE 40
 #define MOHAR_TOKEN_SIZE 104 /* body + 64-byte Ed25519 signature */
-#define MOHAR_KEY_TOKEN_SIZE 136 /* body + new 32-byte public key + signature */
+#define MOHAR_KEY_TOKEN_SIZE 136 /* body + 32 more bytes (new public key, or image hash) + signature */
 
 #define MOHAR_DAY 86400u
 #define MOHAR_PARK_SECONDS 120u         /* parked this long before power may be cut */
@@ -29,6 +31,13 @@
 #define MOHAR_LOCKOUT 3600u
 #define MOHAR_EVENTS 32u                /* events kept on the pack until the host collects them */
 #define MOHAR_MOVING_DKMH 5             /* 0.5 km/h */
+#define MOHAR_TRIAL 600u                /* new firmware must report healthy within this time or it is undone */
+#define MOHAR_HOT 600                   /* 60.0 C: heat alarm */
+#define MOHAR_CHARGE_MAX 450            /* 45.0 C and 0 C: outside this, charging is refused */
+#define MOHAR_CHARGE_MIN 0
+#define MOHAR_RISE 100                  /* 10.0 C in one minute: heat alarm at any temperature */
+#define MOHAR_COOL 1800u                /* must stay cool this long before the alarm clears */
+#define MOHAR_HEALTH_GAP 120u           /* longer silence than this is not counted as use */
 #define MOHAR_MOVING_MA 3000            /* discharge current that means the motor is pulling */
 
 /* The role is the key slot. A payments key cannot pause, whatever the token says. */
@@ -41,7 +50,8 @@ enum {
   MOHAR_RELEASE = 4,        /* loan closed: lender control ends for good */
   MOHAR_CLEAR_TAMPER = 5,
   MOHAR_LIMP = 6,           /* value = time from which speed is capped */
-  MOHAR_ROTATE_KEY = 7      /* value = key slot; only the offline root key may do this */
+  MOHAR_ROTATE_KEY = 7,     /* value = key slot; only the offline root key may do this */
+  MOHAR_UPDATE = 8          /* value = firmware version, extra 32 bytes = first half of its SHA-512; root key only */
 };
 
 enum {
@@ -58,14 +68,21 @@ enum {
   MOHAR_ERR_RELEASED = 10,
   MOHAR_ERR_CODE = 11,
   MOHAR_ERR_KEYPAD = 12,
-  MOHAR_ERR_EMERGENCY = 13
+  MOHAR_ERR_EMERGENCY = 13,
+  MOHAR_ERR_ROLLBACK = 14,  /* firmware not newer than the one running */
+  MOHAR_ERR_IMAGE = 15,     /* image does not match its sealed hash */
+  MOHAR_ERR_TRIAL = 16      /* new firmware never reported healthy */
 };
 
 enum { /* event kinds in the pack's own log */
   MOHAR_EV_TOKEN = 1, MOHAR_EV_CODE = 2, MOHAR_EV_EMERGENCY = 3,
   MOHAR_EV_POWER_OFF = 4, MOHAR_EV_POWER_ON = 5, MOHAR_EV_TAMPER = 6,
-  MOHAR_EV_LIMP_ON = 7, MOHAR_EV_LIMP_OFF = 8
+  MOHAR_EV_LIMP_ON = 7, MOHAR_EV_LIMP_OFF = 8,
+  MOHAR_EV_UPDATE = 9,      /* detail: 1 image checked, 2 started, 3 confirmed, 4 undone */
+  MOHAR_EV_HOT = 10, MOHAR_EV_COOL = 11
 };
+
+enum { MOHAR_FW_IDLE = 0, MOHAR_FW_LOADING = 1, MOHAR_FW_READY = 2, MOHAR_FW_TRIAL = 3 };
 
 typedef struct { uint32_t at; uint8_t kind, detail, result, pad; } mohar_event;
 
@@ -91,7 +108,18 @@ typedef struct {
   uint32_t keypad_locked_until;
   uint32_t stopped_at;
   uint32_t last_tick;
-  uint8_t bad_codes, released, on, limited, moving;
+  /* firmware update */
+  crypto_sha512_ctx fw_sha;
+  uint8_t fw_hash[32];
+  uint32_t fw_version, fw_previous, fw_next, fw_trial_until;
+  /* use and heat, for the battery passport */
+  uint32_t health_at, rise_at, cool_since;
+  uint32_t hot_at;                 /* 0 = no heat alarm */
+  int32_t temp, rise_from, temp_max; /* 0.1 C */
+  uint32_t warm_seconds;           /* time spent above 45 C */
+  uint32_t used_mah, used_mas;     /* charge delivered over the pack's life */
+  uint32_t rated_mah, heat_alarms, tampers;
+  uint8_t bad_codes, released, on, limited, moving, parked, fw_state, charge_ok;
 } mohar_pack;
 
 void mohar_init(mohar_pack *p, const uint8_t id[MOHAR_ID_SIZE],
@@ -104,10 +132,28 @@ void mohar_tamper(mohar_pack *p, uint32_t now);
 /* speed in 0.1 km/h, discharge current in mA. sensors_ok = 0 counts as moving.
  * Returns 0 = off, 1 = on, 2 = on with the speed cap. */
 int mohar_tick(mohar_pack *p, int32_t speed_dkmh, int32_t current_ma, int sensors_ok, uint32_t now);
+/* Firmware update. The sealed offer says which image; the bytes may come from anyone.
+ * Host: feed the image, call mohar_update_end, wait for mohar_update_due, swap, call mohar_update_started,
+ * and call mohar_update_healthy once the new firmware works. If it does not, mohar_tick undoes the swap:
+ * fw_version drops back and the host must start the old image again. */
+int mohar_update_data(mohar_pack *p, const uint8_t *bytes, uint32_t size);
+int mohar_update_end(mohar_pack *p, uint32_t now);
+int mohar_update_due(const mohar_pack *p); /* checked image, vehicle parked */
+int mohar_update_started(mohar_pack *p, uint32_t now);
+int mohar_update_healthy(mohar_pack *p, uint32_t now);
+/* temperature in 0.1 C, discharge current in mA (negative = charging). Returns 1 if charging is allowed.
+ * Heat never cuts a ride here: it raises an alarm and refuses charging. The cell protection circuit stays in charge. */
+int mohar_health(mohar_pack *p, int32_t temp_dc, int32_t current_ma, int sensor_ok, uint32_t now);
 /* When power will be cut if nothing changes. 0 = never. */
 uint32_t mohar_stop_at(const mohar_pack *p);
 uint32_t mohar_short_code(const uint8_t secret[32], const uint8_t id[MOHAR_ID_SIZE], uint32_t index);
 /* Signs "MHRLOG", id, event count, time and log head with the pack's own key. The cloud cannot forge this. */
 #define MOHAR_REPORT_SIZE (6 + MOHAR_ID_SIZE + 4 + 4 + 32)
 void mohar_attest(const mohar_pack *p, uint8_t report[MOHAR_REPORT_SIZE], uint8_t signature[64]);
+/* Battery passport, signed by the pack: "MHRPAS", id, then ten little-endian u32: time, firmware, rated mAh,
+ * mAh delivered, highest temperature (0.1 C), seconds above 45 C, heat alarms, removal alarms, released, log length. */
+#define MOHAR_PASSPORT_SIZE (6 + MOHAR_ID_SIZE + 40)
+void mohar_passport(const mohar_pack *p, uint8_t report[MOHAR_PASSPORT_SIZE], uint8_t signature[64]);
+/* Proves this is the genuine pack: signs "MHRWHO", id and the asker's fresh random number. A copied label cannot. */
+void mohar_prove(const mohar_pack *p, const uint8_t nonce[32], uint8_t signature[64]);
 #endif

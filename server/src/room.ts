@@ -1,11 +1,12 @@
 // One demo room: a small fleet, its own clock, its own keys and its own audit log.
 // Vehicles and radio are simulated. Seals, rules, the battery agent and the logs are the real thing.
-import { randomUUID } from "node:crypto";
-import { chain, EVENTS, PackAgent, RESULTS, ZERO_HEAD, type PackEvent, type View } from "./agent.ts";
-import { backupCode, cancel, clearTamper, DAY, GRACE, HOUR, payment, restrict, rotate, warningsDue, type Decision, type Loan, type Refusal, type Role } from "./policy.ts";
+import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { chain, EVENTS, PackAgent, RESULTS, UPDATE_STEP, ZERO_HEAD, type PackEvent, type View } from "./agent.ts";
+import { backupCode, cancel, clearTamper, compensation, DAY, fleetCap, GRACE, HOUR, payment, promise, release, restrict, rotate, update, warningsDue, type Decision, type Loan, type Refusal, type Role } from "./policy.ts";
 import { findCampaigns, type Attempt, type Campaign, type Graph } from "./graph.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
-import { due, receipt, status, warning, type Lang } from "./words.ts";
+import { dataNotice, due, heat, NOTICE_VERSION, promised, receipt, status, warning, type Lang } from "./words.ts";
 import type { Vault } from "./vault.ts";
 
 const STEP = 5, ROLES: Role[] = ["payments", "lender", "service", "root"];
@@ -22,10 +23,20 @@ type PackData = {
   id: string; kind: "mohar" | "legacy" | "remote"; driver: string; lang: Lang; area: string; lat: number; lng: number; heading: number;
   mode: Mode; speed: number; leg: number; online: boolean; reachable: boolean; sensorsOk: boolean; removed: boolean; loan: Loan;
   counters: number[]; generations: number[]; codesIssued: number; pending: Pending[]; logHead: string; logSeq: number; logOk: boolean;
-  legacyOn: boolean; strandedAt: number | null; paidWhileOff: number | null; remoteView: View | null; remoteSeen: number;
+  legacyOn: boolean; strandedAt: number | null; paidWhileOff: number | null; paidByCode: boolean; remoteView: View | null; remoteSeen: number;
+  // simulated cells
+  temp: number; soc: number; charging: boolean; overheat: boolean; badFirmware: boolean;
+  offSince: number | null; disputedSeconds: number; compensation: number; heatSeen: number; exactSeen: number;
+  consents: { location: boolean; voice: boolean }; consentLog: { at: number; item: string; on: boolean; notice: string }[];
 };
-export type Notice = { id: string; pack: string; at: number; hours: number; what: "pause" | "limp" | "credit"; for: number; text: string; lang: Lang; delivered: boolean };
-export type Alert = { id: string; at: number; kind: "attack" | "tamper" | "stolen-seen" | "undelivered" | "log"; text: string; packs: string[] };
+export type Rollout = { version: number; kind: "good" | "crashes" | "tampered"; stage: number; waves: string[][]; state: "running" | "halted" | "done"; note: string; startedAt: number };
+const IMAGE = readFileSync(new URL("../../firmware/mohar_agent.wasm", import.meta.url));
+/** The "firmware image" of the simulated fleet: the real agent binary with a version mark. Nothing executes it here. */
+const imageFor = (version: number) => Buffer.concat([IMAGE, Buffer.from(`MOHAR-FW ${version}`)]);
+const DEVICE_SPKI = Buffer.from("302a300506032b6570032100", "hex");
+export const noticeHash = (lang: Lang) => sha256(NOTICE_VERSION + JSON.stringify(dataNotice(lang)));
+export type Notice = { id: string; pack: string; at: number; hours: number; what: "pause" | "limp" | "credit" | "heat"; for: number; text: string; en: string; lang: Lang; delivered: boolean };
+export type Alert = { id: string; at: number; kind: "attack" | "tamper" | "stolen-seen" | "undelivered" | "log" | "heat" | "update" | "copy"; text: string; packs: string[] };
 type Pack = PackData & { agent: PackAgent | null };
 export type Link = { send(room: string, pack: string, token: Buffer): boolean };
 
@@ -33,6 +44,7 @@ export class Room {
   now: number; speed = 1; seed: number; touched = Date.now(); dirty = true;
   packs = new Map<string, Pack>();
   attempts: Attempt[] = []; notices: Notice[] = []; alerts: Alert[] = []; restores: { pack: string; seconds: number }[] = [];
+  limits: { pack: string; at: number }[] = []; frozen: { at: number; why: string } | null = null; rollout: Rollout | null = null;
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly vault: Vault; readonly graph: Graph; link: Link | null = null;
@@ -54,7 +66,7 @@ export class Room {
       if (i === 6 || i === 7) o.kind = "legacy";
       r.#add(`DL-ER-${String(412 + i * 3).padStart(4, "0")}`, {
         driver: NAMES[i]!, lang: i % 4 === 3 ? "en" : "hi", area: areas[Math.floor(i / 4)]!, ...o,
-        loan: { plan: loan ? "loan" : "rental", principal: 72_000_00, paid: i === 5 ? 71_650_00 : (10 + i) * 1000_00, dailyRent: 350_00, consentAt: i === 9 ? null : t - 90 * DAY, disputeOpen: false },
+        loan: { plan: loan ? "loan" : "rental", principal: 72_000_00, paid: i === 5 ? 71_650_00 : (10 + i) * 1000_00, dailyRent: 350_00, consentAt: i === 9 ? null : t - 90 * DAY, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0 },
       });
     }
     r.packs.get("DL-ER-0412")!.mode = "drive";
@@ -66,7 +78,9 @@ export class Room {
     const p: Pack = {
       id, kind: "mohar", lang: "hi", lat: lat + (this.#rnd() - 0.5) / 60, lng: lng + (this.#rnd() - 0.5) / 60, heading: this.#rnd() * 6.28,
       mode: "auto", speed: 0, leg: 0, online: true, reachable: true, sensorsOk: true, removed: false, counters: [0, 0, 0, 0], generations: [0, 0, 0, 0],
-      codesIssued: 0, pending: [], logHead: ZERO_HEAD, logSeq: 0, logOk: true, legacyOn: true, strandedAt: null, paidWhileOff: null, remoteView: null, remoteSeen: 0,
+      codesIssued: 0, pending: [], logHead: ZERO_HEAD, logSeq: 0, logOk: true, legacyOn: true, strandedAt: null, paidWhileOff: null, paidByCode: false, remoteView: null, remoteSeen: 0,
+      temp: 24, soc: 55 + this.#rnd() * 40, charging: false, overheat: false, badFirmware: false, offSince: null, disputedSeconds: 0, compensation: 0, heatSeen: 0, exactSeen: 0,
+      consents: { location: true, voice: false }, consentLog: [],
       ...rest, agent: null,
     };
     if (p.kind === "mohar") p.agent = new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: this.vault.simulatedDeviceSeed(this.id, id), now: this.now, creditUntil: credit, grace: GRACE[p.loan.plan] });
@@ -87,7 +101,7 @@ export class Room {
     while (this.now + STEP <= end) {
       this.now += STEP;
       for (const p of this.packs.values()) if (p.kind !== "remote") this.#move(p);
-      if (this.now - this.#lastMinute >= 60) { this.#lastMinute = this.now; this.#minute(); }
+      if (this.now - this.#lastMinute >= 60) { this.#lastMinute = this.now; for (const p of this.packs.values()) this.#cells(p); this.#minute(); }
     }
     this.#minute();
     this.dirty = true;
@@ -112,13 +126,90 @@ export class Room {
     }
     p.agent?.tick(real, real > 0 ? 9000 : 200, p.sensorsOk, this.now);
   }
+  /** Simulated cells, once a minute: charge level, temperature, and the charger obeying the battery's yes or no. */
+  #cells(p: Pack) {
+    if (!p.agent) return;
+    const moving = p.speed > 0 && p.agent.powered, hour = ((this.now + 19800) % DAY) / HOUR, ambient = 17 + 6 * Math.sin(((hour - 9) / 24) * 6.28);
+    if (moving || p.soc >= 95 || p.removed) p.charging = false; else if (p.soc < 35) p.charging = true;
+    const current = moving ? 9000 : p.charging && p.agent.chargeOk ? -25_000 : 200;
+    p.soc = Math.max(5, Math.min(100, p.soc - current / 60_000));
+    p.temp += p.overheat ? (p.temp < 75 ? 12 : 0) : (ambient + (moving ? 12 : current < 0 ? 8 : 1) - p.temp) * 0.08;
+    p.agent.health(p.temp, current, p.sensorsOk, this.now);
+  }
   #minute() {
     for (const p of this.packs.values()) {
-      if (p.agent) this.#collect(p, p.agent.view(), (from, last) => p.agent!.eventsAfter(from, last));
-      const v = this.view(p);
-      if (!v || p.kind === "legacy") continue;
-      if (p.paidWhileOff !== null && v.on && !v.limited) { this.restores.push({ pack: p.id, seconds: this.now - p.paidWhileOff }); p.paidWhileOff = null; }
+      const v = p.agent ? p.agent.brief() : p.remoteView;
+      if (!v) continue;
+      if (p.agent) this.#collect(p, v, (from, last) => p.agent!.eventsAfter(from, last));
+      if (p.paidWhileOff !== null && v.on && !v.limited) {
+        const seconds = this.now - p.paidWhileOff; p.paidWhileOff = null;
+        this.restores.push({ pack: p.id, seconds });
+        if (!p.paidByCode) this.#compensate(p, seconds, false); // a code works when the driver types it, so that wait is not ours
+      }
+      p.offSince = v.on && !v.limited ? null : p.offSince ?? this.now;
+      if (p.loan.promise && this.now > p.loan.promise.until) {
+        this.audit.add(this.now, "promise.broken", p.id, p.loan.promise); p.loan.promise = null; p.loan.promisesBroken++;
+      }
+      if (v.hotAt && v.hotAt !== p.heatSeen) this.#hot(p, v.hotAt);
       this.#warn(p, v);
+    }
+    this.#rollOn();
+  }
+  #hot(p: Pack, hotAt: number) {
+    p.heatSeen = hotAt;
+    const n: Notice = { id: randomUUID(), pack: p.id, at: this.now, hours: 0, what: "heat", for: hotAt, lang: p.lang, delivered: p.reachable, text: heat(p.lang, p.driver), en: heat("en", p.driver) };
+    this.notices.push(n);
+    this.audit.add(this.now, "notice", p.id, { what: "heat", delivered: n.delivered, text: n.text });
+    this.#alert("heat", `${p.id} is overheating (${p.temp.toFixed(0)} °C). Charging is refused and the driver was ${n.delivered ? "told to stop" : "not reachable"}.`, [p.id]);
+  }
+  /** Money back when we were late or wrong. It comes off what the driver owes. */
+  #compensate(p: Pack, seconds: number, wrongful: boolean) {
+    const amount = compensation({ loan: p.loan, seconds, wrongful });
+    if (!amount) return 0;
+    p.compensation += amount; p.loan.paid = Math.min(p.loan.principal, p.loan.paid + amount);
+    this.audit.add(this.now, "compensation", p.id, { amount, seconds, why: wrongful ? "a limit was wrong" : "power came back more than an hour after payment" });
+    if (p.loan.paid >= p.loan.principal && !this.view(p)?.released) this.#act(p, release(p.id, p.loan));
+    return amount;
+  }
+
+  // ---- firmware rollout: one battery first, then a few, then the rest; it stops by itself if one fails --------------
+  startRollout(kind: Rollout["kind"]) {
+    if (this.rollout?.state === "running") throw new RoomError(409, "A rollout is already running.");
+    const packs = [...this.packs.values()].filter((p) => p.agent && p.online && !p.agent.view().fwState).sort((a, b) => Number(a.mode === "drive") - Number(b.mode === "drive")).map((p) => p.id);
+    const version = Math.max(...packs.map((id) => this.get(id).agent!.view().fwVersion)) + 1;
+    this.rollout = { version, kind, stage: 0, waves: [packs.slice(0, 1), packs.slice(1, 5), packs.slice(5)].filter((w) => w.length), state: "running", note: "", startedAt: this.now };
+    this.audit.add(this.now, "rollout.started", null, { version, waves: this.rollout.waves.map((w) => w.length) });
+    this.#offer(); this.#minute(); this.dirty = true;
+    return this.rollout;
+  }
+  #offer() {
+    const r = this.rollout!, image = imageFor(r.version), hash = createHash("sha512").update(image).digest().subarray(0, 32);
+    for (const id of r.waves[r.stage]!) {
+      const p = this.get(id), a = p.agent!;
+      if (a.brief().fwVersion >= r.version) continue;
+      const d = this.#act(p, update(id, a.brief().fwVersion, r.version, hash));
+      if (!d.ok || d.delivery !== RESULTS[0]) continue; // offline since: the sealed offer waits, and expires in seven days
+      const sent = Buffer.from(image); if (r.kind === "tampered") sent[1000]! ^= 1;
+      a.updateData(sent); a.updateEnd(this.now);
+      p.badFirmware = r.kind === "crashes";
+    }
+  }
+  #rollOn() {
+    if (!this.rollout || this.now - this.rollout.startedAt > 30 * DAY) return;
+    for (const p of this.packs.values()) {
+      const a = p.agent; if (!a) continue;
+      if (a.updateDue()) a.updateStarted(this.now);
+      else if (!p.badFirmware && a.brief().fwState === 3) a.updateHealthy(this.now);
+    }
+    const r = this.rollout; if (r?.state !== "running") return;
+    const wave = r.waves[r.stage]!.map((id) => ({ id, p: this.get(id), v: this.get(id).agent!.brief() }));
+    const failed = wave.filter((w) => w.p.online && !w.v.fwState && w.v.fwVersion < r.version);
+    if (failed.length) {
+      r.state = "halted"; r.note = `${failed.map((f) => f.id).join(", ")} stayed on version ${failed[0]!.v.fwVersion}. ${r.waves.slice(r.stage + 1).flat().length} batteries were never offered version ${r.version}.`;
+      this.#alert("update", `Firmware ${r.version} stopped by itself. ${r.note}`, failed.map((f) => f.id));
+    } else if (wave.every((w) => !w.p.online || (w.v.fwVersion >= r.version && !w.v.fwState))) {
+      if (++r.stage < r.waves.length) this.#offer();
+      else { r.state = "done"; r.note = `All reachable batteries run version ${r.version}.`; this.audit.add(this.now, "rollout.done", null, { version: r.version }); }
     }
   }
   /** Pulls new events off the pack and checks them against its keyed log head. */
@@ -126,7 +217,7 @@ export class Room {
     if (v.logSeq === p.logSeq) return;
     const events = read(p.logSeq, v.logSeq), whole = events[0]?.seq === p.logSeq + 1 && events.at(-1)?.seq === v.logSeq;
     const ok = whole && chain(p.logHead, events, this.vault.packSecret(this.id, p.id)) === v.logHead;
-    for (const e of events) this.audit.add(e.at, "pack.event", p.id, { seq: e.seq, event: EVENTS[e.kind], detail: e.detail, result: RESULTS[e.result] });
+    for (const e of events) this.audit.add(e.at, "pack.event", p.id, { seq: e.seq, event: EVENTS[e.kind], detail: e.kind === 9 ? UPDATE_STEP[e.detail] : e.detail, result: RESULTS[e.result] });
     if (!ok) {
       p.logOk = false;
       this.audit.add(this.now, "pack.log-gap", p.id, { expectedFrom: p.logSeq + 1, received: events.map((e) => e.seq) });
@@ -136,7 +227,7 @@ export class Room {
   }
   #warn(p: Pack, v: View) {
     if (v.released) return;
-    const limits: [Notice["what"], number][] = [["pause", v.pauseAt], ["limp", v.limpAt], ["credit", v.pauseAt ? 0 : v.creditUntil + GRACE[p.loan.plan]]];
+    const limits: ["pause" | "limp" | "credit", number][] = [["pause", v.pauseAt], ["limp", v.limpAt], ["credit", v.pauseAt ? 0 : v.creditUntil + GRACE[p.loan.plan]]];
     for (const [what, at] of limits) {
       if (!at) continue;
       const sent = this.notices.filter((n) => n.pack === p.id && n.for === at && n.what === what).map((n) => n.hours);
@@ -145,8 +236,10 @@ export class Room {
       if (hours === undefined) continue;
       const n: Notice = {
         id: randomUUID(), pack: p.id, at: this.now, hours, what, for: at, lang: p.lang, delivered: p.reachable,
-        text: warning(p.lang, { name: p.driver, hours, what, due: due(p.loan, v.creditUntil, this.now), daily: p.loan.dailyRent }),
+        text: "", en: "",
       };
+      const said = { name: p.driver, hours, what, due: due(p.loan, v.creditUntil, this.now), daily: p.loan.dailyRent } as const;
+      n.text = warning(p.lang, said); n.en = warning("en", said);
       this.notices.push(n);
       this.audit.add(this.now, "notice", p.id, { hours, what, takesEffect: at, delivered: n.delivered, text: n.text });
       if (!n.delivered && what !== "credit") {
@@ -191,15 +284,64 @@ export class Room {
   }
   restrict(id: string, action: "SCHEDULE_PAUSE" | "LIMP") {
     const p = this.get(id);
-    return this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, now: this.now }));
+    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now }));
+    if (r.ok) this.limits.push({ pack: id, at: this.now });
+    return r;
+  }
+  /** Other batteries limited in the last day. Asking twice for the same battery does not use the budget up. */
+  fleet(except = "") {
+    this.limits = this.limits.filter((l) => this.now - l.at < DAY);
+    return { size: this.packs.size, limitedToday: new Set(this.limits.map((l) => l.pack).filter((x) => x !== except)).size, frozen: !!this.frozen };
+  }
+  /** The big red button: no new limits, and every limit that has not started yet is taken back. */
+  freeze(on: boolean, why: string) {
+    this.frozen = on ? { at: this.now, why } : null;
+    this.audit.add(this.now, on ? "fleet.frozen" : "fleet.unfrozen", null, { why });
+    let lifted = 0;
+    if (on) for (const p of this.packs.values()) { const v = this.view(p); if (v && (v.pauseAt || v.limpAt)) { this.#act(p, cancel(p.id, "All limits were frozen.")); lifted++; } }
+    this.dirty = true;
+    return { frozen: on, lifted };
+  }
+  promise(id: string, amount: number, until: number) {
+    const p = this.get(id), v = this.#need(p), checks = promise({ loan: p.loan, amount, until, released: v.released, now: this.now }), ok = checks.every((c) => c.ok);
+    this.audit.add(this.now, ok ? "promise.made" : "promise.refused", id, { amount, until, checks });
+    this.dirty = true;
+    if (!ok) return { ok, checks, text: "", en: "" };
+    p.loan.promise = { amount, until, madeAt: this.now }; p.loan.lastPromiseAt = this.now;
+    if (v.pauseAt || v.limpAt) this.#act(p, cancel(id, "The driver gave a payment date."));
+    return { ok, checks, text: promised(p.lang, { amount, until }), en: promised("en", { amount, until }) };
+  }
+  /** Taking consent back works the same way as giving it, and takes effect at once. */
+  consent(id: string, item: "limits" | "location" | "voice", on: boolean) {
+    const p = this.get(id), v = this.view(p);
+    if (item === "limits") { p.loan.consentAt = on ? this.now : null; if (!on && v && (v.pauseAt || v.limpAt)) this.#act(p, cancel(id, "The driver took back consent.")); }
+    else p.consents[item] = on;
+    const entry = { at: this.now, item, on, notice: noticeHash(p.lang) };
+    p.consentLog.push(entry); this.audit.add(this.now, on ? "consent.given" : "consent.withdrawn", id, entry);
+    this.dirty = true;
+    return this.privacy(id);
+  }
+  privacy(id: string) {
+    const p = this.get(id);
+    return { version: NOTICE_VERSION, hash: noticeHash(p.lang), notice: dataNotice(p.lang), noticeEn: dataNotice("en"), given: { limits: p.loan.consentAt !== null, ...p.consents }, log: p.consentLog };
+  }
+  /** Everything held about one driver, in one file. */
+  myData(id: string) {
+    const p = this.get(id), { agent, pending, remoteView, ...held } = p;
+    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
   }
   lift(id: string, why: string) { const p = this.get(id); this.#need(p); return this.#act(p, cancel(id, why)); }
-  dispute(id: string, open: boolean, by: string) {
+  dispute(id: string, open: boolean, by: string, driverRight = false) {
     const p = this.get(id), v = this.view(p);
+    if (open && !p.loan.disputeOpen) p.disputedSeconds = p.offSince === null ? 0 : this.now - p.offSince;
+    const closing = !open && p.loan.disputeOpen;
     p.loan.disputeOpen = open;
-    this.audit.add(this.now, open ? "dispute.opened" : "dispute.closed", id, { by });
+    this.audit.add(this.now, open ? "dispute.opened" : "dispute.closed", id, { by, ...(!open && { driverRight }) });
+    const paidBack = closing && driverRight && p.disputedSeconds ? this.#compensate(p, p.disputedSeconds, true) : 0;
+    if (closing) p.disputedSeconds = 0;
     if (open && v && (v.pauseAt || v.limpAt)) this.#act(p, cancel(id, "The driver raised a dispute."));
     this.dirty = true;
+    return { compensation: paidBack };
   }
   clearTamper(id: string, inspected: boolean) {
     const p = this.get(id); this.#need(p);
@@ -223,7 +365,11 @@ export class Room {
     const p = this.get(id), before = this.#need(p);
     p.loan.paid = Math.min(p.loan.principal, p.loan.paid + amount);
     this.audit.add(this.now, "payment.captured", id, { amount, channel, ref });
-    if (!before.on || before.limited) p.paidWhileOff = this.now;
+    if (!before.on || before.limited) { p.paidWhileOff = this.now; p.paidByCode = channel === "code"; }
+    if (p.loan.promise) {
+      if (amount >= p.loan.promise.amount) { this.audit.add(this.now, "promise.kept", id, p.loan.promise); p.loan.promise = null; }
+      else p.loan.promise = { ...p.loan.promise, amount: p.loan.promise.amount - amount };
+    }
     const decisions = payment({ pack: id, loan: p.loan, amount }), released = decisions.some((d) => d.ok && d.action === "RELEASE");
     const days = decisions[0]!.ok ? (decisions[0] as Decision).value / DAY : 0;
     let codes: string[] = [];
@@ -299,22 +445,44 @@ export class Room {
     this.#alert("tamper", `${id} was removed from its vehicle in ${p.area}.`, [id]);
     this.#minute(); this.dirty = true;
   }
-  async scan(id: string, station: string) {
+  /** What anyone can ask a battery: its signed passport, the registry's certificate, and proof that it holds its key.
+   *  `copy` answers the way a counterfeit with a copied label would: same number, same certificate, another key. */
+  passport(id: string, nonce: Uint8Array, copy = false) {
+    const p = this.get(id);
+    if (!p.agent) throw new RoomError(409, "This battery cannot prove who it is.");
+    const fake = copy ? new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: randomBytes(32), now: this.now, creditUntil: this.now, grace: 0 }) : null, a = fake ?? p.agent;
+    try {
+      const { report, signature } = a.passport(), proof = a.prove(nonce);
+      return { room: this.id, pack: id, ...this.vault.certifyDevice(this.id, id), registryKey: this.vault.auditPublic(this.id).toString("hex"), report: report.toString("hex"), signature: signature.toString("hex"), nonce: Buffer.from(nonce).toString("hex"), proof: proof.toString("hex") };
+    } finally { fake?.dispose(); }
+  }
+  #genuine(id: string, copy: boolean) {
+    const nonce = randomBytes(32), x = this.passport(id, nonce, copy), idb = Buffer.alloc(16); idb.write(id, "utf8");
+    const key = createPublicKey({ key: Buffer.concat([DEVICE_SPKI, Buffer.from(x.devicePublicKey, "hex")]), format: "der", type: "spki" });
+    return verify(null, Buffer.concat([Buffer.from("MHRWHO"), idb, nonce]), key, Buffer.from(x.proof, "hex"));
+  }
+  async scan(id: string, station: string, copy = false) {
     const p = this.get(id);
     if (!STATIONS.includes(station)) throw new RoomError(400, "Unknown station.");
+    if (p.agent && !this.#genuine(id, copy)) {
+      this.audit.add(this.now, "station.refused", id, { station, why: "copied label" });
+      this.#alert("copy", `A battery at ${station} wears the label of ${id} but cannot sign with its key. It is a copy.`, [id]);
+      this.dirty = true;
+      return { genuine: false, stolen: false };
+    }
     const stolen = !!this.view(p)?.tamperedAt;
     this.audit.add(this.now, "station.scan", id, { station, stolen });
     if (stolen) this.#alert("stolen-seen", `${id}, reported removed, was plugged in at ${station}.`, [id]);
     this.dirty = true;
     await this.graph.sighting(this.id, { at: this.now, pack: id, station, stolen });
-    return { stolen };
+    return { genuine: true, stolen };
   }
 
   // ---- separate devices over MQTT ----------------------------------------------------------------------------
   addRemote(driver: string) {
     if ([...this.packs.values()].filter((p) => p.kind === "remote").length >= 3) throw new RoomError(409, "This room already has 3 separate devices.");
     const id = `EDGE-${sha256(randomUUID()).slice(0, 6).toUpperCase()}`;
-    this.#add(id, { kind: "remote", driver, area: "Okhla", online: false, loan: { plan: "rental", principal: 72_000_00, paid: 0, dailyRent: 350_00, consentAt: this.now, disputeOpen: false } });
+    this.#add(id, { kind: "remote", driver, area: "Okhla", online: false, loan: { plan: "rental", principal: 72_000_00, paid: 0, dailyRent: 350_00, consentAt: this.now, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0 } });
     this.audit.add(this.now, "device.added", id, { transport: "MQTT" });
     const { keys, secret } = this.provisioning(id);
     this.dirty = true;
@@ -332,35 +500,43 @@ export class Room {
 
   // ---- reading ----------------------------------------------------------------------------------------------
   packJson(p: Pack) {
-    const v = this.view(p);
+    const v = this.view(p), [lat, lng] = AREAS[p.area] ?? [p.lat, p.lng];
+    // The lender sees a rough square of about 1 km. The exact place opens only while a removal alarm is on, and that is logged.
+    const place = v?.tamperedAt ? "exact" : p.kind === "legacy" || p.consents.location ? "rough" : "area";
+    if (v?.tamperedAt && p.exactSeen !== v.tamperedAt) { p.exactSeen = v.tamperedAt; this.audit.add(this.now, "location.exact", p.id, { why: "removal alarm" }); }
+    const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
-      id: p.id, kind: p.kind, driver: p.driver, lang: p.lang, area: p.area, lat: p.lat, lng: p.lng, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
+      id: p.id, kind: p.kind, driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
       online: p.online, reachable: p.reachable, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }
   publicJson() {
-    return { room: this.id, now: this.now, packs: [...this.packs.values()].filter((p) => p.kind !== "remote").map((p) => ({ id: p.id, kind: p.kind, area: p.area, on: this.#power(p), moving: p.speed > 0 && this.#power(p) })) };
+    return { room: this.id, now: this.now, registryKey: this.vault.auditPublic(this.id).toString("hex"), packs: [...this.packs.values()].filter((p) => p.kind !== "remote").map((p) => ({ id: p.id, kind: p.kind, area: p.area, on: this.#power(p), moving: p.speed > 0 && this.#power(p) })) };
   }
   stateJson() {
     return {
       room: this.id, now: this.now, speed: this.speed, packs: [...this.packs.values()].map((p) => this.packJson(p)),
       attempts: this.attempts.slice(-60).reverse().map((a) => ({ ...a, resultText: RESULTS[a.result] })), alerts: this.alerts.slice(-20).reverse(), notices: this.notices.slice(-30).reverse(),
       restores: this.restores.slice(-20), audit: { entries: this.audit.rows.length, head: this.audit.head }, stations: STATIONS,
+      brake: { ...this.fleet(), most: fleetCap(this.packs.size), why: this.frozen?.why ?? null }, rollout: this.rollout,
     };
   }
   explain(id: string, lang?: Lang) {
     const p = this.get(id);
-    return { lang: lang ?? p.lang, text: status(lang ?? p.lang, { facts: this.#need(p), loan: p.loan, now: this.now }) };
+    const say = (l: Lang) => status(l, { facts: this.#need(p), loan: p.loan, now: this.now }) + (p.loan.promise ? ` ${promised(l, p.loan.promise)}` : "");
+    return { lang: lang ?? p.lang, text: say(lang ?? p.lang), en: say("en") };
   }
   evidence(id: string) {
     const p = this.get(id), v = this.view(p), a = p.agent?.attest();
+    // Entries about other batteries are other people's business. They go in as digests, which keep the chain checkable.
+    const mine = (entry: string) => { const e = JSON.parse(entry); return e.pack === id || (e.pack === null && (!e.data.packs || e.data.packs.includes(id))); };
     return {
-      what: "Everything Mohar recorded for one battery, with what you need to check it yourself: node scripts/verify-evidence.mjs <this file>",
+      what: "Everything Mohar recorded for one battery, with what you need to check it yourself. Entries about other batteries are digests only. Run: node scripts/verify-evidence.mjs <this file>",
       simulated: "Vehicle, radio and battery hardware are simulated.", room: this.id, pack: id, exportedAt: this.now,
       loan: p.loan, state: v, issuerKeys: ROLES.map((r, i) => ({ role: r, generation: p.generations[i], publicKey: this.vault.issuerPublic(this.id, r, p.generations[i]).toString("hex") })),
-      packReport: a ? { report: a.report.toString("hex"), signature: a.signature.toString("hex"), devicePublicKey: this.vault.simulatedDevicePublic(this.id, id).toString("hex") } : null,
-      audit: { head: this.audit.head, signature: this.vault.signAudit(this.id, this.audit.head).toString("hex"), publicKey: this.vault.auditPublic(this.id).toString("hex"), rows: this.audit.rows },
+      packReport: a ? { report: a.report.toString("hex"), signature: a.signature.toString("hex"), ...this.vault.certifyDevice(this.id, id) } : null,
+      audit: { head: this.audit.head, signature: this.vault.signAudit(this.id, this.audit.head).toString("hex"), publicKey: this.vault.auditPublic(this.id).toString("hex"), rows: this.audit.rows.map((r) => (mine(r.entry) ? { entry: r.entry } : { digest: sha256(r.entry) })) },
     };
   }
 
@@ -370,6 +546,7 @@ export class Room {
     this.dirty = false;
     const snap = JSON.stringify({
       now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
     try {
@@ -381,7 +558,8 @@ export class Room {
     const row = (await db.query(`SELECT snapshot FROM rooms WHERE id = $1`, [id]))[0];
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, vault, graph, s.now);
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, dirty: false });
+    if (!("limits" in s)) return null; // saved by an older version with another battery layout
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

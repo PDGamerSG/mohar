@@ -11,8 +11,32 @@ export function warning(lang: Lang, o: { name: string; hours: number; what: "pau
     return `नमस्ते ${o.name} जी। मोहर से सूचना। लगभग ${o.hours} घंटे बाद, और सिर्फ़ गाड़ी खड़ी होने पर, ${act}। बकाया ${rs(o.due)} रुपये है। एक दिन का किराया ${rs(o.daily)} रुपये देने पर यह रुक जाएगा। सहमत न हों तो ऐप में शिकायत दर्ज करें।`;
   }
   const act = o.what === "limp" ? "your speed will be capped" : "your battery will be paused";
-  return `Hello ${o.name}. A notice from Mohar. In about ${o.hours} hours, and only once you are parked, ${act}. You owe ${rs(o.due)} rupees. Paying one day's rent of ${rs(o.daily)} rupees stops this. If you disagree, raise a dispute in the app.`;
+  return `Hello ${o.name}. A notice from Mohar. In about ${o.hours} hours, and only while your vehicle is standing still, ${act}. You owe ${rs(o.due)} rupees. Paying one day's rent of ${rs(o.daily)} rupees stops this. If you disagree, raise a dispute in the app.`;
 }
+
+export const heat = (lang: Lang, name: string) =>
+  lang === "hi"
+    ? `${name} जी, बैटरी बहुत गरम हो रही है। सुरक्षित जगह पर गाड़ी रोकें, उतरकर दूर रहें और चार्ज न करें। धुआँ दिखे तो 112 पर फ़ोन करें।`
+    : `${name}, your battery is getting too hot. Stop at a safe place, step away, and do not charge it. If you see smoke, call 112.`;
+
+export const promised = (lang: Lang, o: { amount: number; until: number }) => {
+  const day = new Date(o.until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });
+  return lang === "hi" ? `आपने ${day} तक ${rs(o.amount)} रुपये देने का वादा किया है। तब तक कोई नई रोक नहीं लगेगी।` : `You promised to pay ${rs(o.amount)} rupees by ${day}. No new limit will be set before then.`;
+};
+
+/** The itemised notice a driver sees before agreeing. The hash of this text is stored with the consent. */
+export const NOTICE_VERSION = "2026-12-23";
+export const dataNotice = (lang: Lang) => lang === "hi" ? [
+  { item: "limits", what: "बैटरी को दूर से सीमित करना", why: "किराया या किस्त बाकी रहने पर। हमेशा 48 घंटे पहले सूचना, और सिर्फ़ खड़ी गाड़ी में।", kept: "समझौता चलने तक", choice: true },
+  { item: "location", what: "मोटा इलाक़ा (लगभग 1 किमी)", why: "बैटरी चोरी होने पर ढूँढने के लिए। सही जगह सिर्फ़ बैटरी निकालने का अलार्म बजने पर दिखती है।", kept: "सिर्फ़ मौजूदा जगह, पुराना रास्ता नहीं रखा जाता", choice: true },
+  { item: "voice", what: "आपकी आवाज़", why: "सवाल समझने के लिए Sarvam को भेजी जाती है।", kept: "मोहर रिकॉर्डिंग नहीं रखता", choice: true },
+  { item: "account", what: "नाम, भुगतान, सूचनाएँ, बैटरी की घटनाएँ", why: "हिसाब और विवाद सुलझाने के लिए।", kept: "समझौते के बाद 1 साल। बोलकर सुनाने के लिए सूचना Sarvam या Gnani को जाती है", choice: false },
+] : [
+  { item: "limits", what: "Limiting the battery remotely", why: "When rent or an instalment is unpaid. Always 48 hours' warning, and only while parked.", kept: "While the agreement runs", choice: true },
+  { item: "location", what: "Rough area, about 1 km", why: "To find the battery if it is stolen. The exact place shows only after a removal alarm.", kept: "Current place only, no route history", choice: true },
+  { item: "voice", what: "Your voice", why: "Sent to Sarvam to understand your question.", kept: "Mohar keeps no recording", choice: true },
+  { item: "account", what: "Name, payments, notices, battery events", why: "For the accounts and to settle disputes.", kept: "1 year after the agreement ends. To be read aloud, a notice goes to Sarvam or Gnani", choice: false },
+];
 
 export const receipt = (lang: Lang, o: { amount: number; days: number; released: boolean }) =>
   lang === "hi"
@@ -30,7 +54,7 @@ export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limite
   if (f.limited) s.push(hi ? "रफ़्तार अभी सीमित है।" : "Your speed is capped for now.");
   if (!f.released && f.on && !f.tamperedAt) {
     if (f.creditUntil > now) s.push(hi ? `किराया ${left(f.creditUntil)} तक भरा हुआ है।` : `Rent is paid for the next ${left(f.creditUntil)}.`);
-    else s.push(hi ? `${owed} रुपये बाकी हैं। ${left(f.stopAt)} बाद, सिर्फ़ खड़ी गाड़ी में, बैटरी रुक सकती है।` : `You owe ${owed} rupees. The battery may pause in ${left(f.stopAt)}, only once parked.`);
+    else s.push(hi ? `${owed} रुपये बाकी हैं। ${left(f.stopAt)} बाद, सिर्फ़ खड़ी गाड़ी में, बैटरी रुक सकती है।` : `You owe ${owed} rupees. The battery may stop in ${left(f.stopAt)}, and only while the vehicle is standing still.`);
   }
   if (!f.on || (f.stopAt && f.stopAt - now < 2 * DAY)) {
     if (now >= f.emergencyNext) s.push(hi ? "ज़रूरत हो तो एक बार चार घंटे का आपातकालीन अनलॉक मुफ़्त है।" : "In an emergency you can unlock four free hours.");

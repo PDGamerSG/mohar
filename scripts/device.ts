@@ -22,7 +22,7 @@ export async function startDevice(p: Provisioning, o: { quiet?: boolean } = {}) 
     if (name === t("time")) {
       const s = unwrap(secret, "TIME", m.toString()), n = Number(s);
       if (!s || !(n > now)) return;
-      for (let x = Math.max(now, n - 300); x <= n; x += 5) agent.tick(driving ? 18 : 0, driving ? 9000 : 200, true, x);
+      for (let x = Math.max(now, n - 300); x <= n; x += 5) { agent.tick(driving ? 18 : 0, driving ? 9000 : 200, true, x); agent.health(driving ? 34 : 26, driving ? 9000 : 200, true, x); }
       now = n;
     } else if (name === t("cmd")) {
       const r = agent.receive(Buffer.from(m.toString(), "base64"), now);

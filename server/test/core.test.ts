@@ -8,7 +8,8 @@ import { Vault } from "../src/vault.ts";
 import { status, warning } from "../src/words.ts";
 
 const vault = new Vault("test-master-key-test-master-key-0"), now = 1_800_000_000;
-const loan = (o: Partial<Loan> = {}): Loan => ({ plan: "rental", principal: 100000, paid: 0, dailyRent: 35000, consentAt: 1, disputeOpen: false, ...o });
+const loan = (o: Partial<Loan> = {}): Loan => ({ plan: "rental", principal: 100000, paid: 0, dailyRent: 35000, consentAt: 1, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0, ...o });
+const fleet = { size: 24, limitedToday: 0, frozen: false };
 const facts = (daysLate: number, o = {}) => ({ creditUntil: now - daysLate * DAY, pauseAt: 0, limpAt: 0, released: false, tamperedAt: 0, ...o });
 
 test("the vault refuses anything the rules engine did not make", () => {
@@ -19,14 +20,16 @@ test("the vault refuses anything the rules engine did not make", () => {
 });
 
 test("rules: gates, consent, dispute, release", () => {
-  const go = (action: "LIMP" | "SCHEDULE_PAUSE", f = facts(0), l = loan()) => restrict({ pack: "P", action, facts: f, loan: l, now }).ok;
+  const go = (action: "LIMP" | "SCHEDULE_PAUSE", f = facts(0), l = loan()) => restrict({ pack: "P", action, facts: f, loan: l, fleet, now }).ok;
   assert.equal(go("SCHEDULE_PAUSE", facts(1)), false);
   assert.equal(go("SCHEDULE_PAUSE", facts(2)), true);
   const l = loan({ plan: "loan" });
   assert.equal(go("LIMP", facts(29), l), false);
   assert.equal(go("LIMP", facts(30), l), true);
   assert.equal(go("SCHEDULE_PAUSE", facts(59), l), false);
-  assert.equal(go("SCHEDULE_PAUSE", facts(60), l), true);
+  assert.equal(go("SCHEDULE_PAUSE", facts(60), l), false); // the speed cap has to be tried first
+  assert.equal(go("SCHEDULE_PAUSE", facts(60, { limpAt: now - 6 * DAY }), l), false);
+  assert.equal(go("SCHEDULE_PAUSE", facts(60, { limpAt: now - 7 * DAY }), l), true);
   assert.equal(go("SCHEDULE_PAUSE", facts(9), loan({ consentAt: null })), false);
   assert.equal(go("SCHEDULE_PAUSE", facts(9), loan({ disputeOpen: true })), false);
   assert.equal(go("SCHEDULE_PAUSE", facts(9, { released: true })), false);
@@ -34,7 +37,7 @@ test("rules: gates, consent, dispute, release", () => {
 
 test("a limit starts in Indian daytime and never inside 48 hours", () => {
   for (let h = 0; h < 24; h++) {
-    const t = now + h * HOUR, d = restrict({ pack: "P", action: "SCHEDULE_PAUSE", facts: { ...facts(0), creditUntil: t - 3 * DAY }, loan: loan(), now: t }) as Decision;
+    const t = now + h * HOUR, d = restrict({ pack: "P", action: "SCHEDULE_PAUSE", facts: { ...facts(0), creditUntil: t - 3 * DAY }, loan: loan(), fleet, now: t }) as Decision;
     const ist = ((d.value + 19800) % DAY) / HOUR;
     assert.ok(ist >= 10 && ist <= 17, `hour ${ist}`);
     assert.ok(d.value - t > 2 * DAY && d.value - t < 3.1 * DAY);

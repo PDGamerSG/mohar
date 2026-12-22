@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { advisorReady, ask } from "./advisor.ts";
+import { advisorReady, ask, readPromise } from "./advisor.ts";
 import type { Graph } from "./graph.ts";
 import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
@@ -13,9 +13,9 @@ import { Room, RoomError } from "./room.ts";
 import { selfTest } from "./selftest.ts";
 import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
-import { callsReady, hear, ring, say, voiceProviders } from "./voice.ts";
+import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/app.js": "app.js", "/style.css": "style.css" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
@@ -86,8 +86,8 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
   app.get("/api/capabilities", (c) => c.json({
     database: db.kind, graph: graph.engine, payments: payments.provider, speech: voiceProviders(), hearing: voiceProviders().includes("Sarvam"),
-    advisor: advisorReady(), phoneCalls: callsReady(), mqtt: link ? { broker: link.url.replace(/\/\/.*@/, "//"), connected: link.connected } : null,
-    simulated: ["vehicles and GPS", "battery hardware", "Bluetooth radio", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
+    advisor: advisorReady(), languages: voiceProviders().includes("Sarvam") ? TONGUES : {}, phoneCalls: callsReady(), mqtt: link ? { broker: link.url.replace(/\/\/.*@/, "//"), connected: link.connected } : null,
+    simulated: ["vehicles and GPS", "battery hardware, cells and temperatures", "Bluetooth radio", "firmware images (checked and staged, not executed)", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
   }));
   app.get("/api/selftest", (c) => { limit(`self:${ip(c)}`, 10, 60_000); return c.json(selfTest(vault)); });
 
@@ -116,6 +116,14 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
     return c.json({ token: row ? JSON.parse(row.entry).data.token : null });
   });
 
+  // Anyone may ask a battery who it is: a buyer, a swap station, the police. No name, debt or place is in the answer.
+  app.get("/api/passport/:room/:pack", async (c) => {
+    limit(`passport:${ip(c)}`, 60, 60_000);
+    const nonce = c.req.query("nonce") ?? "";
+    if (!/^[0-9a-f]{64}$/.test(nonce)) throw new HTTPException(400, { message: "Send a fresh random number: nonce, 64 hex digits." });
+    return c.json((await open(c.req.param("room"))).passport(c.req.param("pack"), Buffer.from(nonce, "hex"), c.req.query("copy") === "1"));
+  });
+
   // ---- lender console ----
   app.get("/api/rooms/:room/state", async (c) => c.json((await consoleRoom(c)).stateJson()));
   app.post("/api/rooms/:room/clock", async (c) => {
@@ -131,16 +139,17 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
       case "pause": return c.json(r.restrict(id, "SCHEDULE_PAUSE"));
       case "limp": return c.json(r.restrict(id, "LIMP"));
       case "lift": return c.json(r.lift(id, "Lender lifted the limit."));
-      case "close-dispute": r.dispute(id, false, "lender"); return c.json({ ok: true });
+      case "close-dispute": return c.json(r.dispute(id, false, "lender", (await body(c, z.object({ driverRight: z.boolean().default(false) }))).driverRight));
       case "clear-tamper": return c.json(r.clearTamper(id, (await body(c, z.object({ inspected: z.boolean() }))).inspected));
       case "tamper": r.tamper(id); return c.json({ ok: true });
-      case "scan": return c.json(await r.scan(id, (await body(c, z.object({ station: z.string() }))).station));
+      case "scan": { const b = await body(c, z.object({ station: z.string(), copy: z.boolean().default(false) })); return c.json(await r.scan(id, b.station, b.copy)); }
       case "driver-link": return c.json({ key: vault.linkKey(r.id, `driver/${id}`) });
       case "simulate": {
-        const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional() }));
+        const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional(), overheat: z.boolean().optional() }));
         if (b.mode) p.mode = b.mode;
         if (b.reachable !== undefined) p.reachable = b.reachable;
         if (b.sensorsOk !== undefined) p.sensorsOk = b.sensorsOk;
+        if (b.overheat !== undefined) p.overheat = b.overheat;
         if (b.online !== undefined && p.kind !== "remote") r.setOnline(id, b.online);
         r.dirty = true;
         return c.json(r.packJson(p));
@@ -149,6 +158,8 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
     }
   });
   app.post("/api/rooms/:room/rotate-key", async (c) => { const r = await consoleRoom(c); return c.json(r.rotateKey((await body(c, z.object({ role: z.enum(["payments", "lender", "service"]) }))).role)); });
+  app.post("/api/rooms/:room/freeze", async (c) => { const r = await consoleRoom(c), b = await body(c, z.object({ on: z.boolean(), why: z.string().trim().max(200).default("") })); return c.json(r.freeze(b.on, b.why)); });
+  app.post("/api/rooms/:room/rollout", async (c) => { const r = await consoleRoom(c); return c.json(r.startRollout((await body(c, z.object({ kind: z.enum(["good", "crashes", "tampered"]) }))).kind)); });
   app.post("/api/rooms/:room/devices", async (c) => {
     const r = await consoleRoom(c);
     if (!link) throw new HTTPException(503, { message: "No MQTT broker is configured on this server." });
@@ -189,7 +200,10 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
   const D = "/api/rooms/:room/driver/:pack";
   app.get(D, async (c) => {
     const { room, pack } = await driverRoom(c), p = room.packJson(room.get(pack));
-    return c.json({ now: room.now, pack: p, explain: room.explain(pack), notices: room.notices.filter((n) => n.pack === pack && n.delivered).slice(-5).reverse(), provider: payments.provider, razorpayKey: payments.publicKey });
+    const explain = room.explain(pack), tongue = c.req.query("tongue") ?? "";
+    let spoken: string | null = null;
+    if (TONGUES[tongue]) { if (!translated(explain.en, tongue)) paidCall(c, "translate", 20, Number(process.env.SPEECH_PER_DAY ?? 600)); spoken = await translate(explain.en, tongue); }
+    return c.json({ now: room.now, pack: p, explain: spoken ? { ...explain, text: spoken, lang: tongue, machine: true } : explain, notices: room.notices.filter((n) => n.pack === pack && n.delivered).slice(-5).reverse(), provider: payments.provider, razorpayKey: payments.publicKey });
   });
   app.post(`${D}/order`, async (c) => {
     const { room, pack } = await driverRoom(c), b = await body(c, z.object({ days: z.number().int().min(1).max(31), channel: z.enum(["app", "code"]).default("app") }));
@@ -217,18 +231,38 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
   app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
   app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
   app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); room.dispute(pack, true, "driver"); return c.json({ ok: true }); });
+  app.get(`${D}/privacy`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.privacy(pack)); });
+  app.post(`${D}/consent`, async (c) => { const { room, pack } = await driverRoom(c), b = await body(c, z.object({ item: z.enum(["limits", "location", "voice"]), on: z.boolean() })); return c.json(room.consent(pack, b.item, b.on)); });
+  app.get(`${D}/my-data`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.myData(pack), 200, { "Content-Disposition": `attachment; filename="my-data-${room.get(pack).id}.json"` }); });
+  /** Speech from the request, or null when there is none. The driver must have agreed to it first. */
+  const listen = async (c: Context, room: Room, pack: string) => {
+    if (!c.req.header("content-type")?.includes("multipart/form-data")) return null;
+    if (!room.get(pack).consents.voice) throw new HTTPException(403, { message: "Agree to voice first, under My data." });
+    const f = (await c.req.formData()).get("audio");
+    if (!(f instanceof Blob)) throw new HTTPException(400, { message: "No audio." });
+    paidCall(c, "hear", 10, Number(process.env.SPEECH_PER_DAY ?? 600));
+    try { return await hear(f); } catch (e) { console.error("hearing:", (e as Error).message); return null; }
+  };
+  // Two steps on purpose. This one only fills in a form from the driver's words.
+  app.post(`${D}/promise/read`, async (c) => {
+    const { room, pack } = await driverRoom(c), heard = await listen(c, room, pack);
+    const words = heard?.text ?? (c.req.header("content-type")?.includes("json") ? (await body(c, z.object({ words: z.string().trim().min(2).max(400) }))).words : "");
+    if (!words) throw new HTTPException(422, { message: "I could not hear that. Pick a date instead." });
+    if (advisorReady()) paidCall(c, "ask", 6, Number(process.env.ASK_PER_DAY ?? 300));
+    const r = await readPromise(words, room.now).catch((e) => { console.error("promise:", (e as Error).message); return null; });
+    return c.json({ heard: words, read: r && { ...r, date: r.date && /^\d{4}-\d\d-\d\d$/.test(r.date) ? r.date : null } });
+  });
+  // This one asks the rules. No model is involved.
+  app.post(`${D}/promise`, async (c) => {
+    const { room, pack } = await driverRoom(c), b = await body(c, z.object({ amountRupees: z.number().int().min(1).max(100_000), date: z.iso.date() }));
+    return c.json(room.promise(pack, b.amountRupees * 100, Date.parse(`${b.date}T20:00:00+05:30`) / 1000));
+  });
   app.post(`${D}/ask`, async (c) => {
-    const { room, pack } = await driverRoom(c);
-    let heard: Awaited<ReturnType<typeof hear>> = null;
-    if (c.req.header("content-type")?.includes("multipart/form-data")) {
-      const f = (await c.req.formData()).get("audio");
-      if (!(f instanceof Blob)) throw new HTTPException(400, { message: "No audio." });
-      paidCall(c, "hear", 10, Number(process.env.SPEECH_PER_DAY ?? 600));
-      try { heard = await hear(f); } catch (e) { console.error("hearing:", (e as Error).message); }
-    }
+    const { room, pack } = await driverRoom(c), heard = await listen(c, room, pack), tongue = c.req.query("tongue") ?? "";
     if (voiceProviders().length) paidCall(c, "say", 20, Number(process.env.SPEECH_PER_DAY ?? 600));
     const a = room.explain(pack, heard?.lang);
-    return c.json({ heard: heard?.text ?? null, ...a, speech: await say(a.text, a.lang) });
+    const other = TONGUES[tongue] ? await translate(a.en, tongue) : null, text = other ?? a.text, lang = other ? tongue : a.lang;
+    return c.json({ heard: heard?.text ?? null, text, lang, speech: await say(text, lang) });
   });
 
   app.post("/api/webhooks/razorpay", async (c) => {

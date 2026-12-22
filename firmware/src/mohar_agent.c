@@ -87,9 +87,11 @@ void mohar_init(mohar_pack *p, const uint8_t id[MOHAR_ID_SIZE], const uint8_t ke
   p->credit_until = credit_until;
   p->grace = grace < MOHAR_NOTICE ? MOHAR_NOTICE : grace;
   p->on = 1;
+  p->fw_version = 1;
+  p->temp_max = INT32_MIN;
 }
 
-static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *new_key, uint32_t now) {
+static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t now) {
   uint8_t role = t[20], action = t[21];
   uint32_t counter = rd32(t + 24), issued = rd32(t + 28), expires = rd32(t + 32), value = rd32(t + 36);
 
@@ -126,9 +128,18 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *new_key, uint32
       p->tampered_at = 0;
       break;
     case MOHAR_ROTATE_KEY:
-      if (role != MOHAR_ROOT || !new_key) return MOHAR_ERR_ROLE;
+      if (role != MOHAR_ROOT || !extra) return MOHAR_ERR_ROLE;
       if (value >= MOHAR_ROLES) return MOHAR_ERR_VALUE;
-      memcpy(p->keys[value], new_key, 32);
+      memcpy(p->keys[value], extra, 32);
+      break;
+    case MOHAR_UPDATE:
+      if (role != MOHAR_ROOT || !extra) return MOHAR_ERR_ROLE;
+      if (p->fw_state == MOHAR_FW_TRIAL) return MOHAR_ERR_VALUE;
+      if (value <= p->fw_version) return MOHAR_ERR_ROLLBACK;
+      p->fw_next = value;
+      memcpy(p->fw_hash, extra, 32);
+      crypto_sha512_init(&p->fw_sha);
+      p->fw_state = MOHAR_FW_LOADING;
       break;
     default:
       return MOHAR_ERR_VALUE;
@@ -142,7 +153,7 @@ int mohar_receive(mohar_pack *p, const uint8_t *t, uint32_t size, uint32_t now) 
   int r, sized = size == MOHAR_TOKEN_SIZE || size == MOHAR_KEY_TOKEN_SIZE;
   uint32_t body = sized ? size - 64 : 0;
   now = now_of(p, now);
-  if (!sized || memcmp(t, "MHR1", 4) || t[20] >= MOHAR_ROLES || (t[21] == MOHAR_ROTATE_KEY) != (size == MOHAR_KEY_TOKEN_SIZE))
+  if (!sized || memcmp(t, "MHR1", 4) || t[20] >= MOHAR_ROLES || (t[21] == MOHAR_ROTATE_KEY || t[21] == MOHAR_UPDATE) != (size == MOHAR_KEY_TOKEN_SIZE))
     r = MOHAR_ERR_FORMAT;
   else if (crypto_ed25519_check(t + body, p->keys[t[20]], t, body)) r = MOHAR_ERR_SEAL;
   else r = apply(p, t, size == MOHAR_KEY_TOKEN_SIZE ? t + MOHAR_BODY_SIZE : 0, now);
@@ -206,7 +217,82 @@ void mohar_tamper(mohar_pack *p, uint32_t now) {
   now = now_of(p, now);
   if (p->tampered_at) return;
   p->tampered_at = now ? now : 1;
+  p->tampers++;
   log_event(p, now, MOHAR_EV_TAMPER, 0, 0);
+}
+
+int mohar_update_data(mohar_pack *p, const uint8_t *bytes, uint32_t size) {
+  if (p->fw_state != MOHAR_FW_LOADING) return MOHAR_ERR_VALUE;
+  crypto_sha512_update(&p->fw_sha, bytes, size);
+  return MOHAR_OK;
+}
+
+int mohar_update_end(mohar_pack *p, uint32_t now) {
+  uint8_t h[64];
+  int r;
+  if (p->fw_state != MOHAR_FW_LOADING) return MOHAR_ERR_VALUE;
+  now = now_of(p, now);
+  crypto_sha512_final(&p->fw_sha, h);
+  r = crypto_verify32(h, p->fw_hash) ? MOHAR_ERR_IMAGE : MOHAR_OK;
+  p->fw_state = r ? MOHAR_FW_IDLE : MOHAR_FW_READY;
+  log_event(p, now, MOHAR_EV_UPDATE, 1, (uint8_t)r);
+  return r;
+}
+
+int mohar_update_due(const mohar_pack *p) { return p->fw_state == MOHAR_FW_READY && p->parked; }
+
+int mohar_update_started(mohar_pack *p, uint32_t now) {
+  if (!mohar_update_due(p)) return MOHAR_ERR_VALUE;
+  now = now_of(p, now);
+  p->fw_previous = p->fw_version;
+  p->fw_version = p->fw_next;
+  p->fw_trial_until = add(now, MOHAR_TRIAL);
+  p->fw_state = MOHAR_FW_TRIAL;
+  log_event(p, now, MOHAR_EV_UPDATE, 2, 0);
+  return MOHAR_OK;
+}
+
+int mohar_update_healthy(mohar_pack *p, uint32_t now) {
+  if (p->fw_state != MOHAR_FW_TRIAL) return MOHAR_ERR_VALUE;
+  p->fw_state = MOHAR_FW_IDLE;
+  log_event(p, now_of(p, now), MOHAR_EV_UPDATE, 3, 0);
+  return MOHAR_OK;
+}
+
+int mohar_health(mohar_pack *p, int32_t temp, int32_t current, int sensor_ok, uint32_t now) {
+  uint32_t dt;
+  now = now_of(p, now);
+  dt = p->health_at ? now - p->health_at : 0;
+  p->health_at = now;
+  if (dt > MOHAR_HEALTH_GAP) { dt = 0; p->rise_at = 0; }
+  if (current > 0) {
+    uint64_t mas = (uint64_t)(uint32_t)current * dt + p->used_mas;
+    p->used_mah = add(p->used_mah, (uint32_t)(mas / 3600u));
+    p->used_mas = (uint32_t)(mas % 3600u);
+  }
+  if (!sensor_ok) { /* no reading, no proof that charging is safe */
+    p->rise_at = p->cool_since = 0;
+    return p->charge_ok = 0;
+  }
+  p->temp = temp;
+  if (temp > p->temp_max) p->temp_max = temp;
+  if (temp > MOHAR_CHARGE_MAX) p->warm_seconds = add(p->warm_seconds, dt);
+  if (!p->hot_at && (temp >= MOHAR_HOT || (p->rise_at && temp - p->rise_from >= MOHAR_RISE))) {
+    p->hot_at = now;
+    p->cool_since = 0;
+    p->heat_alarms++;
+    log_event(p, now, MOHAR_EV_HOT, 0, 0);
+  }
+  if (!p->rise_at || now - p->rise_at >= 60 || temp < p->rise_from) { p->rise_at = now; p->rise_from = temp; }
+  if (p->hot_at) {
+    if (temp > MOHAR_CHARGE_MAX) p->cool_since = 0;
+    else if (!p->cool_since) p->cool_since = now;
+    else if (now - p->cool_since >= MOHAR_COOL) {
+      p->hot_at = 0;
+      log_event(p, now, MOHAR_EV_COOL, 0, 0);
+    }
+  }
+  return p->charge_ok = !p->hot_at && temp >= MOHAR_CHARGE_MIN && temp <= MOHAR_CHARGE_MAX;
 }
 
 int mohar_tick(mohar_pack *p, int32_t speed, int32_t current, int sensors_ok, uint32_t now) {
@@ -217,7 +303,12 @@ int mohar_tick(mohar_pack *p, int32_t speed, int32_t current, int sensors_ok, ui
   p->moving = !sensors_ok || speed >= MOHAR_MOVING_DKMH || speed <= -MOHAR_MOVING_DKMH || current >= MOHAR_MOVING_MA;
   /* The park timer restarts on any movement and after any silence: no reading, no proof of standing still. */
   if (p->moving || gap) p->stopped_at = now;
-  parked = !p->moving && now - p->stopped_at >= MOHAR_PARK_SECONDS;
+  p->parked = (uint8_t)(parked = !p->moving && now - p->stopped_at >= MOHAR_PARK_SECONDS);
+  if (p->fw_state == MOHAR_FW_TRIAL && now >= p->fw_trial_until) {
+    p->fw_version = p->fw_previous;
+    p->fw_state = MOHAR_FW_IDLE;
+    log_event(p, now, MOHAR_EV_UPDATE, 4, MOHAR_ERR_TRIAL);
+  }
   if (parked && p->on && wants_off(p, now)) set_power(p, 0, now);
   if (parked && !p->limited && p->limp_at && now >= p->limp_at) {
     p->limited = 1;
@@ -233,4 +324,24 @@ void mohar_attest(const mohar_pack *p, uint8_t report[MOHAR_REPORT_SIZE], uint8_
   wr32(report + 26, p->clock);
   memcpy(report + 30, p->log_head, 32);
   crypto_ed25519_sign(signature, p->device_key, report, MOHAR_REPORT_SIZE);
+}
+
+void mohar_passport(const mohar_pack *p, uint8_t report[MOHAR_PASSPORT_SIZE], uint8_t signature[64]) {
+  uint32_t v[10];
+  int i;
+  v[0] = p->clock; v[1] = p->fw_version; v[2] = p->rated_mah; v[3] = p->used_mah;
+  v[4] = p->temp_max < 0 ? 0 : (uint32_t)p->temp_max;
+  v[5] = p->warm_seconds; v[6] = p->heat_alarms; v[7] = p->tampers; v[8] = p->released; v[9] = p->log_seq;
+  memcpy(report, "MHRPAS", 6);
+  memcpy(report + 6, p->id, MOHAR_ID_SIZE);
+  for (i = 0; i < 10; i++) wr32(report + 22 + 4 * i, v[i]);
+  crypto_ed25519_sign(signature, p->device_key, report, MOHAR_PASSPORT_SIZE);
+}
+
+void mohar_prove(const mohar_pack *p, const uint8_t nonce[32], uint8_t signature[64]) {
+  uint8_t m[6 + MOHAR_ID_SIZE + 32];
+  memcpy(m, "MHRWHO", 6);
+  memcpy(m + 6, p->id, MOHAR_ID_SIZE);
+  memcpy(m + 6 + MOHAR_ID_SIZE, nonce, 32);
+  crypto_ed25519_sign(signature, p->device_key, m, sizeof m);
 }

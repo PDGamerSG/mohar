@@ -30,7 +30,7 @@ export class Vault {
     body.write(d.pack, 4, 16, "utf8");
     body[20] = ROLE[d.role]; body[21] = ACTION[d.action];
     body.writeUInt32LE(o.counter, 24); body.writeUInt32LE(o.issued, 28); body.writeUInt32LE(o.expires, 32); body.writeUInt32LE(d.value, 36);
-    const m = d.newKey ? Buffer.concat([body, d.newKey]) : body;
+    const m = d.extra ? Buffer.concat([body, d.extra]) : body;
     return Buffer.concat([m, sign(null, m, this.#issuer(room, d.role, o.generation ?? 0))]);
   }
   shortCode(room: string, pack: string, index: number) {
@@ -41,6 +41,12 @@ export class Vault {
   }
   auditPublic(room: string) { return raw(this.#key(`${room}/audit`)); }
   signAudit(room: string, head: string) { return sign(null, Buffer.from(`MOHAR-AUDIT:${room}:${head}`), this.#key(`${room}/audit`)); }
+
+  /** The registry's word that this public key belongs to this battery. Made once, when the battery is built. */
+  certifyDevice(room: string, pack: string) {
+    const key = this.simulatedDevicePublic(room, pack).toString("hex");
+    return { devicePublicKey: key, certificate: sign(null, Buffer.from(`MOHAR-DEVICE:${room}:${pack}:${key}`), this.#key(`${room}/audit`)).toString("hex") };
+  }
 
   /** Link keys for the console and for each driver. */
   linkKey(room: string, who: string) { return createHmac("sha256", this.#derive("links")).update(`${room}/${who}`).digest("base64url").slice(0, 24); }

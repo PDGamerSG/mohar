@@ -142,6 +142,54 @@ int main(void) {
     CHECK(!crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep)); rep[30] ^= 1;
     CHECK(crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep)); }
 
+  /* 12. Firmware: sealed offer, checked image, parked start, automatic undo, no way back to an old version. */
+  { uint8_t u[136], image[3000], h[64]; int bad;
+    for (k = 0; k < sizeof image; k++) image[k] = (uint8_t)rnd(256);
+    crypto_sha512(h, image, sizeof image);
+#define OFFER(version, signer, count) do { memset(u, 0, sizeof u); memcpy(u, "MHR1", 4); memcpy(u + 4, id, 16); u[20] = MOHAR_ROOT; u[21] = MOHAR_UPDATE; \
+      w32(u + 24, count); w32(u + 28, NOW); w32(u + 32, NOW + 90000); w32(u + 36, version); memcpy(u + 40, h, 32); crypto_ed25519_sign(u + 72, sk[signer], u, 72); } while (0)
+    p = fresh(NOW + MOHAR_DAY);
+    CHECK(mohar_update_data(&p, image, 10) == MOHAR_ERR_VALUE);                     /* nothing was offered */
+    OFFER(2, 1, 1); CHECK(mohar_receive(&p, u, 136, NOW) == MOHAR_ERR_SEAL);        /* the lender cannot install firmware */
+    OFFER(1, 3, 1); CHECK(mohar_receive(&p, u, 136, NOW) == MOHAR_ERR_ROLLBACK);
+    for (bad = 1; bad >= 0; bad--) {
+      OFFER(2, 3, 2u - (uint32_t)bad); CHECK(mohar_receive(&p, u, 136, NOW) == MOHAR_OK);
+      if (bad) image[1234] ^= 1;
+      for (k = 0; k < sizeof image; k += 500) CHECK(!mohar_update_data(&p, image + k, 500));
+      CHECK(mohar_update_end(&p, NOW) == (bad ? MOHAR_ERR_IMAGE : MOHAR_OK));
+      if (bad) image[1234] ^= 1;
+    }
+    i = NOW;
+    for (k = 0; k < 200; k++) { mohar_tick(&p, 180, 9000, 1, i += 5); CHECK(!mohar_update_due(&p) && mohar_update_started(&p, i)); } /* never while riding */
+    for (k = 0; k < 26; k++) mohar_tick(&p, 0, 0, 1, i += 5);
+    CHECK(mohar_update_due(&p) && !mohar_update_started(&p, i) && p.fw_version == 2);
+    for (k = 0; k < 119; k++) mohar_tick(&p, 0, 0, 1, i += 5);
+    CHECK(p.fw_version == 2); mohar_tick(&p, 0, 0, 1, i += 5); CHECK(p.fw_version == 1 && p.on);  /* never said it was healthy */
+    OFFER(2, 3, 3); CHECK(!mohar_receive(&p, u, 136, i) && !mohar_update_data(&p, image, sizeof image) && !mohar_update_end(&p, i));
+    mohar_tick(&p, 0, 0, 1, i += 5); CHECK(!mohar_update_started(&p, i) && !mohar_update_healthy(&p, i));
+    for (k = 0; k < 300; k++) mohar_tick(&p, 0, 0, 1, i += 5);
+    CHECK(p.fw_version == 2);
+    OFFER(2, 3, 4); CHECK(mohar_receive(&p, u, 136, i) == MOHAR_ERR_ROLLBACK); }
+
+  /* 13. Heat: alarm on level or on a fast rise, charging refused, the ride goes on. Use is counted exactly. */
+  p = fresh(NOW + MOHAR_DAY); i = NOW;
+  for (k = 0; k < 60; k++) { i += 60; CHECK(mohar_health(&p, 300, 10000, 1, i)); }
+  CHECK(p.used_mah == 9833 && !p.hot_at);                                          /* 59 minutes at 10 A */
+  CHECK(!mohar_health(&p, 410, 10000, 1, i += 60) && p.hot_at && p.heat_alarms == 1); /* +11 C in a minute */
+  for (k = 0; k < 40; k++) CHECK(mohar_tick(&p, 180, 9000, 1, i += 5) == 1);
+  for (k = 0; k < 31; k++) CHECK(!mohar_health(&p, 300, 0, 1, i += 60) || !p.hot_at);
+  CHECK(!p.hot_at && mohar_health(&p, 300, 0, 1, i += 60));
+  CHECK(!mohar_health(&p, -10, 0, 1, i += 60) && !mohar_health(&p, 300, 0, 0, i += 60));
+  p = fresh(NOW + MOHAR_DAY);
+  for (k = 0, i = NOW; k < 40; k++) mohar_health(&p, 300 + 9 * (int)k, 0, 1, i += 60);
+  CHECK(p.hot_at && p.temp_max == 651 && p.warm_seconds == 23 * 60);
+
+  /* 14. Passport and proof of identity are signed by the pack and by nobody else. */
+  { uint8_t rep[MOHAR_PASSPORT_SIZE], sig[64], nonce[32] = {7}, m[54]; mohar_passport(&p, rep, sig);
+    CHECK(!crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep)); rep[34] ^= 1; CHECK(crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep));
+    mohar_prove(&p, nonce, sig); memcpy(m, "MHRWHO", 6); memcpy(m + 6, id, 16); memcpy(m + 22, nonce, 32);
+    CHECK(!crypto_ed25519_check(sig, p.device_key + 32, m, sizeof m)); m[22]++; CHECK(crypto_ed25519_check(sig, p.device_key + 32, m, sizeof m)); }
+
   CHECK(accepted == 0 && genuine == 1200);
   printf("{\"hostile\":%u,\"hostileAccepted\":%u,\"genuine\":1200,\"genuineAccepted\":%u,\"rides\":2000,\"cutsWhileMoving\":%u,\"cutsBeforeTwoMinutes\":%u,\"cutsWhenParked\":%u,\"stateBytes\":%u}\n",
          hostile, accepted, genuine, moving_cuts, early_cuts, parked_cuts, (unsigned)sizeof(mohar_pack));

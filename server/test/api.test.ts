@@ -8,6 +8,8 @@ import { createApp } from "../src/app.ts";
 import { MemoryGraph } from "../src/graph.ts";
 import { openStore } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
+// @ts-expect-error plain JavaScript shared with the browser
+import { checkPassport } from "../../web/checks.js";
 import { startDevice } from "../../scripts/device.ts";
 
 process.env.RAZORPAY_WEBHOOK_SECRET = "hook"; delete process.env.RAZORPAY_KEY_ID; delete process.env.ANTHROPIC_API_KEY; delete process.env.SARVAM_API_KEY; delete process.env.GNANI_API_KEY;
@@ -56,6 +58,31 @@ test("payment: proof needed, one unlock per payment, bound to its battery", asyn
   const twice = await Promise.all([call(`${D}/confirm`, { key, body }), call(`${D}/confirm`, { key, body })]);
   assert.deepEqual(twice.map((x) => x.json.days ?? "already").sort(), [2, "already"]);
   assert.equal((await con("/state")).json.packs[0].agent.pauseAt, 0);
+});
+
+test("driver rights: consent, own data, a dated promise, and a passport without personal data", async () => {
+  const id = "DL-ER-0412", key = await driverKey(id), D = `/api/rooms/${room}/driver/${id}`;
+  assert.equal((await call(`${D}/privacy`)).status, 403);
+  const p = (await call(`${D}/consent`, { key, body: { item: "location", on: false } })).json;
+  assert.equal(p.given.location, false); assert.equal(p.log.at(-1).hash, undefined); assert.match(p.log.at(-1).notice, /^[0-9a-f]{64}$/);
+  const form = new FormData(); form.append("audio", new Blob(["x"], { type: "audio/wav" }));
+  assert.equal((await s.app.request(`${D}/ask`, { method: "POST", headers: { "x-mohar-key": key }, body: form })).status, 403, "voice needs consent");
+  const mine = (await call(`${D}/my-data`, { key })).json;
+  assert.equal(mine.held.driver, "Ramesh"); assert.ok(mine.log.every((e: any) => e.pack === id));
+  assert.equal((await call(`${D}/promise/read`, { key, body: { words: "I will pay tomorrow" } })).json.read, null, "no model, so the driver fills the form");
+  assert.equal((await call(`${D}/promise`, { key, body: { amountRupees: 700, date: "not a date" } })).status, 400);
+  const nonce = "ab".repeat(32), pass = await call(`/api/passport/${room}/${id}?nonce=${nonce}`);
+  assert.doesNotMatch(JSON.stringify(pass.json), /Ramesh|Laxmi|loan|lat/);
+  assert.equal((await checkPassport(pass.json, nonce)).genuine, true);
+  assert.equal((await checkPassport(pass.json, "cd".repeat(32))).genuine, false, "an old answer does not count");
+  assert.equal((await checkPassport((await call(`/api/passport/${room}/${id}?nonce=${nonce}&copy=1`)).json, nonce)).genuine, false);
+  assert.equal((await call(`/api/passport/${room}/${id}?nonce=1`)).status, 400);
+});
+
+test("strangers cannot freeze, roll out or read exact places", async () => {
+  assert.equal((await call(`/api/rooms/${room}/freeze`, { body: { on: true } })).status, 403);
+  assert.equal((await call(`/api/rooms/${room}/rollout`, { body: { kind: "good" } })).status, 403);
+  assert.doesNotMatch(JSON.stringify((await call(`/api/rooms/${room}/public`)).json), /"lat"/);
 });
 
 test("webhook: signature checked", async () => {
