@@ -30,3 +30,5 @@ export async function speak(text, lang, speech) {
   const u = new SpeechSynthesisUtterance(text); u.lang = lang === "hi" ? "hi-IN" : "en-IN"; speechSynthesis.cancel(); speechSynthesis.speak(u);
   return "Spoken by your browser. No speech service answered.";
 }
+// Links differ only after the "#". Without this, a second link opened in the same tab would keep the first battery on screen.
+addEventListener("hashchange", () => location.reload());
