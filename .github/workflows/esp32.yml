@@ -1,0 +1,37 @@
+name: esp32
+on:
+  push:
+    paths: ["firmware/**", ".github/workflows/esp32.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  board:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v4
+        with: { path: ~/.arduino15, key: "esp32-core-3.3.13" }
+      - name: Install the ESP32 core
+        run: |
+          arduino-cli config init --overwrite --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.13
+          arduino-cli lib install PubSubClient
+      - name: Compile the battery sketch with a throwaway device file
+        run: |
+          node -e 'const r=n=>require("crypto").randomBytes(n).toString("hex");console.log(JSON.stringify({id:"EDGE-0A1B2C",room:"abcdefgh23",broker:"mqtt://broker.example.org",now:1766400000,creditUntil:1766486400,grace:259200,secret:r(32),keys:[1,2,3,4,5].map(()=>r(32))}))' > device.json
+          node firmware/esp32/provision.mjs device.json
+          firmware/esp32/build.sh
+      - name: Install Espressif's ESP32 emulator
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libpixman-1-0 libsdl2-2.0-0 libslirp0
+          gh release download esp-develop-9.2.2-20261109 -R espressif/qemu -p 'qemu-xtensa-softmmu-*-x86_64-linux-gnu.tar.xz' -O qemu.tar.xz
+          tar xf qemu.tar.xz -C "$HOME" && echo "$HOME/qemu/bin" >> "$GITHUB_PATH"
+      - name: Run the battery tests on the emulated ESP32
+        run: firmware/esp32/test.sh
