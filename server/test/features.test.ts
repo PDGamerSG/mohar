@@ -152,3 +152,13 @@ test("a translation that changes a number is noticed", () => {
   assert.equal(sameNumbers("You owe 700 rupees in 5 days", "5 দিনে 7000 টাকা"), false);
   assert.equal(sameNumbers("You owe 700 rupees", "সাতশো টাকা"), false);
 });
+
+test("paid while the battery is offline: the driver hears the step that is left, and no new limit starts", () => {
+  const r = room(); r.advance(300);
+  assert.match(r.explain(S, "en").text, /off because rent is due/);
+  const p = r.paid(S, 35000, "app", "t"); assert.match(p.receipt, /नेटवर्क नहीं है/);
+  const waiting = r.explain(S, "en").text; assert.match(waiting, /payment is received.*Send over Bluetooth.*turns on/); assert.doesNotMatch(waiting, /as soon as you pay|You owe/);
+  const d = r.restrict(S, "SCHEDULE_PAUSE"); assert.equal(d.ok, false); assert.equal(d.checks.find((c) => c.rule === "No payment on its way")!.ok, false);
+  r.setOnline(S, true); assert.match(r.explain(S, "en").text, /^The battery is on\. Rent is paid/); assert.match(r.paid(S, 35000, "app", "u").receipt, /1 दिन जुड़/);
+  r.setOnline(S, false); assert.match(r.paid(S, 35000, "code", "v").receipt, /कोड बैटरी पर डालें/);
+});

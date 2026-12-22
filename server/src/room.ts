@@ -93,6 +93,8 @@ export class Room {
 
   get(id: string) { const p = this.packs.get(id); if (!p) throw new RoomError(404, "No such battery."); return p; }
   view(p: Pack): View | null { return p.agent ? p.agent.view() : p.remoteView; }
+  /** Paid, but the battery is offline and has not heard. */
+  #waiting(p: Pack) { return p.pending.some((t) => t.action === "ADD_CREDIT" || t.action === "RELEASE"); }
   #need(p: Pack) { const v = this.view(p); if (!v) throw new RoomError(409, p.kind === "legacy" ? "This battery has no Mohar agent." : "This battery has not reported yet."); return v; }
 
   // ---- time -------------------------------------------------------------------------------------------------
@@ -239,7 +241,9 @@ export class Room {
         text: "", en: "",
       };
       const said = { name: p.driver, hours, what, due: due(p.loan, v.creditUntil, this.now), daily: p.loan.dailyRent } as const;
-      n.text = warning(p.lang, said); n.en = warning("en", said);
+      // Already paid: tell the driver the step that is left, not to pay again.
+      const paid = this.#waiting(p) ? this.explain(p.id) : null;
+      n.text = paid?.text ?? warning(p.lang, said); n.en = paid?.en ?? warning("en", said);
       this.notices.push(n);
       this.audit.add(this.now, "notice", p.id, { hours, what, takesEffect: at, delivered: n.delivered, text: n.text });
       if (!n.delivered && what !== "credit") {
@@ -284,7 +288,7 @@ export class Room {
   }
   restrict(id: string, action: "SCHEDULE_PAUSE" | "LIMP") {
     const p = this.get(id);
-    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now }));
+    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now, waiting: this.#waiting(p) }));
     if (r.ok) this.limits.push({ pack: id, at: this.now });
     return r;
   }
@@ -382,7 +386,7 @@ export class Room {
       } else results.push(this.#act(p, d));
     }
     this.#minute();
-    return { days, codes, released, results, receipt: receipt(p.lang, { amount, days, released }), lang: p.lang };
+    return { days, codes, released, results, receipt: receipt(p.lang, { amount, days, released, left: codes.length ? "code" : this.#waiting(p) ? "phone" : "none" }), lang: p.lang };
   }
   /** Checked before money is taken, so nobody pays for codes the battery would not accept. */
   canIssueCodes(id: string, days: number) {
@@ -524,7 +528,7 @@ export class Room {
   }
   explain(id: string, lang?: Lang) {
     const p = this.get(id);
-    const say = (l: Lang) => status(l, { facts: this.#need(p), loan: p.loan, now: this.now }) + (p.loan.promise ? ` ${promised(l, p.loan.promise)}` : "");
+    const say = (l: Lang) => status(l, { facts: this.#need(p), loan: p.loan, now: this.now, waiting: this.#waiting(p) }) + (p.loan.promise ? ` ${promised(l, p.loan.promise)}` : "");
     return { lang: lang ?? p.lang, text: say(lang ?? p.lang), en: say("en") };
   }
   evidence(id: string) {

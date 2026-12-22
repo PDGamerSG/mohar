@@ -46,7 +46,7 @@ export function daytime(t: number) {
   return s <= close ? t : t + DAY - s + open;
 }
 
-export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; fleet: Fleet; now: number }) {
+export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; fleet: Fleet; now: number; waiting?: boolean }) {
   const { facts, loan, fleet, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
   const at = daytime(now + NOTICE + HOUR), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
   return decide(o.pack, "lender", o.action, at, [
@@ -54,6 +54,7 @@ export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; f
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },
     { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The driver has disputed this. A person must close the dispute first." : "None." },
+    { rule: "No payment on its way", ok: !o.waiting, detail: o.waiting ? "The driver has paid. The battery is offline and has not heard yet." : "None." },
     { rule: "No promise to pay running", ok: !loan.promise, detail: loan.promise ? "The driver gave a payment date that has not passed yet." : "None." },
     ...(loan.plan === "loan" && o.action === "SCHEDULE_PAUSE" ? [{ rule: "Speed cap tried first for 7 days", ok: capped, detail: capped ? "The milder step did not work." : "On a loan the milder step comes first. It lets the driver keep earning." }] : []),
     { rule: "Fleet brake", ok: !fleet.frozen && fleet.limitedToday < most, detail: fleet.frozen ? "All limits are frozen for this fleet." : `${fleet.limitedToday} of at most ${most} batteries limited in 24 hours.` },

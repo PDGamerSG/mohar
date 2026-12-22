@@ -118,7 +118,8 @@ test("a room survives a restart, and its log still verifies", async () => {
 });
 
 test("two weeks of fleet time stay quick and the battery logs add up", () => {
-  const r = room(), t = performance.now(); r.advance(14 * DAY); const ms = performance.now() - t;
-  assert.ok(ms < 6000, `${ms} ms`);
+  // CPU time, so a busy machine does not fail the test.
+  const r = room(), t = process.cpuUsage(); r.advance(14 * DAY); const used = process.cpuUsage(t), ms = (used.user + used.system) / 1000;
+  assert.ok(ms > 10 && ms < 6000, `${ms} ms`); console.log(`14 days: ${Math.round(ms)} ms of CPU`);
   assert.ok([...r.packs.values()].every((p) => p.logOk));
 });

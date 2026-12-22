@@ -38,21 +38,23 @@ export const dataNotice = (lang: Lang) => lang === "hi" ? [
   { item: "account", what: "Name, payments, notices, battery events", why: "For the accounts and to settle disputes.", kept: "1 year after the agreement ends. To be read aloud, a notice goes to Sarvam or Gnani", choice: false },
 ];
 
-export const receipt = (lang: Lang, o: { amount: number; days: number; released: boolean }) =>
+/** Being paid is not the same as the battery knowing it. The driver must hear which step is left. */
+export const receipt = (lang: Lang, o: { amount: number; days: number; released: boolean; left: "none" | "phone" | "code" }) =>
   lang === "hi"
-    ? `${rs(o.amount)} रुपये मिल गए। ${o.released ? "पूरा भुगतान हो गया। अब यह बैटरी हमेशा के लिए आपकी है।" : `आपकी बैटरी में ${o.days} दिन जुड़ गए हैं।`} धन्यवाद।`
-    : `We received ${rs(o.amount)} rupees. ${o.released ? "The loan is fully paid. This battery is now yours for good." : `${o.days} day(s) were added to your battery.`} Thank you.`;
+    ? `${rs(o.amount)} रुपये मिल गए। ${o.left === "code" ? "अब नीचे दिया कोड बैटरी पर डालें।" : o.left === "phone" ? "बैटरी में नेटवर्क नहीं है। बैटरी के पास जाएँ और नीचे ब्लूटूथ से भेजें बटन दबाएँ।" : o.released ? "पूरा भुगतान हो गया। अब यह बैटरी हमेशा के लिए आपकी है।" : `आपकी बैटरी में ${o.days} दिन जुड़ गए हैं।`} धन्यवाद।`
+    : `We received ${rs(o.amount)} rupees. ${o.left === "code" ? "Now type the code below on the battery." : o.left === "phone" ? "The battery has no network. Go near it and press Send over Bluetooth below." : o.released ? "The loan is fully paid. This battery is now yours for good." : `${o.days} day(s) were added to your battery.`} Thank you.`;
 
-export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limited: boolean; stopAt: number; emergencyUntil: number; emergencyNext: number }; loan: Loan; now: number }) {
+export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limited: boolean; stopAt: number; emergencyUntil: number; emergencyNext: number }; loan: Loan; now: number; waiting?: boolean }) {
   const { facts: f, loan, now } = o, hi = lang === "hi", owed = rs(due(loan, f.creditUntil, now)), daily = rs(loan.dailyRent);
   const left = (t: number) => { const h = Math.max(1, Math.round((t - now) / 3600)); return h < 48 ? (hi ? `${h} घंटे` : `${h} hours`) : (hi ? `${Math.round(h / 24)} दिन` : `${Math.round(h / 24)} days`); };
   const s: string[] = [];
   if (f.tamperedAt) s.push(hi ? "बैटरी के गाड़ी से हटने का अलार्म आया है। सर्विस डेस्क से जाँच करवाएँ।" : "The battery raised an alarm that it was removed from the vehicle. Ask the service desk to inspect it.");
-  if (!f.on && !f.tamperedAt) s.push(hi ? `बैटरी बंद है क्योंकि किराया बाकी है। ${daily} रुपये देते ही यह चालू हो जाएगी।` : `The battery is off because rent is due. It turns on as soon as you pay ${daily} rupees.`);
+  if (o.waiting) s.push(hi ? `आपका भुगतान मिल गया है, पर बैटरी में नेटवर्क नहीं है। बैटरी के पास जाएँ और ब्लूटूथ से भेजें बटन दबाएँ।${f.on ? "" : " फिर बैटरी चालू हो जाएगी।"}` : `Your payment is received, but the battery has no network. Go near it and press Send over Bluetooth.${f.on ? "" : " The battery then turns on."}`);
+  else if (!f.on && !f.tamperedAt) s.push(hi ? `बैटरी बंद है क्योंकि किराया बाकी है। ${daily} रुपये देते ही यह चालू हो जाएगी।` : `The battery is off because rent is due. It turns on as soon as you pay ${daily} rupees.`);
   else if (f.on && f.released) s.push(hi ? "बैटरी चालू है और पूरी तरह आपकी है।" : "The battery is on and fully yours.");
   else if (f.on) s.push(hi ? "बैटरी चालू है।" : "The battery is on.");
   if (f.limited) s.push(hi ? "रफ़्तार अभी सीमित है।" : "Your speed is capped for now.");
-  if (!f.released && f.on && !f.tamperedAt) {
+  if (!f.released && f.on && !f.tamperedAt && !o.waiting) {
     if (f.creditUntil > now) s.push(hi ? `किराया ${left(f.creditUntil)} तक भरा हुआ है।` : `Rent is paid for the next ${left(f.creditUntil)}.`);
     else s.push(hi ? `${owed} रुपये बाकी हैं। ${left(f.stopAt)} बाद, सिर्फ़ खड़ी गाड़ी में, बैटरी रुक सकती है।` : `You owe ${owed} rupees. The battery may stop in ${left(f.stopAt)}, and only while the vehicle is standing still.`);
   }
