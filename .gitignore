@@ -11,3 +11,4 @@ firmware/esp32/mohar_pack/provision.h
 firmware/esp32/mohar_pack/src/
 *.device.json
 firmware/test/*.dSYM/
+firmware/esp32/mohar_pack/build/

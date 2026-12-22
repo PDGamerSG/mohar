@@ -160,7 +160,7 @@ export class Room {
     const n: Notice = { id: randomUUID(), pack: p.id, at: this.now, hours: 0, what: "heat", for: hotAt, lang: p.lang, delivered: p.reachable, text: heat(p.lang, p.driver), en: heat("en", p.driver) };
     this.notices.push(n);
     this.audit.add(this.now, "notice", p.id, { what: "heat", delivered: n.delivered, text: n.text });
-    this.#alert("heat", `${p.id} is overheating (${p.temp.toFixed(0)} °C). Charging is refused and the driver was ${n.delivered ? "told to stop" : "not reachable"}.`, [p.id]);
+    this.#alert("heat", `${p.id} ${p.temp >= 60 ? "is too hot" : "is heating up fast"} (${p.temp.toFixed(0)} °C). Charging is refused and the driver was ${n.delivered ? "told to stop" : "not reachable"}.`, [p.id]);
   }
   /** Money back when we were late or wrong. It comes off what the driver owes. */
   #compensate(p: Pack, seconds: number, wrongful: boolean) {
@@ -507,7 +507,7 @@ export class Room {
     const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
       id: p.id, kind: p.kind, driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
-      online: p.online, reachable: p.reachable, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, loan: p.loan, pending: p.pending,
+      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }

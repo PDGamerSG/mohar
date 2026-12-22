@@ -1,5 +1,6 @@
 // The Mohar battery agent on an ESP32, joined to the cloud over MQTT. Runs in Wokwi or on a real board.
-// No battery is attached: a button stands in for the motor, LEDs for the discharge switch and the speed cap.
+// No battery is attached: a button stands in for the motor, LEDs for the discharge switch, the speed cap and the
+// charge switch. A 10k NTC on GPIO34 reads the temperature. Firmware updates are not wired up on the board yet.
 //
 // The broker is public and not trusted, and the link is not encrypted, on purpose. Commands are sealed for
 // this battery, and time messages and reports carry a MAC. An eavesdropper sees traffic but cannot command.
@@ -13,7 +14,7 @@ extern "C" {
 }
 #include "provision.h"  // made by firmware/esp32/provision.mjs from the console's device file
 
-static const int PIN_POWER = 26, PIN_LIMP = 27, PIN_RIDE = 14, PIN_EMERGENCY = 13;
+static const int PIN_POWER = 26, PIN_LIMP = 27, PIN_CHARGE = 25, PIN_RIDE = 14, PIN_EMERGENCY = 13, PIN_NTC = 34;
 static mohar_pack pack;
 static uint32_t now_s, sent_seq, last_report, last_tick_ms, base_ms;
 static bool riding = true;
@@ -34,10 +35,12 @@ static void mac_hex(char hex[33], const char *purpose, const uint8_t *text, size
 
 static void report() {
   const mohar_pack *p = &pack;
-  int n = snprintf(out, sizeof out, "{\"v\":[%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d],\"h\":\"", p->on, p->moving, p->released,
+  int n = snprintf(out, sizeof out, "{\"v\":[%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%u,%d,%u,%u,%u,%u,%d,%u,%u,%u,%u,%u],\"h\":\"", p->on, p->moving, p->released,
                    (unsigned)p->tampered_at, (unsigned)p->credit_until, (unsigned)p->pause_at, (unsigned)mohar_stop_at(p), (unsigned)p->emergency_until,
                    (unsigned)p->emergency_next, (unsigned)p->keypad_locked_until, (unsigned)p->stopped_at, (unsigned)p->code_index, (unsigned)p->log_seq,
-                   (unsigned)p->clock, (unsigned)p->limp_at, p->limited);
+                   (unsigned)p->clock, (unsigned)p->limp_at, p->limited, (unsigned)p->fw_version, p->fw_state, (unsigned)p->fw_next, (unsigned)p->fw_trial_until,
+                   (unsigned)(uint32_t)p->temp, (unsigned)p->hot_at, p->charge_ok, (unsigned)p->used_mah, (unsigned)p->rated_mah,
+                   (unsigned)p->warm_seconds, (unsigned)p->heat_alarms, (unsigned)p->tampers);
   for (int i = 0; i < 32; i++) n += snprintf(out + n, sizeof out - n, "%02x", p->log_head[i]);
   n += snprintf(out + n, sizeof out - n, "\",\"e\":[");
   // Resend a few older events in case the last report was lost. The cloud skips the ones it has.
@@ -52,6 +55,14 @@ static void report() {
   mac_hex(out + n + 1, "UP", (const uint8_t *)out, n);
   if (mqtt.publish(t_up, (const uint8_t *)out, n + 33)) sent_seq = p->log_seq;
   last_report = millis();
+}
+
+// 10k NTC to ground with a 10k resistor to 3.3 V, beta 3950. An open or shorted sensor reads as a fault, not as a temperature.
+static bool read_temp(int32_t *dc) {
+  int raw = analogRead(PIN_NTC);
+  if (raw < 60 || raw > 4035) return false;
+  *dc = lround((1.0 / (log((double)raw / (4095 - raw)) / 3950.0 + 1.0 / 298.15) - 273.15) * 10);
+  return true;
 }
 
 static void save() { flash.putBytes("pack", &pack, sizeof pack); }
@@ -78,7 +89,7 @@ static void on_message(char *topic, uint8_t *msg, unsigned int len) {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_POWER, OUTPUT); pinMode(PIN_LIMP, OUTPUT);
+  pinMode(PIN_POWER, OUTPUT); pinMode(PIN_LIMP, OUTPUT); pinMode(PIN_CHARGE, OUTPUT);
   pinMode(PIN_RIDE, INPUT_PULLUP); pinMode(PIN_EMERGENCY, INPUT_PULLUP);
   uint8_t seed[32], id[16] = {0};
   strncpy((char *)id, PACK_ID, 16);
@@ -86,6 +97,7 @@ void setup() {
   if (flash.getBytes("pack", &pack, sizeof pack) != sizeof pack || memcmp(pack.id, id, 16) || memcmp(pack.secret, PACK_SECRET, 32)) {
     esp_fill_random(seed, sizeof seed);  // the battery makes its own signing key
     mohar_init(&pack, id, ISSUER_KEYS, PACK_SECRET, seed, PROVISIONED_AT, CREDIT_UNTIL, GRACE_SECONDS);
+    pack.rated_mah = 100000;
     save();
   }
   now_s = pack.clock;
@@ -125,6 +137,9 @@ void loop() {
     last_tick_ms = millis();
     uint32_t seq = pack.log_seq;
     int state = mohar_tick(&pack, riding ? 180 : 0, riding ? 9000 : 200, 1, now_s);
+    int32_t dc = 0;
+    bool ok = read_temp(&dc);
+    digitalWrite(PIN_CHARGE, mohar_health(&pack, dc, riding ? 9000 : 200, ok, now_s));
     digitalWrite(PIN_POWER, state > 0); digitalWrite(PIN_LIMP, state == 2);
     if (pack.log_seq != seq) { save(); report(); }
   }
