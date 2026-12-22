@@ -1,0 +1,32 @@
+// Small helpers shared by the pages. Text always goes in as text, never as HTML, because strangers name their own devices.
+export const h = (tag, props = {}, ...kids) => {
+  const svg = ["svg", "circle", "text", "g"].includes(tag), e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === false || v == null) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat().filter((x) => x != null && x !== false));
+  return e;
+};
+export const $ = (s) => document.querySelector(s);
+export const show = (sel, ...kids) => $(sel).replaceChildren(...kids.flat().filter(Boolean));
+const frag = new URLSearchParams(location.hash.slice(1)); // keys stay after the #, so they never reach a server log
+export const room = frag.get("room"), pack = frag.get("pack"), key = frag.get("key");
+export async function api(path, body) {
+  const form = body instanceof FormData;
+  const res = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { ...(key && { "x-mohar-key": key }), ...(body !== undefined && !form && { "content-type": "application/json" }) }, body: body === undefined ? undefined : form ? body : JSON.stringify(body) });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error ?? `Request failed (${res.status})`);
+  return j;
+}
+export const time = (t) => new Date(t * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+export const rupees = (p) => `₹${(p / 100).toLocaleString("en-IN")}`;
+export const guard = (say, f) => async (ev) => {
+  const b = ev?.currentTarget; if (b) b.disabled = true;
+  try { await f(ev); } catch (e) { $(say).textContent = e.message; $(say).className = "say bad"; } finally { if (b) b.disabled = false; }
+};
+export async function speak(text, lang, speech) {
+  if (speech) { await new Audio(`data:${speech.mime};base64,${speech.audio}`).play(); return `Spoken by ${speech.by}.`; }
+  const u = new SpeechSynthesisUtterance(text); u.lang = lang === "hi" ? "hi-IN" : "en-IN"; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  return "Spoken by your browser. No speech service answered.";
+}

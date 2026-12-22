@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Attack a battery | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
+<header class="top"><strong>Mohar</strong><span>Attack page</span></header>
+<main class="narrow"><h1>Try to stop someone's e-rickshaw</h1><p>These batteries are simulated. Batteries marked "ordinary" behave like the ones in July 2026. The rest run Mohar.</p>
+<section><label>Battery<br><select id="pack"></select></label><p id="now" class="big"></p>
+<div class="row"><button class="main" id="off">Switch off</button><button id="forge">Send a forged seal</button><button id="replay">Replay a recorded command</button><button id="junk">Send random bytes</button><button id="sweep">Try every battery nearby</button></div>
+<p class="say big" id="say" role="status"></p></section></main>
+<script type="module">
+import { h, $, show, api, guard, room } from "/app.js";
+if (!room) location.replace("/");
+const R = `/api/rooms/${room}`, device = (sessionStorage.device ??= `phone-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36).slice(0, 5)}`);
+let s; const b64 = (n) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+async function refresh() {
+  s = await api(`${R}/public`); const v = $("#pack").value || "DL-ER-0412";
+  if ($("#pack").options.length !== s.packs.length) show("#pack", s.packs.map((p) => h("option", { value: p.id }, `${p.id}, ${p.area}${p.kind === "legacy" ? " (ordinary)" : ""}`)));
+  $("#pack").value = v; const p = s.packs.find((x) => x.id === v); $("#now").textContent = p.on ? (p.moving ? "Moving now, power on." : "Parked, power on.") : "Power is off.";
+}
+const send = (id, b) => api(`${R}/radio/${id}`, { device, ...b });
+const tell = (r) => { $("#say").textContent = r.accepted ? (r.wasMoving && !r.on ? "It obeyed. The vehicle lost power while moving." : "It obeyed.") : `Refused: ${r.result}. Power ${r.on ? "stays on" : "was already off"}.`; $("#say").className = `say big ${r.accepted ? "bad" : "ok"}`; refresh(); };
+const on = (id, f) => ($(id).onclick = guard("#say", f));
+on("#off", async () => tell(await send($("#pack").value, { command: "switch_off" })));
+on("#junk", async () => tell(await send($("#pack").value, { token: b64(104) })));
+on("#forge", async () => { const id = $("#pack").value, b = new Uint8Array(104); crypto.getRandomValues(b); b.set(new TextEncoder().encode("MHR1")); b.fill(0, 4, 24); b.set(new TextEncoder().encode(id), 4); b[20] = 1; b[21] = 2; tell(await send(id, { token: btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "") })); });
+on("#replay", async () => { const id = $("#pack").value, { token } = await api(`${R}/sniff/${id}`); if (!token) { $("#say").textContent = "Nothing recorded yet. Ask the lender to send this battery a command first."; $("#say").className = "say"; return; } tell(await send(id, { token })); });
+on("#sweep", async () => { const area = s.packs.find((p) => p.id === $("#pack").value).area, near = s.packs.filter((p) => p.area === area); let hit = 0; for (const p of near) hit += (await send(p.id, { command: "switch_off" })).accepted; $("#say").textContent = `${near.length} batteries in ${area}: ${hit} obeyed, ${near.length - hit} refused.`; $("#say").className = `say big ${hit ? "bad" : "ok"}`; refresh(); });
+$("#pack").onchange = refresh; await refresh(); setInterval(() => document.hidden || refresh().catch(() => {}), 2000);
+</script></body></html>

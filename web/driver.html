@@ -1,0 +1,47 @@
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>मेरी बैटरी | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
+<header class="top"><strong>Mohar</strong><span id="who"></span></header>
+<main class="narrow">
+<section><p class="big" id="status"></p><div class="row"><button id="hear">सुनें · Listen</button><button id="mic">बोलकर पूछें · Ask by voice</button></div><p id="heard" class="soft"></p></section>
+<section><h2>किराया दें · Pay rent</h2><div class="row"><select id="days" aria-label="Days"><option value="1">1 दिन · 1 day</option><option value="2">2 दिन · 2 days</option><option value="7">7 दिन · 7 days</option></select><button class="main" id="pay">UPI से दें · Pay by UPI</button></div><p class="soft" id="prov"></p><p class="say big" id="say" role="status"></p><div id="relay"></div></section>
+<section><h2>बिना नेटवर्क · No network</h2><p>Pay for one day and get a 9-digit code by phone call or SMS. Type it on the battery's keypad.</p><div class="row"><button id="getcode">कोड लें · Get a code</button></div><p class="code" id="code"></p><form class="row" id="keypad"><input name="c" inputmode="numeric" maxlength="9" placeholder="9 अंक" aria-label="9-digit code"><button>कोड डालें · Enter code</button></form></section>
+<section><h2>मदद · Help</h2><div class="row"><button id="sos">4 घंटे आपातकालीन अनलॉक · Emergency unlock</button><button id="dispute">शिकायत दर्ज करें · Raise a dispute</button></div></section>
+<section><h2>सूचनाएँ · Notices</h2><ul class="log" id="notices"></ul></section>
+</main>
+<script type="module">
+import { h, $, show, api, guard, room, pack, key, time, rupees, speak } from "/app.js";
+if (!room || !pack || !key) location.replace("/");
+const D = `/api/rooms/${room}/driver/${pack}`; let s;
+const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say big ${c}`; };
+async function refresh() {
+  s = await api(D); $("#who").textContent = `${s.pack.driver}, ${s.pack.id}, ${time(s.now)}`; $("#status").textContent = s.explain.text; $("#status").lang = s.explain.lang;
+  $("#prov").textContent = s.provider === "simulated" ? "Simulated UPI. No money moves." : "Razorpay test mode. No money moves.";
+  show("#notices", s.notices.length ? s.notices.map((n) => h("li", { lang: n.lang }, `${time(n.at)}: ${n.text}`)) : h("li", {}, "कोई नहीं · None"));
+  const t = s.pack.pending[0]; show("#relay", t ? h("div", {}, h("p", {}, "The battery has no network. Your phone is holding its sealed command."), h("button", { class: "main", onclick: guard("#say", async () => { const r = await api(`/api/rooms/${room}/radio/${pack}`, { token: t.token, device: "driver phone" }); say(r.accepted ? "बैटरी ने मान लिया · Battery accepted it" : `Refused: ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); }) }, "ब्लूटूथ से भेजें · Send over Bluetooth (simulated)")) : null);
+}
+const checkout = (o) => new Promise((ok, no) => {
+  const go = () => new Razorpay({ key: s.razorpayKey, order_id: o.orderId, amount: o.amount, currency: "INR", name: "Mohar", description: `Battery rent ${pack}`, handler: (r) => ok({ paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }), modal: { ondismiss: () => no(new Error("Payment was closed.")) } }).open();
+  if (window.Razorpay) go(); else document.head.append(h("script", { src: "https://checkout.razorpay.com/v1/checkout.js", onload: go, onerror: () => no(new Error("Could not load Razorpay.")) }));
+});
+async function pay(days, channel) {
+  const o = await api(`${D}/order`, { days, channel }); say(`${rupees(o.amount)}…`);
+  const proof = o.provider === "simulated" ? await api(`${D}/simulate-upi`, { orderId: o.orderId }) : await checkout(o);
+  const r = await api(`${D}/confirm`, { orderId: o.orderId, ...proof });
+  if (r.already) { say("This payment was already counted."); return r; }
+  say(r.receipt, "ok"); $("#say").lang = r.lang; await refresh(); return r;
+}
+$("#pay").onclick = guard("#say", () => pay(Number($("#days").value), "app"));
+$("#getcode").onclick = guard("#say", async () => { const r = await pay(1, "code"); if (r.codes?.length) $("#code").textContent = r.codes.map((c) => c.replace(/(...)(...)(...)/, "$1 $2 $3")).join("\n"); });
+$("#keypad").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { const r = await api(`${D}/code`, { code: new FormData(e.target).get("c").replace(/\s/g, "") }); say(r.accepted ? "कोड सही है · Code accepted" : `कोड नहीं चला · ${r.result}`, r.accepted ? "ok" : "bad"); if (r.accepted) $("#code").textContent = ""; await refresh(); })(); };
+$("#sos").onclick = guard("#say", async () => { const r = await api(`${D}/emergency`, {}); say(r.accepted ? "4 घंटे के लिए चालू · On for 4 hours" : `नहीं हो सका · ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); });
+$("#dispute").onclick = guard("#say", async () => { await api(`${D}/dispute`, {}); say("शिकायत दर्ज हो गई। रोक हटा दी गई है। · Dispute raised. Any limit is lifted.", "ok"); await refresh(); });
+const answer = async (body) => { const a = await api(`${D}/ask`, body); if (a.heard) $("#heard").textContent = `“${a.heard}”`; $("#status").textContent = a.text; say(await speak(a.text, a.lang, a.speech)); };
+$("#hear").onclick = guard("#say", () => answer({}));
+let rec; $("#mic").onclick = async () => {
+  if (rec) { rec.stop(); return; }
+  try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }), parts = []; rec = new MediaRecorder(st); rec.ondataavailable = (e) => parts.push(e.data);
+    rec.onstop = () => { st.getTracks().forEach((t) => t.stop()); const f = new FormData(); f.append("audio", new Blob(parts, { type: rec.mimeType.split(";")[0] }), "q"); rec = null; $("#mic").textContent = "बोलकर पूछें · Ask by voice"; guard("#say", () => answer(f))(); };
+    rec.start(); $("#mic").textContent = "रुकें · Stop"; setTimeout(() => rec?.stop(), 12000);
+  } catch { say("Microphone not available. Use Listen instead."); }
+};
+await guard("#say", refresh)(); setInterval(() => document.hidden || refresh().catch(() => {}), 3000);
+</script></body></html>

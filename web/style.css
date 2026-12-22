@@ -1,0 +1,26 @@
+/* Working interface for the prototype. The designed interface comes later; the API will not change. */
+:root { color-scheme: light; --ink: #1d1a16; --soft: #6b635a; --line: #d9d2c8; --paper: #faf7f2; --card: #fff; --seal: #a3261b; --ok: #1f6b3a; --warn: #8a5a00; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, "Noto Sans Devanagari", sans-serif; color: var(--ink); background: var(--paper); }
+main { max-width: 1280px; margin: 0 auto; padding: 16px; }
+main.narrow { max-width: 560px; }
+header.top { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; border-bottom: 2px solid var(--seal); padding: 10px 16px; background: var(--card); }
+header.top strong { font-size: 18px; color: var(--seal); }
+h1 { font-size: 26px; line-height: 1.25; margin: 16px 0 8px; } h2 { font-size: 17px; margin: 0 0 8px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 14px; margin: 0 0 14px; }
+.grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+@media (max-width: 960px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+button, .button { font: inherit; padding: 8px 12px; min-height: 40px; border: 1px solid var(--ink); border-radius: 4px; background: var(--card); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
+button.main, .button.main { background: var(--seal); border-color: var(--seal); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, tr:focus-visible { outline: 3px solid #3b6fd4; outline-offset: 1px; }
+input, select { font: inherit; padding: 8px; min-height: 40px; border: 1px solid var(--soft); border-radius: 4px; background: #fff; max-width: 100%; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.scroll { overflow-x: auto; max-height: 460px; overflow-y: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 13px; color: var(--soft); position: sticky; top: 0; background: var(--card); } tr.pick { cursor: pointer; } tr.on { background: #f6ebe4; }
+.soft { color: var(--soft); font-size: 13px; } .ok { color: var(--ok); } .bad { color: var(--seal); } .warn { color: var(--warn); } .ok, .bad, .warn { font-weight: 600; }
+.big { font-size: 22px; line-height: 1.4; } .code { font: 600 28px/1.3 ui-monospace, monospace; letter-spacing: .08em; }
+ul.log { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; } ul.log li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; } svg.map { width: 100%; height: auto; background: #f3eee6; border-radius: 4px; } .qr svg { width: 180px; height: 180px; }
+.say { min-height: 1.5em; }

@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lender console | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
+<header class="top"><strong>Mohar</strong><span>Lender console</span><span id="clock"></span>
+<select id="speed" aria-label="Clock speed"><option value="0">Paused</option><option value="1">Real time</option><option value="10">10 times</option><option value="60">60 times</option></select>
+<button data-skip="10">Skip 10 min</button><button data-skip="180">Skip 3 h</button><button data-skip="1440">Skip 1 day</button></header>
+<main><p class="say" id="say" role="status"></p><div class="grid"><div>
+<section><h2>Fleet</h2><div id="map"></div><div class="scroll"><table><thead><tr><th>Battery</th><th>Driver</th><th>Area</th><th>Power</th><th>Speed</th><th>Rent due</th><th>Next limit</th></tr></thead><tbody id="fleet"></tbody></table></div></section>
+<section><h2>Radio attempts</h2><ul class="log" id="radio"></ul></section>
+<section><h2>Audit log</h2><div class="row"><button id="verify">Check the whole log</button><span id="vsay" class="say" role="status"></span></div><ul class="log" id="audit"></ul></section>
+</div><div>
+<section id="one"><h2>Battery</h2><p>Pick a battery in the table.</p></section>
+<section><h2>Alerts</h2><ul class="log" id="alerts"></ul></section>
+<section><h2>Warnings sent to drivers</h2><ul class="log" id="notices"></ul></section>
+<section><h2>Attack from another phone</h2><div class="row qr" id="qr"></div></section>
+<section><h2>Attack campaigns</h2><button id="camp">Look up in the graph</button><div id="camps"></div></section>
+<section><h2>Ask about this fleet</h2><form class="row" id="ask"><input name="q" aria-label="Question" size="34" maxlength="400" value="Which drivers are late, and what can I do about each?"><button>Ask</button></form><div id="answer" role="status"></div></section>
+<section><h2>Keys and devices</h2><div class="row"><button id="rotate">Replace a leaked lender key</button><button id="device">Add separate device</button></div><div id="ksay" role="status"></div></section>
+</div></div></main>
+<script type="module">
+import { h, $, show, api, time, rupees, guard, room, key, speak } from "/app.js";
+if (!room || !key) location.replace("/");
+const R = `/api/rooms/${room}`; let picked = "DL-ER-0412", s, lastOne = "";
+const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
+const act = (path, body = {}) => guard("#say", async () => { const r = await api(`${R}/packs/${picked}/${path}`, body); if ("checks" in r) { const no = r.checks.filter((c) => !c.ok); say(r.ok ? `Allowed by the rules and sealed. Battery: ${r.delivery}.` : `Refused by the rules. ${no.map((c) => `${c.rule}: ${c.detail}`).join(" ")}`, r.ok ? "ok" : "bad"); } else say("Done."); lastOne = ""; await refresh(); });
+const power = (p) => p.strandedAt ? h("span", { class: "bad" }, "Off, stranded") : !p.on ? h("span", { class: "bad" }, "Off") : p.agent?.limited ? h("span", { class: "warn" }, "Speed cap") : h("span", { class: "ok" }, "On");
+const next = (a) => !a ? "none" : a.released ? "released" : a.tamperedAt ? "removal alarm" : a.pauseAt ? `pause ${time(a.pauseAt)}` : a.limpAt ? `speed cap ${time(a.limpAt)}` : "";
+function map() {
+  const x = (v) => ((v - 77.0) / 0.34) * 600, y = (v) => ((28.79 - v) / 0.29) * 300;
+  return h("svg", { class: "map", viewBox: "0 0 600 300", role: "img", "aria-label": "Battery positions in Delhi" }, ...s.packs.map((p) => h("circle", { cx: x(p.lng), cy: y(p.lat), r: p.id === picked ? 8 : 5, fill: p.on ? (p.kind === "legacy" ? "#8a5a00" : "#1f6b3a") : "#a3261b", stroke: p.id === picked ? "#1d1a16" : "none", "stroke-width": 2 })));
+}
+function one() {
+  const p = s.packs.find((q) => q.id === picked); if (!p) return;
+  const a = p.agent, sig = JSON.stringify([p.id, p.on, p.mode, p.online, p.reachable, p.sensorsOk, p.removed, p.loan, p.pending, a && [a.pauseAt, a.limpAt, a.released, a.tamperedAt, a.limited, a.creditUntil], p.due]);
+  if (sig === lastOne) return; lastOne = sig;
+  const sim = (t, b) => h("button", { onclick: act("simulate", b) }, t);
+  show("#one", h("h2", {}, `${p.id}, ${p.driver}`),
+    p.kind === "legacy" ? h("p", { class: "warn" }, "Ordinary battery with no Mohar agent. It obeys anyone, like the packs in July 2026.") : h("p", {}, `${p.loan.plan === "loan" ? "Loan" : "Daily rental"}, ${rupees(p.loan.dailyRent)} a day. Paid ${rupees(p.loan.paid)} of ${rupees(p.loan.principal)}. Due now ${rupees(p.due)}.`),
+    a && h("p", {}, a.released ? "Fully paid. No lender control." : `Rent paid until ${time(a.creditUntil)}. Consent ${p.loan.consentAt ? "on record" : "missing"}. ${p.loan.disputeOpen ? "Dispute open." : ""}`),
+    p.pending.length ? h("p", { class: "warn" }, `${p.pending.length} sealed command(s) waiting. The battery is offline.`) : null,
+    p.kind !== "legacy" && h("div", { class: "row" }, h("button", { class: "main", onclick: act("pause") }, "Request pause"), h("button", { onclick: act("limp") }, "Request speed cap"), h("button", { onclick: act("lift") }, "Lift limits"), p.loan.disputeOpen && h("button", { onclick: act("close-dispute") }, "Close dispute"), h("button", { onclick: guard("#say", async () => { const { key: k } = await api(`${R}/packs/${p.id}/driver-link`, {}); open(`/driver#room=${room}&pack=${p.id}&key=${k}`, "_blank"); }) }, "Open driver page"), h("button", { onclick: guard("#say", async () => { const e = await api(`${R}/evidence/${p.id}`), l = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(e, null, 1)])), download: `mohar-evidence-${p.id}.json` }); l.click(); }) }, "Download evidence")),
+    h("p", { class: "soft" }, "Simulation controls"),
+    p.kind !== "remote" && h("div", { class: "row" }, sim(p.mode === "drive" ? "Park" : "Drive", { mode: p.mode === "drive" ? "park" : "drive" }), p.kind === "mohar" && sim(p.online ? "Cut network" : "Restore network", { online: !p.online }), p.kind === "mohar" && sim(p.sensorsOk ? "Break motion sensor" : "Fix motion sensor", { sensorsOk: !p.sensorsOk }), sim(p.reachable ? "Make driver unreachable" : "Make driver reachable", { reachable: !p.reachable }), p.kind === "mohar" && !p.removed && h("button", { onclick: act("tamper") }, "Pull battery out")),
+    a?.tamperedAt ? h("div", { class: "row" }, h("select", { id: "st", "aria-label": "Station" }, ...s.stations.map((x) => h("option", {}, x))), h("button", { onclick: (e) => act("scan", { station: $("#st").value })(e) }, "Plug in at station"), h("button", { onclick: guard("#say", async () => { const t = await api(`${R}/trace/${p.id}`); say(`${t.path.length} sighting(s): ${t.path.map((q) => `${q.station} at ${time(q.at)}`).join(", ") || "none"}. Source: ${t.engine}.`); }) }, "Trace"), h("button", { onclick: act("clear-tamper", { inspected: true }) }, "Inspected, clear alarm")) : null);
+}
+async function refresh() {
+  s = await api(`${R}/state`);
+  $("#clock").textContent = time(s.now); if (document.activeElement !== $("#speed")) $("#speed").value = s.speed;
+  show("#map", map());
+  show("#fleet", s.packs.map((p) => h("tr", { class: `pick ${p.id === picked ? "on" : ""}`, tabindex: 0, "data-id": p.id }, h("td", {}, p.id), h("td", {}, p.driver), h("td", {}, p.area), h("td", {}, power(p)), h("td", {}, p.speed ? `${p.speed} km/h` : "parked"), h("td", {}, p.due ? rupees(p.due) : ""), h("td", {}, next(p.agent)))));
+  one();
+  show("#alerts", s.alerts.length ? s.alerts.map((a) => h("li", {}, h("span", { class: "bad" }, `${time(a.at)} `), a.text)) : h("li", {}, "None."));
+  show("#radio", s.attempts.length ? s.attempts.map((a) => h("li", {}, `${time(a.at)} ${a.device} to ${a.pack}: ${a.what}. `, h("span", { class: a.result ? "ok" : "warn" }, a.result ? `Refused, ${a.resultText}` : "Accepted"))) : h("li", {}, "None yet."));
+  const n = s.notices.map((x) => x.id).join(); if ($("#notices").dataset.n !== n) { $("#notices").dataset.n = n; show("#notices", s.notices.length ? s.notices.map((x) => h("li", {}, `${time(x.at)} ${x.pack}, ${x.hours} h before. ${x.delivered ? "Delivered. " : "Not delivered. "}`, h("span", { lang: x.lang }, x.text), " ", h("button", { onclick: guard("#say", async () => { const a = await api(`${R}/notices/${x.id}/audio`); say(await speak(a.text, a.lang, a.speech)); }) }, "Play"))) : h("li", {}, "None yet.")); }
+}
+const pick = (e) => { const r = e.target.closest("tr[data-id]"); if (r && (e.type === "click" || e.key === "Enter")) { picked = r.dataset.id; lastOne = ""; refresh(); } };
+$("#fleet").onclick = pick; $("#fleet").onkeydown = pick;
+$("#speed").onchange = guard("#say", () => api(`${R}/clock`, { speed: Number($("#speed").value) }));
+document.querySelectorAll("[data-skip]").forEach((b) => b.onclick = guard("#say", async () => { await api(`${R}/clock`, { skipMinutes: Number(b.dataset.skip) }); await refresh(); }));
+$("#verify").onclick = guard("#vsay", async () => { const a = await api(`${R}/audit`); $("#vsay").textContent = a.ok ? `${a.entries} entries. Every link holds.` : `Broken at entry ${a.brokenAt}.`; $("#vsay").className = `say ${a.ok ? "ok" : "bad"}`; show("#audit", a.rows.map((e) => h("li", {}, h("b", {}, `${e.seq}. ${e.kind} `), `${e.pack ?? ""} ${time(e.at)} `, h("span", { class: "soft" }, JSON.stringify(e.data).slice(0, 260))))); });
+$("#camp").onclick = guard("#say", async () => { const c = await api(`${R}/campaigns`); show("#camps", h("p", { class: "soft" }, `Source: ${c.engine}. Last 24 hours.`), c.campaigns.length ? c.campaigns.map((x) => h("p", {}, `${x.devices.length} device(s) (${x.devices.join(", ")}) tried ${x.packs.length} batteries, ${x.attempts} times, in ${x.areas.join(", ")}.`)) : h("p", {}, "No refused commands.")); });
+$("#ask").onsubmit = (e) => { e.preventDefault(); const q = new FormData(e.target).get("q"); show("#answer", h("p", {}, "Reading the fleet…")); api(`${R}/ask`, { question: q }).then((a) => show("#answer", h("p", { style: "white-space:pre-wrap" }, a.answer), h("p", { class: "soft" }, `By ${a.by}. Looked at: ${a.lookedAt.join(", ")}. It can read, not act.`)), (x) => show("#answer", h("p", { class: "bad" }, x.message))); };
+$("#rotate").onclick = guard("#ksay", async () => { const r = Object.values(await api(`${R}/rotate-key`, { role: "lender" })); $("#ksay").textContent = `New lender key: ${r.filter((x) => x === "accepted").length} batteries switched, ${r.filter((x) => x !== "accepted").length} waiting for network.`; });
+$("#device").onclick = guard("#ksay", async () => { const d = await api(`${R}/devices`, {}); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)])), download: `${d.id}.device.json` }).click(); show("#ksay", h("p", {}, `${d.id} added. Its secret file was downloaded. Run: `, h("code", {}, `node scripts/device.ts ${d.id}.device.json`))); });
+const link = `/attack#room=${room}`; fetch(`/api/qr?path=${encodeURIComponent(link)}`).then((r) => r.text()).then((t) => { const d = new DOMParser().parseFromString(t, "image/svg+xml").documentElement; show("#qr", document.importNode(d, true), h("a", { href: link, target: "_blank" }, "Open attack page")); });
+await guard("#say", refresh)(); setInterval(() => document.hidden || refresh().catch((e) => say(e.message, "bad")), 1000);
+</script></body></html>

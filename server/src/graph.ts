@@ -53,6 +53,7 @@ export class Neo4jGraph implements Graph {
     try {
       await d.verifyConnectivity();
       for (const l of ["Device", "Pack", "Area", "Station", "Attempt"]) await g.#run(`CREATE CONSTRAINT mohar_${l.toLowerCase()} IF NOT EXISTS FOR (n:${l}) REQUIRE n.key IS UNIQUE`);
+      await g.#run(`CREATE INDEX mohar_area_room IF NOT EXISTS FOR (n:Area) ON (n.room)`);
       await g.#run(`CREATE INDEX mohar_attempt_time IF NOT EXISTS FOR (n:Attempt) ON (n.room, n.at)`);
       return g;
     } catch (e) { await d.close(); throw e; }
@@ -67,7 +68,9 @@ export class Neo4jGraph implements Graph {
        MERGE (p:Pack {key: $room + '/' + $pack}) ON CREATE SET p.name = $pack, p.room = $room
        MERGE (ar:Area {key: $room + '/' + $area}) ON CREATE SET ar.name = $area, ar.room = $room
        MERGE (x:Attempt {key: $room + '/' + $id}) ON CREATE SET x.room = $room, x.at = $at, x.result = $result, x.what = $what
-       MERGE (d)-[:MADE]->(x) MERGE (x)-[:ON]->(p) MERGE (x)-[:AT]->(ar)`, { room, ...a });
+       MERGE (d)-[:MADE]->(x) MERGE (x)-[:ON]->(p) MERGE (x)-[:AT]->(ar)
+       FOREACH (_ IN CASE WHEN $result > 0 THEN [1] ELSE [] END |
+         MERGE (d)-[h:PROBED]->(ar) ON CREATE SET h.last = $at ON MATCH SET h.last = CASE WHEN h.last > $at THEN h.last ELSE $at END)`, { room, ...a });
   }
   async sighting(room: string, s: Sighting) {
     await this.#run(
@@ -77,10 +80,10 @@ export class Neo4jGraph implements Graph {
   }
   async campaigns(room: string, since: number) {
     const rows = await this.#run(
-      `MATCH (start:Area {room: $room})<-[:AT]-(s:Attempt) WHERE s.at >= $since AND s.result > 0
+      `MATCH (start:Area {room: $room})<-[s:PROBED]-() WHERE s.last >= $since
        WITH DISTINCT start
-       MATCH (start) ((:Area)<-[:AT]-(a:Attempt)<-[:MADE]-(:Device)-[:MADE]->(b:Attempt)-[:AT]->(:Area)
-              WHERE a.at >= $since AND a.result > 0 AND b.at >= $since AND b.result > 0){0,4} (other:Area)
+       MATCH (other:Area {room: $room})
+       MATCH SHORTEST 1 (start) ((:Area)<-[a:PROBED]-(:Device)-[b:PROBED]->(:Area) WHERE a.last >= $since AND b.last >= $since){0,6} (other)
        WITH start, min(other.name) AS campaign
        MATCH (start)<-[:AT]-(x:Attempt)<-[:MADE]-(d:Device), (x)-[:ON]->(p:Pack) WHERE x.at >= $since AND x.result > 0
        RETURN collect(DISTINCT start.name) AS areas, collect(DISTINCT d.name) AS devices, collect(DISTINCT p.name) AS packs,

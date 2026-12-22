@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
+<header class="top"><strong>Mohar</strong><span>Every command, sealed.</span></header>
+<main>
+<h1>In July 2026, strangers stopped moving e-rickshaws with a free phone app.</h1>
+<p class="big">Mohar makes a financed battery obey only sealed commands, and never cuts power while the vehicle is moving. Drivers unlock it by paying rent on UPI, online or offline.</p>
+<section><h2>Start a private demo fleet</h2><p>You get 24 simulated batteries in Delhi, a lender console, driver pages, and a page for attacking them from another phone.</p>
+<div class="row"><button class="main" id="start">Start demo fleet</button><span class="say" id="say" role="status"></span></div></section>
+<section><h2>Attack the battery software now</h2><p>Runs forged, replayed, changed and random commands against the same agent code that builds for ESP32.</p>
+<div class="row"><button id="test">Run self-test</button><span class="say" id="tsay" role="status"></span></div><div id="result" class="scroll"></div></section>
+<section><h2>What is real and what is simulated</h2><div id="caps">Loading…</div></section>
+</main>
+<script type="module">
+import { h, $, show, api, guard } from "/app.js";
+$("#start").onclick = guard("#say", async () => { $("#say").textContent = "Starting…"; const r = await api("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}`; });
+$("#test").onclick = guard("#tsay", async () => {
+  $("#tsay").textContent = "Running…"; const r = await api("/api/selftest");
+  $("#tsay").textContent = r.passed ? "Passed" : "Failed"; $("#tsay").className = `say ${r.passed ? "ok" : "bad"}`;
+  show("#result", h("table", {}, h("thead", {}, h("tr", {}, ...["Area", "Attack", "Sent", "Got through", "Last answer"].map((x) => h("th", {}, x)))), h("tbody", {}, ...r.rows.map((x) => h("tr", {}, h("td", {}, x.area), h("td", {}, x.attack), h("td", {}, x.sent), h("td", { class: x.accepted ? "bad" : "ok" }, x.accepted), h("td", {}, x.example))))),
+    h("p", {}, `One-hour ride with a stop already due: ${r.motion.cutWhileMoving ? "power was cut while moving" : "power stayed on"}. Power went off ${r.motion.cutAfterParkedSeconds} seconds after parking.`), h("p", { class: "soft" }, `${r.note} Not tested: ${r.notTested.join(" ")}`));
+});
+const c = await api("/api/capabilities"), li = (a, b) => h("li", {}, h("b", {}, a + ": "), b);
+show("#caps", h("ul", {}, li("Real code", "battery agent, seals, rules engine, audit log, offline codes"), li("Database", c.database), li("Graph", c.graph), li("Payments", c.payments === "simulated" ? "simulated UPI" : "Razorpay test mode"), li("Speech", c.speech.join(", then ") || "browser voice"), li("Advisor", c.advisor ? "Claude, read-only" : "fixed summary"), li("Separate devices", c.mqtt ? `MQTT, ${c.mqtt.connected ? "connected" : "not connected"}` : "off"), li("Simulated", c.simulated.join(", "))));
+</script></body></html>
