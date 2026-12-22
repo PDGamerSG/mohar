@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar: a battery that stops only on a sealed order</title><meta name="description" content="Walk through how Mohar keeps strangers, thieves and even the lender from stopping an e-rickshaw."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/story.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar: a battery that stops only on a sealed order</title><meta name="description" content="Walk through how Mohar keeps strangers, thieves and even the lender from stopping an e-rickshaw."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/story.css"></head><body>
 <header class="top"><strong>Mohar</strong><nav><a href="#story">How it works</a><a href="#built">What we built</a><a href="#tests">Test it</a></nav><button id="play">Play the whole story</button></header>
 
 <div id="story">
@@ -6,16 +6,7 @@
 
 <svg id="scene" viewBox="360 0 720 400" preserveAspectRatio="xMidYMax meet" role="img" aria-label="A Delhi street with an e-rickshaw between a lender's office and a guardian's office">
 <defs>
-<g id="rick">
-  <path class="roof" d="M-134-150q0-18 18-18H52q20 0 30 16l6 12h-222z"/><path class="fringe" d="M-134-140h222v5l-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7-9 7-9-7z"/>
-  <path class="post" d="M-124-138v60M-22-138v66M82-140l16 50"/>
-  <g class="people"><path class="shirt2" d="M-92-72v-26q0-14 15-14t15 14v26z"/><circle class="skin" cx="-77" cy="-122" r="11"/><path class="hair" d="M-88-122a11 11 0 0 1 22-2q-8-5-22 2z"/>
-  <path class="shirt" d="M-2-68v-30q0-14 16-14 14 0 15 13l33 8-2 8-33-3v18z"/><circle class="skin" cx="16" cy="-122" r="11"/><path class="hair" d="M5-122a11 11 0 0 1 22-3q-9-4-22 3z"/></g>
-  <path class="seat" d="M-122-104q8-2 10 8l4 24h52v10h-66zM-10-72h46v10h-46z"/>
-  <path class="body" d="M-130-78h16v24h84v-8h72l12 20h2l4-50h38q14 4 19 32l3 26H-130z"/>
-  <path class="stripe" d="M-130-46h249l1 8h-250z"/><path class="bar" d="M58-94l10-8M62-92v-20"/><circle class="light" cx="112" cy="-72" r="7"/>
-  <g class="wheel" transform="translate(-84 -19)"><g><circle r="19"/><path d="M-13 0h26M0-13v26"/></g></g><g class="wheel" transform="translate(94 -19)"><g><circle r="19"/><path d="M-13 0h26M0-13v26"/></g></g>
-</g>
+<g id="rick"></g>
 <g id="stampm"><circle r="25"/><circle r="20"/><text y="7">मोहर</text></g>
 <g id="stampg"><rect x="-34" y="-15" width="68" height="30" rx="4"/><text y="6">Guardian</text></g>
 </defs>
@@ -31,7 +22,7 @@
 <path class="road" d="M-1200 302h3840v98h-3840z"/><path class="lane" d="M-1200 360h4000"/>
 <g class="street">
   <g id="bus"><path class="busb" d="M-250-150h226q20 0 22 20l4 106H-250z"/><path class="glass" d="M-236-134h44v42h-44zM-182-134h44v42h-44zM-128-134h44v42h-44zM-60-134h38q14 0 15 14l2 32h-55z"/><path class="busl" d="M-250-70H0v10h-250z"/><circle r="22" cx="-200" cy="-22"/><circle r="22" cx="-44" cy="-22"/></g>
-  <g id="vehicle" transform="translate(720 352)"><g class="bob"><use href="#rick"/><g id="batt"><rect x="-66" y="-68" width="62" height="32" rx="4"/><path d="M-33-64l-9 13h8l-3 11 11-14h-8l4-10z"/></g></g></g>
+  <g id="vehicle" transform="translate(720 352)"><g class="bob"><use href="#rick"/><g class="batt"></g></g></g>
   <g id="stranger" transform="translate(500 352)"><path class="dark" d="M-14-4v-52q0-18 16-18t16 18v52h-11v-34h-9v34z"/><circle class="skin" cx="2" cy="-86" r="11"/><path class="dark" d="M-11-88a13 13 0 0 1 26 0h6v4h-32z"/><path class="arm" d="M12-62l22-8"/><rect class="phone" x="32" y="-84" width="10" height="18" rx="2"/></g>
   <g id="nonet" transform="translate(820 176)"><path d="M-16 6v-6M-5 6v-13M6 6v-20M17 6v-28M-22 10l46-36"/></g>
   <text id="plate" x="720" y="390"></text>

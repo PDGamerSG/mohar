@@ -1,0 +1,13 @@
+/* The painted vehicles and machines, used by every page. */
+:root { --marigold: #f6b319; --green: #0c7355; --road: #2c3350; --sky: #cfe3f3; }
+.roof { fill: var(--green); } .fringe { fill: var(--marigold); } .post, .bar { stroke: #1c2030; stroke-width: 5; fill: none; stroke-linecap: round; } .body { fill: #c22a5a; } .stripe { fill: var(--marigold); } .seat { fill: #5b2038; } .light { fill: var(--lamp, #59617f); }
+.skin { fill: #9a623d; } .hair, .dark { fill: #1c2030; } .shirt { fill: #f4f6fb; } .shirt2 { fill: #3c7fc0; } .arm { stroke: #1c2030; stroke-width: 7; stroke-linecap: round; } .phone { fill: #e23b32; }
+.wheel circle { fill: #1c2030; stroke: #8b93b5; stroke-width: 5; } .wheel path { stroke: #8b93b5; stroke-width: 3; }
+g.batt rect { fill: #59617f; stroke: #fff; stroke-width: 3; } g.batt path { fill: #2c3350; } .on g.batt rect { fill: var(--marigold); } .on.sealed g.batt rect { stroke: var(--seal); stroke-width: 5; } .on g.batt path { fill: #1c2030; }
+@keyframes spin { to { transform: rotate(360deg); } } @keyframes roll { to { transform: translateX(-110px); } } @keyframes bob { 50% { transform: translateY(-1.5px); } }
+.moving { --run: running; } .on { --lamp: #fff6c9; } .wheel > g { animation: spin .7s linear infinite; animation-play-state: var(--run, paused); } .lane { animation: roll .55s linear infinite paused; } .bob { animation: bob .28s ease-in-out infinite paused; } .moving .lane, .moving .bob { animation-play-state: running; }
+.mach .field { fill: #3f8f3a; } .mach .panel2 { fill: #27477e; stroke: #fff; stroke-width: 3; } .mach .ln { stroke: #1c2030; stroke-width: 6; } .mach .metal { fill: #59617f; } .mach .water, .mach .tube { fill: none; stroke: #2f8fd6; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 12 14; animation: flow .5s linear infinite; } @keyframes flow { to { stroke-dashoffset: -26; } } .mach .tube { stroke-width: 4; stroke-dasharray: none; animation: none; } .mach:not(.on) .water { display: none; }
+.mach .wall { fill: #e9c9a4; } .mach .case { fill: #fff; stroke: #1c2030; stroke-width: 3; } .mach .lcd { fill: #59617f; } .mach.on .lcd { fill: #a8e08f; } .mach .dial { fill: #59617f; } .mach.on .dial { fill: var(--marigold); } .mach .bed { fill: #59617f; } .mach .sheet { fill: #8fc0e6; }
+.lane { stroke: #8b93b5; stroke-width: 4; stroke-dasharray: 60 50; }
+.pic { display: block; overflow: visible; width: 100%; height: auto; background: var(--sky); } .pic .ground { fill: var(--road); }
+@media (prefers-reduced-motion: reduce) { .wheel > g, .lane, .bob, .mach .water { animation: none; } }

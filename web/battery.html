@@ -1,8 +1,8 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Machine passport | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
-<header class="top"><strong>Mohar</strong><span>Machine passport</span></header>
-<main class="narrow"><h1 id="id"></h1><p>Is this machine real, and how was it used? Your browser checks the signatures itself. No name, debt or place is shown.</p>
-<section><p class="big" id="verdict" role="status">Asking the machine…</p><ul class="log" id="checks"></ul><div class="row"><button id="again">Ask again</button><button id="copy">Try a copied label</button></div></section>
-<section><h2>What the machine recorded</h2><table><tbody id="record"></tbody></table><p class="soft">Simulated cells. India's draft battery ID rule (BPAN, G.S.R. 1055(E), December 2026) plans a lasting record for every pack. This number is a demo, not an official BPAN.</p></section></main>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Machine passport | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"></head><body>
+<header class="top"><a class="home" href="/">Mohar</a><span>Machine passport</span></header>
+<main class="narrow"><h1>Is this machine real?</h1><p>Ask before you buy or charge a used battery. Your browser checks the signatures itself. No name, debt or place is shown.</p>
+<section class="pass"><div class="cover"><h1 id="id"></h1><span id="kind"></span></div><div class="in"><p id="verdict" role="status">Asking the machine…</p><ul class="checks" id="checks"></ul><div class="row"><button class="main" id="again">Ask again</button><button id="copy">Try a copied label</button></div></div></section>
+<section class="pass"><div class="in"><h2>What the machine recorded</h2><table><tbody id="record"></tbody></table><p class="soft">Simulated cells. India's draft battery ID rule (BPAN, G.S.R. 1055(E), December 2026) plans a lasting record for every pack. This number is a demo, not an official BPAN.</p></div></section></main>
 <script type="module">
 import { h, $, show, api, guard, room, pack, time } from "/app.js";
 import { checkPassport } from "/checks.js";
@@ -11,8 +11,9 @@ $("#id").textContent = pack;
 async function look(copy) {
   const nonce = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
   const r = await checkPassport(await api(`/api/passport/${room}/${encodeURIComponent(pack)}?nonce=${nonce}${copy ? "&copy=1" : ""}`), nonce), x = r.record;
-  $("#verdict").textContent = r.genuine ? "Genuine." : "This is a copy. Do not buy or charge it."; $("#verdict").className = `big ${r.genuine ? "ok" : "bad"}`;
-  show("#checks", r.checks.map((c) => h("li", {}, h("span", { class: c.ok ? "ok" : "bad" }, c.ok ? "Yes. " : "No. "), c.what, ". ", h("span", { class: "soft" }, c.detail))));
+  $("#verdict").className = ""; show("#verdict", h("span", { class: `stamp new ${r.genuine ? "ok" : "bad"}` }, r.genuine ? "Genuine" : "This is a copy"), r.genuine ? null : h("p", {}, "Do not buy or charge it."));
+  $("#kind").textContent = r.genuine ? { battery: "E-rickshaw battery", pump: "Solar water pump", meter: "Prepaid electricity meter", care: "Oxygen machine" }[x.kind] ?? "" : "";
+  show("#checks", r.checks.map((c) => h("li", { class: c.ok ? "yes" : "no" }, h("b", {}, c.what, ". "), h("span", { class: "soft" }, c.detail))));
   show("#record", !r.genuine ? h("tr", {}, h("td", {}, "Nothing here can be trusted.")) : [["Recorded at", time(x.at)], ["Kind", x.kind], ...(x.kind !== "battery" ? [] : [ ["Rated size", `${x.ratedMah / 1000} Ah`], ["Delivered so far", `${(x.deliveredMah / 1000).toFixed(1)} Ah`], ["Full cycles", x.fullCycles], ["Hottest ever", `${x.maxTempC} °C`], ["Hours above 45 °C", x.hoursAbove45C], ["Heat alarms", x.heatAlarms]]), ["Removal alarms", x.removalAlarms], ["Firmware version", x.firmware], ["Lender control", x.ownedByDriver ? "ended, fully paid" : "still active"]].map(([a, b]) => h("tr", {}, h("th", {}, a), h("td", {}, b))));
 }
 $("#again").onclick = guard("#verdict", () => look(false)); $("#copy").onclick = guard("#verdict", () => look(true));
