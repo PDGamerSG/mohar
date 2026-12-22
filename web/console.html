@@ -36,7 +36,7 @@ const RIVER = [[28.79, 77.205], [28.735, 77.232], [28.69, 77.232], [28.66, 77.25
 function map() {
   const x = (v) => ((v - 76.97) / 0.37) * 600, y = (v) => ((28.79 - v) / 0.29) * 300, areas = Object.groupBy(s.packs, (p) => p.area), mid = (l, k) => l.reduce((a, p) => a + p[k], 0) / l.length;
   return h("svg", { class: "map", viewBox: "0 0 600 300", role: "img", "aria-label": "Machine positions in Delhi" }, h("path", { class: "river", d: `M${RIVER.map(([a, b]) => `${x(b).toFixed(0)} ${y(a).toFixed(0)}`).join("L")}` }), h("text", { class: "water-name", x: 452, y: 24 }, "Yamuna"),
-    ...Object.entries(areas).map(([name, l]) => h("text", { x: Math.min(545, Math.max(50, x(mid(l, "lng")))), y: Math.max(14, Math.min(...l.map((p) => y(p.lat))) - 14) }, name)),
+    ...Object.entries(areas).map(([name, l]) => h("text", { x: Math.min(545, Math.max(50, x(mid(l, "lng")) + ({ "Karol Bagh": -20, "Chandni Chowk": 14 }[name] ?? 0))), y: Math.max(14, Math.min(...l.map((p) => y(p.lat))) - 14) }, name)),
     ...s.packs.toSorted((a, b) => (a.id === picked) - (b.id === picked) || !!a.agent?.pauseAt - !!b.agent?.pauseAt).map((p) => h("circle", { cx: x(p.lng), cy: y(p.lat), r: p.id === picked ? 9 : 6, fill: !p.on ? "#c42a22" : p.kind === "legacy" ? "#596079" : p.agent?.pauseAt ? "#f6b319" : "#0c7355", stroke: p.id === picked ? "#171b2e" : "#fff", "stroke-width": p.id === picked ? 3 : 1.5 })));
 }
 function one() {
