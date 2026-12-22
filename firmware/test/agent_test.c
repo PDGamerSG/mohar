@@ -19,7 +19,7 @@ static void make(uint8_t *t, const uint8_t *who, int role, int action, uint32_t 
   w32(t + 24, counter); w32(t + 28, issued); w32(t + 32, expires); w32(t + 36, value);
   crypto_ed25519_sign(t + 40, sk[signer], t, 40);
 }
-static mohar_pack fresh(uint32_t credit) { mohar_pack p; mohar_init(&p, id, pk[0], secret, pk[4], NOW, credit, 0); return p; }
+static mohar_pack fresh(uint32_t credit) { mohar_pack p; mohar_init(&p, id, (const uint8_t *)pk, secret, pk[4], NOW, credit, 0); return p; }
 static void pause_token(uint8_t *t, uint32_t c) { make(t, id, MOHAR_LENDER, MOHAR_SCHEDULE_PAUSE, c, NOW, NOW + 600, NOW + MOHAR_NOTICE, MOHAR_LENDER); }
 
 int main(void) {
