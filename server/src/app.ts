@@ -1,0 +1,267 @@
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
+import QRCode from "qrcode";
+import { z } from "zod";
+import { advisorReady, ask } from "./advisor.ts";
+import type { Graph } from "./graph.ts";
+import { MqttLink } from "./link.ts";
+import { Payments } from "./payments.ts";
+import { Room, RoomError } from "./room.ts";
+import { selfTest } from "./selftest.ts";
+import type { Store } from "./store.ts";
+import type { Vault } from "./vault.ts";
+import { callsReady, hear, ring, say, voiceProviders } from "./voice.ts";
+
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/app.js": "app.js", "/style.css": "style.css" };
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
+const IDLE = 15 * 60_000, MAX_LIVE = 150;
+
+export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
+  const { db, vault, graph } = o, payments = new Payments(db, vault), app = new Hono(), rooms = new Map<string, Room>(), loading = new Map<string, Promise<Room | null>>();
+  const link = o.mqttUrl ? new MqttLink(o.mqttUrl, (r, p) => vault.packSecret(r, p)) : null;
+  if (link) link.onReport = (r, p, v, e, s) => rooms.get(r)?.remoteReport(p, v, e, s);
+
+  const attach = (r: Room) => {
+    r.link = link;
+    for (const p of r.packs.values()) if (p.kind === "remote") link?.watch(r.id, p.id);
+    rooms.set(r.id, r);
+    return r;
+  };
+  async function open(id: string) {
+    let r: Room | null | undefined = rooms.get(id);
+    if (!r && /^[a-z2-9]{10}$/.test(id)) {
+      if (!loading.has(id)) loading.set(id, Room.load(db, id, vault, graph).then((x) => x && attach(x)).finally(() => loading.delete(id)));
+      r = await loading.get(id);
+    }
+    if (!r) throw new HTTPException(404, { message: "This demo room does not exist." });
+    r.touched = Date.now();
+    return r;
+  }
+
+  // ---- limits: this is a public demo that can spend on speech and Claude ----
+  const buckets = new Map<string, { n: number; until: number }>();
+  const limit = (key: string, max: number, ms: number) => {
+    const t = Date.now(), b = buckets.get(key);
+    if (buckets.size > 20_000) for (const [k, v] of buckets) if (v.until < t) buckets.delete(k);
+    if (!b || b.until < t) buckets.set(key, { n: 1, until: t + ms });
+    else if (++b.n > max) throw new HTTPException(429, { message: "Too many requests. Please wait a little." });
+  };
+  const ip = o.ip ?? (() => "local"), DAY = 86_400_000;
+  const paidCall = (c: Context, kind: string, perMinute: number, perDay: number) => { limit(`${kind}:${ip(c)}`, perMinute, 60_000); limit(`${kind}:all`, perDay, DAY); };
+  const body = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => {
+    const r = s.safeParse(await c.req.json().catch(() => ({})));
+    if (!r.success) throw new HTTPException(400, { message: r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
+    return r.data;
+  };
+  const consoleRoom = async (c: Context) => {
+    const id = c.req.param("room")!;
+    if (!vault.checkLink(id, "console", c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Lender link needed." });
+    return open(id);
+  };
+  const driverRoom = async (c: Context) => {
+    const id = c.req.param("room")!, pack = c.req.param("pack")!;
+    if (!vault.checkLink(id, `driver/${pack}`, c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Driver link needed." });
+    return { room: await open(id), pack };
+  };
+
+  app.onError((e, c) => {
+    if (e instanceof RoomError) return c.json({ error: e.message }, e.status as 400);
+    if (e instanceof HTTPException) return c.json({ error: e.message }, e.status);
+    console.error(e);
+    return c.json({ error: "Something went wrong on our side." }, 500);
+  });
+  app.use(async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "no-referrer");
+    c.header("X-Frame-Options", "DENY");
+  });
+  app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
+  for (const [path, file] of Object.entries(PAGES))
+    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": "no-cache" }));
+
+  app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
+  app.get("/api/capabilities", (c) => c.json({
+    database: db.kind, graph: graph.engine, payments: payments.provider, speech: voiceProviders(), hearing: voiceProviders().includes("Sarvam"),
+    advisor: advisorReady(), phoneCalls: callsReady(), mqtt: link ? { broker: link.url.replace(/\/\/.*@/, "//"), connected: link.connected } : null,
+    simulated: ["vehicles and GPS", "battery hardware", "Bluetooth radio", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
+  }));
+  app.get("/api/selftest", (c) => { limit(`self:${ip(c)}`, 10, 60_000); return c.json(selfTest(vault)); });
+
+  app.post("/api/rooms", async (c) => {
+    limit(`room:${ip(c)}`, 12, 3_600_000);
+    if (rooms.size >= MAX_LIVE) throw new HTTPException(503, { message: "The demo is full. Try again in a few minutes." });
+    const abc = "abcdefghijkmnpqrstuvwxyz23456789", id = [...randomBytes(10)].map((b) => abc[b % 32]).join("");
+    const r = attach(Room.create(id, vault, graph));
+    await r.save(db);
+    return c.json({ room: id, consoleKey: vault.linkKey(id, "console") });
+  });
+  app.get("/api/rooms/:room/public", async (c) => c.json((await open(c.req.param("room"))).publicJson()));
+
+  // The open radio. No key on purpose: Bluetooth range is all an attacker needs.
+  app.post("/api/rooms/:room/radio/:pack", async (c) => {
+    limit(`radio:${ip(c)}`, 240, 60_000);
+    const b = await body(c, z.object({ command: z.string().max(200).optional(), token: z.string().max(400).optional(), device: z.string().trim().min(1).max(40).default("unknown phone") }));
+    const r = await open(c.req.param("room"));
+    return c.json(r.radio(c.req.param("pack"), { device: b.device, ...(b.command !== undefined && { command: b.command }), ...(b.token !== undefined && { token: Buffer.from(b.token, "base64url") }) }));
+  });
+  // What a sniffer near the vehicle would have recorded: the last sealed token this battery accepted.
+  app.get("/api/rooms/:room/sniff/:pack", async (c) => {
+    const r = await open(c.req.param("room")), id = c.req.param("pack");
+    r.get(id);
+    const row = r.audit.rows.findLast((x) => x.entry.includes('"kind":"sealed"') && x.entry.includes(`"pack":"${id}"`));
+    return c.json({ token: row ? JSON.parse(row.entry).data.token : null });
+  });
+
+  // ---- lender console ----
+  app.get("/api/rooms/:room/state", async (c) => c.json((await consoleRoom(c)).stateJson()));
+  app.post("/api/rooms/:room/clock", async (c) => {
+    const r = await consoleRoom(c), b = await body(c, z.object({ speed: z.union([z.literal(0), z.literal(1), z.literal(10), z.literal(60)]).optional(), skipMinutes: z.number().int().min(1).max(20160).optional() }));
+    if (b.speed !== undefined) r.speed = b.speed;
+    if (b.skipMinutes) { limit(`skip:${r.id}`, 20, 60_000); r.advance(b.skipMinutes * 60); }
+    r.dirty = true;
+    return c.json({ now: r.now, speed: r.speed });
+  });
+  app.post("/api/rooms/:room/packs/:pack/:action", async (c) => {
+    const r = await consoleRoom(c), id = c.req.param("pack"), p = r.get(id);
+    switch (c.req.param("action")) {
+      case "pause": return c.json(r.restrict(id, "SCHEDULE_PAUSE"));
+      case "limp": return c.json(r.restrict(id, "LIMP"));
+      case "lift": return c.json(r.lift(id, "Lender lifted the limit."));
+      case "close-dispute": r.dispute(id, false, "lender"); return c.json({ ok: true });
+      case "clear-tamper": return c.json(r.clearTamper(id, (await body(c, z.object({ inspected: z.boolean() }))).inspected));
+      case "tamper": r.tamper(id); return c.json({ ok: true });
+      case "scan": return c.json(await r.scan(id, (await body(c, z.object({ station: z.string() }))).station));
+      case "driver-link": return c.json({ key: vault.linkKey(r.id, `driver/${id}`) });
+      case "simulate": {
+        const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional() }));
+        if (b.mode) p.mode = b.mode;
+        if (b.reachable !== undefined) p.reachable = b.reachable;
+        if (b.sensorsOk !== undefined) p.sensorsOk = b.sensorsOk;
+        if (b.online !== undefined && p.kind !== "remote") r.setOnline(id, b.online);
+        r.dirty = true;
+        return c.json(r.packJson(p));
+      }
+      default: throw new HTTPException(404, { message: "Unknown action." });
+    }
+  });
+  app.post("/api/rooms/:room/rotate-key", async (c) => { const r = await consoleRoom(c); return c.json(r.rotateKey((await body(c, z.object({ role: z.enum(["payments", "lender", "service"]) }))).role)); });
+  app.post("/api/rooms/:room/devices", async (c) => {
+    const r = await consoleRoom(c);
+    if (!link) throw new HTTPException(503, { message: "No MQTT broker is configured on this server." });
+    const d = r.addRemote("Edge device");
+    link.watch(r.id, d.id);
+    return c.json({ ...d, broker: link.url });
+  });
+  app.get("/api/rooms/:room/audit", async (c) => { const r = await consoleRoom(c); return c.json({ ...r.audit.verify(), rows: r.audit.rows.slice(-100).reverse().map((x) => ({ ...JSON.parse(x.entry), hash: x.hash })) }); });
+  app.get("/api/rooms/:room/evidence/:pack", async (c) => { const r = await consoleRoom(c), id = c.req.param("pack"); return c.json(r.evidence(id), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${r.get(id).id}.json"` }); });
+  app.get("/api/rooms/:room/campaigns", async (c) => { const r = await consoleRoom(c); return c.json({ engine: graph.engine, campaigns: await graph.campaigns(r.id, r.now - 86400) }); });
+  app.get("/api/rooms/:room/trace/:pack", async (c) => { const r = await consoleRoom(c); return c.json({ engine: graph.engine, ...(await graph.trace(r.id, r.get(c.req.param("pack")).id)) }); });
+  app.post("/api/rooms/:room/ask", async (c) => {
+    const r = await consoleRoom(c), b = await body(c, z.object({ question: z.string().trim().min(3).max(400) }));
+    if (advisorReady()) paidCall(c, "ask", 6, Number(process.env.ASK_PER_DAY ?? 300));
+    return c.json(await ask(r, b.question));
+  });
+  app.post("/api/rooms/:room/ring", async (c) => {
+    const r = await consoleRoom(c), b = await body(c, z.object({ phone: z.string().regex(/^\d{10}$/) }));
+    paidCall(c, "ring", 1, 10);
+    try { await ring(b.phone, "Fleet owner"); } catch (e) { throw new HTTPException(409, { message: (e as Error).message }); }
+    r.audit.add(r.now, "call.placed", null, { reason: "attack alert", numberEnding: b.phone.slice(-2) });
+    return c.json({ ok: true });
+  });
+  app.get("/api/rooms/:room/notices/:id/audio", async (c) => {
+    const r = await consoleRoom(c), n = r.notices.find((x) => x.id === c.req.param("id"));
+    if (!n) throw new HTTPException(404, { message: "No such notice." });
+    if (voiceProviders().length) paidCall(c, "say", 20, Number(process.env.SPEECH_PER_DAY ?? 600));
+    return c.json({ text: n.text, lang: n.lang, speech: await say(n.text, n.lang) });
+  });
+  app.get("/api/qr", async (c) => {
+    const p = c.req.query("path") ?? "/";
+    if (!/^\/[\w\-/?=&#.%]*$/.test(p) || p.startsWith("//")) throw new HTTPException(400, { message: "Only links to this site." });
+    const origin = process.env.PUBLIC_URL ?? new URL(c.req.url).origin;
+    return c.body(await QRCode.toString(origin + p, { type: "svg", margin: 1 }), 200, { "Content-Type": "image/svg+xml" });
+  });
+
+  // ---- driver ----
+  const D = "/api/rooms/:room/driver/:pack";
+  app.get(D, async (c) => {
+    const { room, pack } = await driverRoom(c), p = room.packJson(room.get(pack));
+    return c.json({ now: room.now, pack: p, explain: room.explain(pack), notices: room.notices.filter((n) => n.pack === pack && n.delivered).slice(-5).reverse(), provider: payments.provider, razorpayKey: payments.publicKey });
+  });
+  app.post(`${D}/order`, async (c) => {
+    const { room, pack } = await driverRoom(c), b = await body(c, z.object({ days: z.number().int().min(1).max(31), channel: z.enum(["app", "code"]).default("app") }));
+    limit(`order:${ip(c)}`, 30, 60_000);
+    const { loan } = room.get(pack), left = loan.principal - loan.paid;
+    if (left <= 0) throw new HTTPException(409, { message: "This battery is fully paid." });
+    if (b.channel === "code") {
+      const bad = room.canIssueCodes(pack, b.days).find((x) => !x.ok);
+      if (bad) throw new HTTPException(409, { message: `${bad.rule}. ${bad.detail} Use those first.` });
+    }
+    return c.json(await payments.create({ room: room.id, pack, amount: Math.max(loan.dailyRent, Math.min(left, b.days * loan.dailyRent)), channel: b.channel }));
+  });
+  app.post(`${D}/simulate-upi`, async (c) => { await driverRoom(c); return c.json(payments.simulatePay((await body(c, z.object({ orderId: z.string().startsWith("sim_") }))).orderId)); });
+  app.post(`${D}/confirm`, async (c) => {
+    const { room, pack } = await driverRoom(c), b = await body(c, z.object({ orderId: z.string().max(80), paymentId: z.string().max(80), signature: z.string().max(200) }));
+    if (!payments.proofOk(b.orderId, b.paymentId, b.signature)) throw new HTTPException(400, { message: "Payment proof did not check out." });
+    const order = await payments.order(b.orderId);
+    if (order?.room !== room.id || order.pack !== pack) throw new HTTPException(400, { message: "This payment is for another battery." });
+    const paid = await payments.capture(b.orderId, b.paymentId);
+    if (!paid) return c.json({ already: true });
+    const r = room.paid(pack, paid.amount, paid.channel, b.paymentId);
+    await room.save(db);
+    return c.json(r);
+  });
+  app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
+  app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
+  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); room.dispute(pack, true, "driver"); return c.json({ ok: true }); });
+  app.post(`${D}/ask`, async (c) => {
+    const { room, pack } = await driverRoom(c);
+    let heard: Awaited<ReturnType<typeof hear>> = null;
+    if (c.req.header("content-type")?.includes("multipart/form-data")) {
+      const f = (await c.req.formData()).get("audio");
+      if (!(f instanceof Blob)) throw new HTTPException(400, { message: "No audio." });
+      paidCall(c, "hear", 10, Number(process.env.SPEECH_PER_DAY ?? 600));
+      try { heard = await hear(f); } catch (e) { console.error("hearing:", (e as Error).message); }
+    }
+    if (voiceProviders().length) paidCall(c, "say", 20, Number(process.env.SPEECH_PER_DAY ?? 600));
+    const a = room.explain(pack, heard?.lang);
+    return c.json({ heard: heard?.text ?? null, ...a, speech: await say(a.text, a.lang) });
+  });
+
+  app.post("/api/webhooks/razorpay", async (c) => {
+    const raw = await c.req.text();
+    if (!payments.webhookOk(raw, c.req.header("x-razorpay-signature") ?? "")) return c.json({ error: "bad signature" }, 401);
+    const e = JSON.parse(raw), pay = e.payload?.payment?.entity;
+    if (e.event === "payment.captured" && pay?.order_id) {
+      const order = await payments.order(pay.order_id);
+      if (order && order.status === "created" && order.amount === pay.amount) {
+        const room = await open(order.room), paid = await payments.capture(pay.order_id, pay.id);
+        if (paid) { room.paid(paid.pack, paid.amount, paid.channel, pay.id); await room.save(db); }
+      }
+    }
+    return c.json({ ok: true });
+  });
+
+  // ---- heartbeat ----
+  let ticks = 0, saving = false;
+  const beat = setInterval(() => {
+    ticks++;
+    for (const r of rooms.values()) {
+      if (r.speed && Date.now() - r.touched < 60_000) { const carry = (r as { carry?: number }).carry ?? 0, s = carry + r.speed; r.advance(s - (s % 5)); (r as { carry?: number }).carry = s % 5; }
+      if (link && ticks % 5 === 0) for (const p of r.packs.values()) if (p.kind === "remote") { link.time(r.id, p.id, r.now); if (p.online && Date.now() - p.remoteSeen > 20_000) p.online = false; }
+    }
+    if (ticks % 10 === 0 && !saving) { saving = true; void saveAll().finally(() => (saving = false)); }
+  }, 1000);
+  async function saveAll() {
+    for (const [id, r] of rooms) {
+      try {
+        await r.save(db);
+        if (Date.now() - r.touched > IDLE && !r.dirty) { rooms.delete(id); r.dispose(); }
+      } catch (e) { console.error("save:", (e as Error).message); }
+    }
+  }
+  return { app, rooms, async close() { clearInterval(beat); await saveAll(); await link?.close(); await graph.close(); await db.close(); } };
+}

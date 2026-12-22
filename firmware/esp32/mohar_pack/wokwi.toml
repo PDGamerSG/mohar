@@ -1,0 +1,5 @@
+# Wokwi for VS Code
+[wokwi]
+version = 1
+firmware = "../build/mohar_pack.ino.merged.bin"
+elf = "../build/mohar_pack.ino.elf"

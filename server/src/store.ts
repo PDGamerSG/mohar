@@ -1,0 +1,68 @@
+// Postgres in production, the same SQL on an embedded Postgres (PGlite) for local runs and tests.
+import { createHash } from "node:crypto";
+
+type Rows = Record<string, any>[];
+export interface Store {
+  query(sql: string, params?: unknown[]): Promise<Rows>;
+  close(): Promise<void>;
+  kind: string;
+}
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS rooms (id text PRIMARY KEY, updated_at timestamptz NOT NULL DEFAULT now(), snapshot text NOT NULL);
+CREATE TABLE IF NOT EXISTS audit (room text NOT NULL, seq int NOT NULL, entry text NOT NULL, hash text NOT NULL, PRIMARY KEY (room, seq));
+CREATE TABLE IF NOT EXISTS payments (
+  order_id text PRIMARY KEY, provider text NOT NULL, room text NOT NULL, pack text NOT NULL, amount int NOT NULL, channel text NOT NULL,
+  payment_id text UNIQUE, status text NOT NULL DEFAULT 'created', created_at timestamptz NOT NULL DEFAULT now());`;
+
+export async function openStore(url = process.env.DATABASE_URL, dir = process.env.DATA_DIR): Promise<Store> {
+  if (url) {
+    const { default: pg } = await import("pg");
+    const pool = new pg.Pool({ connectionString: url, max: 8, ssl: /localhost|127\.0\.0\.1|sslmode=disable|\.internal/.test(url) || !/\./.test(new URL(url).hostname) ? false : { rejectUnauthorized: true } });
+    pool.on("error", (e) => console.error("postgres:", e.message));
+    await pool.query(SCHEMA);
+    return { kind: "postgres", query: async (s, p) => (await pool.query(s, p as any[])).rows, close: () => pool.end() };
+  }
+  const { PGlite } = await import("@electric-sql/pglite");
+  const db = dir ? new PGlite(dir) : new PGlite();
+  await db.exec(SCHEMA);
+  return { kind: dir ? "embedded postgres (file)" : "embedded postgres (memory)", query: async (s, p) => (await db.query(s, p as any[])).rows as Rows, close: () => db.close() };
+}
+
+export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; data: unknown; prev: string };
+export type AuditRow = { entry: string; hash: string };
+export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+
+/** Append-only log. Each entry carries the hash of the one before it, so no entry can change quietly. */
+export class AuditLog {
+  rows: AuditRow[] = [];
+  #unsaved = 0;
+  get head() { return this.rows.at(-1)?.hash ?? "0".repeat(64); }
+  add(at: number, kind: string, pack: string | null, data: unknown) {
+    const entry = JSON.stringify({ seq: this.rows.length + 1, at, kind, pack, data, prev: this.head } satisfies AuditEntry);
+    this.rows.push({ entry, hash: sha256(entry) });
+  }
+  verify() { return verifyChain(this.rows); }
+  async flush(db: Store, room: string) {
+    const from = this.#unsaved, batch = this.rows.slice(from);
+    if (!batch.length) return;
+    await db.query(
+      `INSERT INTO audit (room, seq, entry, hash) SELECT $1, s, e, h FROM unnest($2::int[], $3::text[], $4::text[]) AS t(s, e, h) ON CONFLICT DO NOTHING`,
+      [room, batch.map((_, i) => from + i + 1), batch.map((r) => r.entry), batch.map((r) => r.hash)]);
+    this.#unsaved = from + batch.length;
+  }
+  static async load(db: Store, room: string) {
+    const log = new AuditLog();
+    log.rows = (await db.query(`SELECT entry, hash FROM audit WHERE room = $1 ORDER BY seq`, [room])) as AuditRow[];
+    log.#unsaved = log.rows.length;
+    return log;
+  }
+}
+export function verifyChain(rows: AuditRow[]): { ok: boolean; entries: number; brokenAt: number | null } {
+  let prev = "0".repeat(64);
+  for (const [i, r] of rows.entries()) {
+    const e = JSON.parse(r.entry) as AuditEntry;
+    if (e.seq !== i + 1 || e.prev !== prev || sha256(r.entry) !== r.hash) return { ok: false, entries: rows.length, brokenAt: i + 1 };
+    prev = r.hash;
+  }
+  return { ok: true, entries: rows.length, brokenAt: null };
+}

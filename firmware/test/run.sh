@@ -1,0 +1,8 @@
+#!/bin/sh
+# Native tests with address and undefined-behaviour checks on.
+set -e
+cd "$(dirname "$0")/.."
+V=vendor/monocypher
+${CC:-cc} -std=c99 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+  -Isrc -I$V test/agent_test.c src/mohar_agent.c $V/monocypher.c $V/monocypher-ed25519.c -o test/agent_test
+./test/agent_test

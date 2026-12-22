@@ -1,0 +1,17 @@
+{
+  "version": 1, "author": "Mohar", "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-led", "id": "power", "top": 20, "left": 180, "attrs": { "color": "green", "label": "Power" } },
+    { "type": "wokwi-led", "id": "limp", "top": 20, "left": 240, "attrs": { "color": "yellow", "label": "Speed cap" } },
+    { "type": "wokwi-pushbutton", "id": "ride", "top": 120, "left": 180, "attrs": { "color": "blue", "label": "Ride / park" } },
+    { "type": "wokwi-pushbutton", "id": "sos", "top": 180, "left": 180, "attrs": { "color": "red", "label": "Emergency" } }
+  ],
+  "connections": [
+    ["esp:TX", "$serialMonitor:RX", "", []], ["esp:RX", "$serialMonitor:TX", "", []],
+    ["esp:26", "power:A", "green", []], ["power:C", "esp:GND.2", "black", []],
+    ["esp:27", "limp:A", "gold", []], ["limp:C", "esp:GND.2", "black", []],
+    ["esp:14", "ride:1.l", "blue", []], ["ride:2.l", "esp:GND.2", "black", []],
+    ["esp:13", "sos:1.l", "red", []], ["sos:2.l", "esp:GND.2", "black", []]
+  ]
+}

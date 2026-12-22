@@ -1,0 +1,52 @@
+// The only file that touches signing keys. Keys are derived from one master secret and never stored or returned.
+import { createHmac, createPrivateKey, createPublicKey, hkdfSync, sign, timingSafeEqual, type KeyObject } from "node:crypto";
+import { ACTION, isDecision, type Decision, type Role } from "./policy.ts";
+
+export const ROLE: Record<Role, number> = { payments: 0, lender: 1, service: 2, root: 3 };
+const PKCS8 = Buffer.from("302e020100300506032b657004220420", "hex");
+const raw = (k: KeyObject) => createPublicKey(k).export({ format: "der", type: "spki" }).subarray(-32);
+
+export class Vault {
+  readonly #master: Buffer;
+  constructor(master: string) {
+    if (Buffer.byteLength(master) < 32) throw new Error("MOHAR_MASTER_KEY needs at least 32 characters");
+    this.#master = Buffer.from(master);
+  }
+  #derive(label: string) { return Buffer.from(hkdfSync("sha256", this.#master, "mohar-v1", label, 32)); }
+  #key(label: string) { return createPrivateKey({ key: Buffer.concat([PKCS8, this.#derive(label)]), format: "der", type: "pkcs8" }); }
+  #issuer(room: string, role: Role, generation: number) { return this.#key(`${room}/issuer/${role}/${generation}`); }
+
+  issuerPublic(room: string, role: Role, generation = 0) { return raw(this.#issuer(room, role, generation)); }
+  packSecret(room: string, pack: string) { return this.#derive(`${room}/pack/${pack}`); }
+  /** Simulation only: a real pack makes this key itself and the cloud sees just the public half. */
+  simulatedDeviceSeed(room: string, pack: string) { return this.#derive(`${room}/device/${pack}`); }
+  simulatedDevicePublic(room: string, pack: string) { return raw(this.#key(`${room}/device/${pack}`)); }
+
+  /** Seals a rules-engine decision for one pack. */
+  seal(room: string, d: Decision, o: { counter: number; issued: number; expires: number; generation?: number }) {
+    if (!isDecision(d)) throw new Error("the vault seals only decisions made by the rules engine");
+    const body = Buffer.alloc(40);
+    body.write("MHR1", 0);
+    body.write(d.pack, 4, 16, "utf8");
+    body[20] = ROLE[d.role]; body[21] = ACTION[d.action];
+    body.writeUInt32LE(o.counter, 24); body.writeUInt32LE(o.issued, 28); body.writeUInt32LE(o.expires, 32); body.writeUInt32LE(d.value, 36);
+    const m = d.newKey ? Buffer.concat([body, d.newKey]) : body;
+    return Buffer.concat([m, sign(null, m, this.#issuer(room, d.role, o.generation ?? 0))]);
+  }
+  shortCode(room: string, pack: string, index: number) {
+    const m = Buffer.alloc(24);
+    m.write("CODE", 0); m.write(pack, 4, 16, "utf8"); m.writeUInt32LE(index, 20);
+    const v = createHmac("sha512", this.packSecret(room, pack)).update(m).digest().readBigUInt64BE();
+    return String(v % 1_000_000_000n).padStart(9, "0");
+  }
+  auditPublic(room: string) { return raw(this.#key(`${room}/audit`)); }
+  signAudit(room: string, head: string) { return sign(null, Buffer.from(`MOHAR-AUDIT:${room}:${head}`), this.#key(`${room}/audit`)); }
+
+  /** Link keys for the console and for each driver. */
+  linkKey(room: string, who: string) { return createHmac("sha256", this.#derive("links")).update(`${room}/${who}`).digest("base64url").slice(0, 24); }
+  checkLink(room: string, who: string, given: string | undefined) {
+    const a = Buffer.from(this.linkKey(room, who)), b = Buffer.from(given ?? "");
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+  paymentTag(ref: string) { return createHmac("sha256", this.#derive("simulated-payments")).update(ref).digest("hex"); }
+}

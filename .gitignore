@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+*.log
+.DS_Store
+firmware/test/agent_test
+firmware/esp32/build/
+firmware/esp32/mohar_pack/provision.h
+firmware/esp32/mohar_pack/src/
+*.device.json
+firmware/test/*.dSYM/
