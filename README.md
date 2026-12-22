@@ -12,6 +12,8 @@ Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Guided story: an order needs two seals before the battery accepts it](docs/images/story.png)
 
+![Lender console: a stop is due, but the pump keeps running because it is watering](docs/images/console.png)
+
 ## Try it
 
 **Live demo:** https://mohar-pg4v.onrender.com
@@ -128,7 +130,7 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
 
-The first version of the ESP32 sketch compiled (995,925 bytes of flash, 75%). The current version has been checked for syntax only, not compiled with the ESP32 tools. Neither has been run on a board or in Wokwi, so the signature-check time is unknown. Firmware updates are not wired up on the ESP32.
+The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch itself, with its Bluetooth, sensor and relay, has not run on a real board. Firmware updates are not wired up on the ESP32.
 
 ## Tests
 
