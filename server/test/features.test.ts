@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryGraph } from "../src/graph.ts";
+import { Guardian } from "../src/guardian.ts";
 import { COMPENSATION, compensation, DAY, HOUR } from "../src/policy.ts";
 import { AREAS, Room, STATIONS } from "../src/room.ts";
 import { sha256 } from "../src/store.ts";
@@ -9,19 +10,19 @@ import { sameNumbers } from "../src/voice.ts";
 // @ts-expect-error plain JavaScript shared with the browser
 import { checkEvidence } from "../../web/checks.js";
 
-const vault = new Vault("test-master-key-test-master-key-0"), NOW = 1_800_000_000;
-const room = () => Room.create("roomroom22", vault, new MemoryGraph(), NOW);
+const vault = new Vault("test-master-key-test-master-key-0"), guardian = new Guardian("test-guardian-key-test-guardian-0"), trust = () => ({ vault, guardian, graph: new MemoryGraph() }), NOW = 1_800_000_000;
+const room = () => Room.create("roomroom22", trust(), NOW);
 const R = "DL-ER-0412", S = "DL-ER-0415", IMRAN = "DL-ER-0418";
 const kinds = (r: Room, pack = R) => r.audit.rows.map((x) => JSON.parse(x.entry)).filter((x) => x.pack === pack).map((x) => x.kind);
 const versions = (r: Room) => [...r.packs.values()].filter((p) => p.agent).map((p) => p.agent!.view().fwVersion);
 
 test("good firmware goes out in groups and reaches every battery that is online", () => {
   const r = room(); r.get(R).mode = "park"; const o = r.startRollout("good");
-  assert.deepEqual(o.waves.map((w) => w.length), [1, 4, 16]);
+  assert.deepEqual(o.waves.map((w) => w.length), [1, 4, 18]);
   assert.throws(() => r.startRollout("good"), /already running/);
   r.advance(12 * HOUR);
   assert.equal(r.rollout!.state, "done");
-  assert.equal(versions(r).filter((v) => v === 2).length, 21); assert.equal(versions(r).filter((v) => v === 1).length, 1); // one is offline
+  assert.equal(versions(r).filter((v) => v === 2).length, 23); assert.equal(versions(r).filter((v) => v === 1).length, 2); // one is offline, one keeps somebody breathing
   assert.equal([...r.packs.values()].every((p) => p.logOk), true);
 });
 
@@ -88,13 +89,13 @@ test("a backup code typed late is not the lender's delay", () => {
 test("a dispute the driver wins pays for the hours lost, once", () => {
   const r = room(); r.advance(300); r.advance(5 * HOUR); r.dispute(S, true, "driver"); r.advance(DAY); r.dispute(S, true, "driver");
   const won = r.dispute(S, false, "lender", true).compensation;
-  assert.ok(won >= 5 * COMPENSATION && won <= 6 * COMPENSATION, String(won));
+  assert.equal(won, Math.ceil((r.now - r.get(S).offSince!) / HOUR) * COMPENSATION, "from the moment it went off until the dispute was closed");
   assert.equal(r.dispute(S, false, "lender", true).compensation, 0);
 });
 
 test("fleet brake: three in a day at most here, and freezing takes planned limits back", () => {
-  const r = room(), late = [...r.packs.values()].filter((p) => p.agent && p.loan.plan === "rental" && p.loan.consentAt && p.online && p.id !== "DL-ER-0427");
-  for (const p of late) p.agent!.init({ id: p.id, ...r.provisioning(p.id), deviceSeed: Buffer.alloc(32, 1), now: r.now, creditUntil: r.now - 3 * DAY, grace: 7 * DAY });
+  const r = room(), late = [...r.packs.values()].filter((p) => p.agent && p.loan.plan === "rental" && p.loan.consentAt && p.online && p.machine === "battery" && p.id !== "DL-ER-0427");
+  for (const p of late) p.agent!.init({ id: p.id, ...r.provisioning(p.id), deviceSeed: vault.simulatedDeviceSeed(r.id, p.id), now: r.now, creditUntil: r.now - 3 * DAY, grace: 7 * DAY });
   const ok = late.map((p) => r.restrict(p.id, "LIMP").ok);
   assert.equal(ok.filter(Boolean).length, 3); assert.deepEqual(ok.slice(0, 3), [true, true, true]);
   assert.equal(r.restrict(late[0]!.id, "LIMP").ok, true, "asking again for the same battery is not counted twice");
@@ -141,10 +142,16 @@ test("evidence: a true file passes, and each kind of forgery is caught", async (
   rebuilt.audit.rows = rebuilt.audit.rows.filter((x: any) => !(x.entry?.includes('"pack.event"') && x.entry.includes('"command"'))).map((x: any, i: number) => (x.entry ? { entry: JSON.stringify({ ...JSON.parse(x.entry), seq: i + 1 }) } : x));
   for (const x of rebuilt.audit.rows) prev = sha256(prev + (x.entry ? sha256(x.entry) : x.digest));
   rebuilt.audit.head = prev;
-  const f = await fails(rebuilt); assert.ok(f.includes("Mohar signed the end of this log") && f.includes("The log holds every event the battery counted"), f.join());
+  const f = await fails(rebuilt); assert.ok(f.includes("Mohar signed the end of this log and the summary") && f.includes("The log holds every event the machine counted"), f.join());
   // Even with Mohar's own audit key, the battery's count gives the missing events away.
-  rebuilt.audit.signature = vault.signAudit(r.id, prev).toString("hex");
-  assert.deepEqual(await fails(rebuilt), ["The log holds every event the battery counted"]);
+  const count = rebuilt.audit.rows.filter((x: any) => x.entry && JSON.parse(x.entry).pack === R).length; rebuilt.audit.entriesAboutThisMachine = count;
+  rebuilt.audit.signature = vault.signAudit(r.id, prev, R, count, sha256(JSON.stringify({ loan: rebuilt.loan, state: rebuilt.state }))).toString("hex");
+  const left = await fails(rebuilt); assert.ok(!left.includes("Mohar signed the end of this log and the summary") && left.includes("The log holds every event the machine counted"), left.join());
+  // Hiding an entry as "about somebody else", dropping the machine's report, or changing the summary shows as well.
+  const hidden = JSON.parse(file), h = hidden.audit.rows.findIndex((x: any) => x.entry?.includes("payment.captured")); hidden.audit.rows[h] = { digest: sha256(hidden.audit.rows[h].entry) };
+  assert.deepEqual(await fails(hidden), ["Nothing about this machine is hidden"]);
+  assert.deepEqual(await fails({ ...JSON.parse(file), packReport: null }), ["The machine's own signed report is in the file"]);
+  const debt = JSON.parse(file); debt.loan.paid = 0; assert.deepEqual(await fails(debt), ["Mohar signed the end of this log and the summary"]);
 });
 
 test("a translation that changes a number is noticed", () => {
@@ -161,4 +168,49 @@ test("paid while the battery is offline: the driver hears the step that is left,
   const d = r.restrict(S, "SCHEDULE_PAUSE"); assert.equal(d.ok, false); assert.equal(d.checks.find((c) => c.rule === "No payment on its way")!.ok, false);
   r.setOnline(S, true); assert.match(r.explain(S, "en").text, /^The battery is on\. Rent is paid/); assert.match(r.paid(S, 35000, "app", "u").receipt, /1 दिन जुड़/);
   r.setOnline(S, false); assert.match(r.paid(S, 35000, "code", "v").receipt, /कोड बैटरी पर डालें/);
+});
+
+test("a thief with every lender key: nothing stops now, and few pauses can be planned", async () => {
+  const r = room(), d = r.drill();
+  assert.equal(d.stoppedNow, 0); assert.deepEqual(d.alone, { "second signature missing": 24 });
+  assert.ok(d.planned.length <= 3 && d.planned.every((id) => r.view(r.get(id))!.creditUntil < r.now - 2 * DAY), "only drivers who really are late");
+  const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(d.planned[0]!))));
+  assert.ok(e.checks.some((c: any) => c.ok === false && c.what === "Every command the machine obeyed is in this log"), "the stolen key shows in the evidence");
+  assert.equal(r.freeze(true, "drill over").lifted, d.planned.length);
+});
+
+test("the company disappears: nothing is ever stopped again, even with its keys", () => {
+  const r = room(); r.restrict(R, "SCHEDULE_PAUSE"); const g = r.companyGone(); assert.deepEqual(g, { told: 24, waiting: 1 });
+  assert.equal(r.view(r.get(R))!.pauseAt, 0); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(r.drill().planned.length, 0);
+  r.advance(14 * DAY); r.advance(14 * DAY); assert.ok([...r.packs.values()].filter((p) => p.agent && p.online).every((p) => p.agent!.powered && !p.agent!.capped));
+  r.setOnline(S, true); assert.equal(r.view(r.get(S))!.on, true, "and the stopped one is freed when it is heard from");
+});
+
+test("silence alone: no payment, no command, a month. Capped, never off", () => {
+  const r = room(); for (const p of r.packs.values()) if (p.id !== S) { p.online = false; p.reachable = false; p.mode = "park"; }
+  r.advance(14 * DAY); r.advance(14 * DAY);
+  assert.ok([...r.packs.values()].filter((p) => p.agent && p.id !== S).every((p) => p.agent!.powered)); assert.equal(r.view(r.get(R))!.limited, true);
+});
+
+test("one stop, four machines: each waits for its own safe moment", () => {
+  const r = room(), ids = [R, "PUMP-0101", "METER-0201"], at = ids.map((id) => { const d = r.restrict(id, "SCHEDULE_PAUSE"); assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); return r.view(r.get(id))!.pauseAt; });
+  const care = r.restrict("OXY-0301", "SCHEDULE_PAUSE"); assert.equal(care.ok, false); assert.match(care.checks[0]!.detail, /No stop command exists/);
+  r.get(R).mode = "jam"; r.get("PUMP-0101").mode = "drive";
+  r.advance(Math.max(...at) - r.now + 600);
+  assert.equal(r.view(r.get("PUMP-0101"))!.on, true); assert.equal(r.packJson(r.get("PUMP-0101")).waits, "it is in use"); assert.match(r.explain("PUMP-0101", "en").text, /a watering turn is running/);
+  r.get("PUMP-0101").mode = "park"; r.advance(700); assert.equal(r.view(r.get("PUMP-0101"))!.on, false);
+  const off = r.audit.rows.map((x) => JSON.parse(x.entry)).filter((e) => e.kind === "pack.event" && e.data.event === "power off" && ids.includes(e.pack));
+  for (const e of off) { const h = ((e.at + 19800) % DAY) / HOUR; assert.ok(h >= 10 && h < (e.pack === "METER-0201" ? 14 : 17), `${e.pack} at ${h}`); }
+  assert.equal(r.view(r.get("OXY-0301"))!.on, true);
+});
+
+test("a dispute brings power back and holds, and closing it is the lender's only way on", () => {
+  const r = room(); r.setOnline(S, true); assert.equal(r.view(r.get(S))!.on, false);
+  r.dispute(S, true, "driver"); assert.equal(r.view(r.get(S))!.on, true); assert.match(r.explain(S, "en").text, /guardian protects you/);
+  assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, false); r.dispute(S, false, "lender"); assert.equal(r.view(r.get(S))!.protectedUntil, 0); assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, true);
+});
+
+test("medical need: protected at once for 30 days, once in half a year", () => {
+  const r = room(), id = "METER-0201"; r.restrict(id, "SCHEDULE_PAUSE"); r.medical(id);
+  assert.equal(r.view(r.get(id))!.pauseAt, 0); assert.equal(r.restrict(id, "SCHEDULE_PAUSE").ok, false); assert.throws(() => r.medical(id), /180 days/);
 });

@@ -50,5 +50,6 @@ export class Payments {
     const rows = await this.#db.query(`UPDATE payments SET status = 'paid', payment_id = $2 WHERE order_id = $1 AND status = 'created' RETURNING room, pack, amount, channel`, [orderId, paymentId]);
     return (rows[0] as never) ?? null;
   }
+  async paid(room: string) { return (await this.#db.query(`SELECT pack, amount, channel, payment_id FROM payments WHERE room = $1 AND status = 'paid' ORDER BY created_at`, [room])) as { pack: string; amount: number; channel: "app" | "code"; payment_id: string }[]; }
   async order(orderId: string) { return (await this.#db.query(`SELECT room, pack, amount, channel, status FROM payments WHERE order_id = $1`, [orderId]))[0] ?? null; }
 }

@@ -1,17 +1,32 @@
 // Everything the driver hears. Fixed sentences filled with facts, so no model can invent an amount or a date.
-import { DAY, daysOverdue, type Loan, type PackFacts } from "./policy.ts";
+import { WAITS, type Kind } from "./agent.ts";
+import { DAY, daysOverdue, FOREVER, type Loan, type PackFacts } from "./policy.ts";
 export type Lang = "hi" | "en";
 const rs = (paise: number) => String(Math.round(paise / 100));
 export const due = (loan: Loan, creditUntil: number, now: number) =>
   Math.min(loan.principal - loan.paid, Math.max(1, daysOverdue(creditUntil, now)) * loan.dailyRent);
 
-export function warning(lang: Lang, o: { name: string; hours: number; what: "pause" | "limp" | "credit"; due: number; daily: number }) {
-  if (lang === "hi") {
-    const act = o.what === "limp" ? "आपकी गाड़ी की रफ़्तार कम कर दी जाएगी" : "आपकी बैटरी रोक दी जाएगी";
-    return `नमस्ते ${o.name} जी। मोहर से सूचना। लगभग ${o.hours} घंटे बाद, और सिर्फ़ गाड़ी खड़ी होने पर, ${act}। बकाया ${rs(o.due)} रुपये है। एक दिन का किराया ${rs(o.daily)} रुपये देने पर यह रुक जाएगा। सहमत न हों तो ऐप में शिकायत दर्ज करें।`;
-  }
-  const act = o.what === "limp" ? "your speed will be capped" : "your battery will be paused";
-  return `Hello ${o.name}. A notice from Mohar. In about ${o.hours} hours, and only while your vehicle is standing still, ${act}. You owe ${rs(o.due)} rupees. Paying one day's rent of ${rs(o.daily)} rupees stops this. If you disagree, raise a dispute in the app.`;
+type Say = { thing: string; stop: string; cap: string; when: string; busy: string; off: string; back: string; on: string; yours: string; capped: string; fee: string };
+const SAY: Record<Lang, Record<Kind, Say>> = {
+  hi: {
+    battery: { thing: "बैटरी", stop: "आपकी बैटरी रोक दी जाएगी", cap: "आपकी गाड़ी की रफ़्तार कम कर दी जाएगी", when: "सिर्फ़ गाड़ी खड़ी होने पर", busy: "गाड़ी इस्तेमाल में है", off: "बैटरी बंद है", back: "यह चालू हो जाएगी", on: "बैटरी चालू है।", yours: "बैटरी चालू है और पूरी तरह आपकी है।", capped: "रफ़्तार अभी सीमित है।", fee: "किराया" },
+    pump: { thing: "पंप", stop: "आपका पंप रोक दिया जाएगा", cap: "पानी का बहाव कम कर दिया जाएगा", when: "सिर्फ़ सिंचाई की बारी पूरी होने पर", busy: "सिंचाई चल रही है", off: "पंप बंद है", back: "यह चालू हो जाएगा", on: "पंप चालू है।", yours: "पंप चालू है और पूरी तरह आपका है।", capped: "पानी का बहाव अभी सीमित है।", fee: "किराया" },
+    meter: { thing: "मीटर", stop: "आपकी बिजली रोक दी जाएगी", cap: "बिजली का लोड सीमित कर दिया जाएगा", when: "सिर्फ़ सुबह 10 से दोपहर 2 बजे के बीच, रविवार को नहीं", busy: "अभी रोकने का समय नहीं है", off: "बिजली बंद है", back: "यह चालू हो जाएगी", on: "बिजली चालू है।", yours: "बिजली चालू है।", capped: "बिजली का लोड अभी सीमित है।", fee: "रिचार्ज" },
+    care: { thing: "मशीन", stop: "मशीन कभी नहीं रोकी जाएगी", cap: "मशीन कभी नहीं रोकी जाएगी", when: "कभी नहीं", busy: "मशीन चल रही है", off: "मशीन बंद है", back: "यह चालू हो जाएगी", on: "मशीन चालू है। इसे दूर से कोई नहीं रोक सकता।", yours: "मशीन चालू है और पूरी तरह आपकी है।", capped: "", fee: "किराया" },
+  },
+  en: {
+    battery: { thing: "battery", stop: "your battery will be paused", cap: "your speed will be capped", when: "only while your vehicle is standing still", busy: "the vehicle is in use", off: "The battery is off", back: "It turns on", on: "The battery is on.", yours: "The battery is on and fully yours.", capped: "Your speed is capped for now.", fee: "rent" },
+    pump: { thing: "pump", stop: "your pump will be paused", cap: "the water flow will be reduced", when: "only after your watering turn is over", busy: "a watering turn is running", off: "The pump is off", back: "It turns on", on: "The pump is on.", yours: "The pump is on and fully yours.", capped: "The water flow is reduced for now.", fee: "rent" },
+    meter: { thing: "meter", stop: "your electricity will be paused", cap: "your electricity load will be limited", when: "only between 10 in the morning and 2 in the afternoon, never on a Sunday", busy: "it is not an allowed hour", off: "The electricity is off", back: "It turns on", on: "The electricity is on.", yours: "The electricity is on.", capped: "The electricity load is limited for now.", fee: "recharge" },
+    care: { thing: "machine", stop: "this machine is never stopped", cap: "this machine is never stopped", when: "never", busy: "it is running", off: "The machine is off", back: "It turns on", on: "The machine is on. Nobody can stop it remotely.", yours: "The machine is on and fully yours.", capped: "", fee: "rent" },
+  },
+};
+
+export function warning(lang: Lang, o: { name: string; hours: number; what: "pause" | "limp" | "credit"; due: number; daily: number; kind?: Kind }) {
+  const w = SAY[lang][o.kind ?? "battery"], act = o.what === "pause" ? w.stop : w.cap;
+  return lang === "hi"
+    ? `नमस्ते ${o.name} जी। मोहर से सूचना। लगभग ${o.hours} घंटे बाद, और ${w.when}, ${act}। बकाया ${rs(o.due)} रुपये है। एक दिन का ${w.fee} ${rs(o.daily)} रुपये देने पर यह रुक जाएगा। सहमत न हों तो ऐप में शिकायत दर्ज करें।`
+    : `Hello ${o.name}. A notice from Mohar. In about ${o.hours} hours, and ${w.when}, ${act}. You owe ${rs(o.due)} rupees. Paying one day's ${w.fee} of ${rs(o.daily)} rupees stops this. If you disagree, raise a dispute in the app.`;
 }
 
 export const heat = (lang: Lang, name: string) =>
@@ -25,41 +40,51 @@ export const promised = (lang: Lang, o: { amount: number; until: number }) => {
 };
 
 /** The itemised notice a driver sees before agreeing. The hash of this text is stored with the consent. */
-export const NOTICE_VERSION = "2026-12-23";
+export const NOTICE_VERSION = "2026-12-23.2";
 export const dataNotice = (lang: Lang) => lang === "hi" ? [
-  { item: "limits", what: "बैटरी को दूर से सीमित करना", why: "किराया या किस्त बाकी रहने पर। हमेशा 48 घंटे पहले सूचना, और सिर्फ़ खड़ी गाड़ी में।", kept: "समझौता चलने तक", choice: true },
-  { item: "location", what: "मोटा इलाक़ा (लगभग 1 किमी)", why: "बैटरी चोरी होने पर ढूँढने के लिए। सही जगह सिर्फ़ बैटरी निकालने का अलार्म बजने पर दिखती है।", kept: "सिर्फ़ मौजूदा जगह, पुराना रास्ता नहीं रखा जाता", choice: true },
+  { item: "limits", what: "दूर से सीमित करना", why: "किराया या किस्त बाकी रहने पर। हमेशा 48 घंटे पहले सूचना, और सिर्फ़ जब मशीन इस्तेमाल में न हो। कंपनी के अलावा एक स्वतंत्र रक्षक की मंज़ूरी भी ज़रूरी है।", kept: "समझौता चलने तक", choice: true },
+  { item: "location", what: "मोटा इलाक़ा (लगभग 1 किमी)", why: "चोरी होने पर ढूँढने के लिए। सही जगह सिर्फ़ निकालने का अलार्म बजने पर दिखती है।", kept: "सिर्फ़ मौजूदा जगह, पुराना रास्ता नहीं रखा जाता", choice: true },
   { item: "voice", what: "आपकी आवाज़", why: "सवाल समझने के लिए Sarvam को भेजी जाती है।", kept: "मोहर रिकॉर्डिंग नहीं रखता", choice: true },
-  { item: "account", what: "नाम, भुगतान, सूचनाएँ, बैटरी की घटनाएँ", why: "हिसाब और विवाद सुलझाने के लिए।", kept: "समझौते के बाद 1 साल। बोलकर सुनाने के लिए सूचना Sarvam या Gnani को जाती है", choice: false },
+  { item: "account", what: "नाम, भुगतान, सूचनाएँ, मशीन की घटनाएँ", why: "हिसाब और विवाद सुलझाने के लिए।", kept: "समझौते के बाद 1 साल। बोलकर सुनाने के लिए सूचना Sarvam या Gnani को जाती है", choice: false },
 ] : [
-  { item: "limits", what: "Limiting the battery remotely", why: "When rent or an instalment is unpaid. Always 48 hours' warning, and only while parked.", kept: "While the agreement runs", choice: true },
-  { item: "location", what: "Rough area, about 1 km", why: "To find the battery if it is stolen. The exact place shows only after a removal alarm.", kept: "Current place only, no route history", choice: true },
+  { item: "limits", what: "Limiting it remotely", why: "When rent or an instalment is unpaid. Always 48 hours' warning, and only while it is not in use. An independent guardian has to agree as well as the company.", kept: "While the agreement runs", choice: true },
+  { item: "location", what: "Rough area, about 1 km", why: "To find it if it is stolen. The exact place shows only after a removal alarm.", kept: "Current place only, no route history", choice: true },
   { item: "voice", what: "Your voice", why: "Sent to Sarvam to understand your question.", kept: "Mohar keeps no recording", choice: true },
-  { item: "account", what: "Name, payments, notices, battery events", why: "For the accounts and to settle disputes.", kept: "1 year after the agreement ends. To be read aloud, a notice goes to Sarvam or Gnani", choice: false },
+  { item: "account", what: "Name, payments, notices, machine events", why: "For the accounts and to settle disputes.", kept: "1 year after the agreement ends. To be read aloud, a notice goes to Sarvam or Gnani", choice: false },
 ];
 
 /** Being paid is not the same as the battery knowing it. The driver must hear which step is left. */
-export const receipt = (lang: Lang, o: { amount: number; days: number; released: boolean; left: "none" | "phone" | "code" }) =>
-  lang === "hi"
-    ? `${rs(o.amount)} रुपये मिल गए। ${o.left === "code" ? "अब नीचे दिया कोड बैटरी पर डालें।" : o.left === "phone" ? "बैटरी में नेटवर्क नहीं है। बैटरी के पास जाएँ और नीचे ब्लूटूथ से भेजें बटन दबाएँ।" : o.released ? "पूरा भुगतान हो गया। अब यह बैटरी हमेशा के लिए आपकी है।" : `आपकी बैटरी में ${o.days} दिन जुड़ गए हैं।`} धन्यवाद।`
-    : `We received ${rs(o.amount)} rupees. ${o.left === "code" ? "Now type the code below on the battery." : o.left === "phone" ? "The battery has no network. Go near it and press Send over Bluetooth below." : o.released ? "The loan is fully paid. This battery is now yours for good." : `${o.days} day(s) were added to your battery.`} Thank you.`;
+export function receipt(lang: Lang, o: { amount: number; days: number; released: boolean; left: "none" | "phone" | "code"; kind?: Kind }) {
+  const t = SAY[lang][o.kind ?? "battery"].thing;
+  return lang === "hi"
+    ? `${rs(o.amount)} रुपये मिल गए। ${o.left === "code" ? `अब नीचे दिया कोड ${t} पर डालें।` : o.left === "phone" ? `${t} में नेटवर्क नहीं है। ${t} के पास जाएँ और नीचे ब्लूटूथ से भेजें बटन दबाएँ।` : o.released ? "पूरा भुगतान हो गया। अब कंपनी इसे दूर से कभी नहीं रोक सकती।" : `${t} में ${o.days} दिन जुड़ गए हैं।`} धन्यवाद।`
+    : `We received ${rs(o.amount)} rupees. ${o.left === "code" ? `Now type the code below on the ${t}.` : o.left === "phone" ? `The ${t} has no network. Go near it and press Send over Bluetooth below.` : o.released ? `Everything is paid. The company can never limit this ${t} again.` : `${o.days} day(s) were added to your ${t}.`} Thank you.`;
+}
 
-export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limited: boolean; stopAt: number; emergencyUntil: number; emergencyNext: number }; loan: Loan; now: number; waiting?: boolean }) {
-  const { facts: f, loan, now } = o, hi = lang === "hi", owed = rs(due(loan, f.creditUntil, now)), daily = rs(loan.dailyRent);
-  const left = (t: number) => { const h = Math.max(1, Math.round((t - now) / 3600)); return h < 48 ? (hi ? `${h} घंटे` : `${h} hours`) : (hi ? `${Math.round(h / 24)} दिन` : `${Math.round(h / 24)} days`); };
-  const s: string[] = [];
-  if (f.tamperedAt) s.push(hi ? "बैटरी के गाड़ी से हटने का अलार्म आया है। सर्विस डेस्क से जाँच करवाएँ।" : "The battery raised an alarm that it was removed from the vehicle. Ask the service desk to inspect it.");
-  if (o.waiting) s.push(hi ? `आपका भुगतान मिल गया है, पर बैटरी में नेटवर्क नहीं है। बैटरी के पास जाएँ और ब्लूटूथ से भेजें बटन दबाएँ।${f.on ? "" : " फिर बैटरी चालू हो जाएगी।"}` : `Your payment is received, but the battery has no network. Go near it and press Send over Bluetooth.${f.on ? "" : " The battery then turns on."}`);
-  else if (!f.on && !f.tamperedAt) s.push(hi ? `बैटरी बंद है क्योंकि किराया बाकी है। ${daily} रुपये देते ही यह चालू हो जाएगी।` : `The battery is off because rent is due. It turns on as soon as you pay ${daily} rupees.`);
-  else if (f.on && f.released) s.push(hi ? "बैटरी चालू है और पूरी तरह आपकी है।" : "The battery is on and fully yours.");
-  else if (f.on) s.push(hi ? "बैटरी चालू है।" : "The battery is on.");
-  if (f.limited) s.push(hi ? "रफ़्तार अभी सीमित है।" : "Your speed is capped for now.");
+export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limited: boolean; stopAt: number; capAt: number; emergencyUntil: number; emergencyNext: number; protectedUntil: number; waits: number }; loan: Loan; now: number; waiting?: boolean; kind?: Kind }) {
+  const { facts: f, loan, now } = o, hi = lang === "hi", kind = o.kind ?? "battery", w = SAY[lang][kind], owed = rs(due(loan, f.creditUntil, now)), daily = rs(loan.dailyRent), t = w.thing;
+  const left = (at: number) => { const h = Math.max(1, Math.round((at - now) / 3600)); return h < 48 ? (hi ? `${h} घंटे` : `${h} hours`) : (hi ? `${Math.round(h / 24)} दिन` : `${Math.round(h / 24)} days`); };
+  const s: string[] = [], late = f.creditUntil <= now, fee = w.fee[0]!.toUpperCase() + w.fee.slice(1);
+  if (f.tamperedAt) s.push(hi ? `${t} के अपनी जगह से हटने का अलार्म आया है। सर्विस डेस्क से जाँच करवाएँ।` : `The ${t} raised an alarm that it was removed from ${kind === "battery" ? "the vehicle" : "its place"}. Ask the service desk to inspect it.`);
+  if (o.waiting) s.push(hi ? `आपका भुगतान मिल गया है, पर ${t} में नेटवर्क नहीं है। ${t} के पास जाएँ और ब्लूटूथ से भेजें बटन दबाएँ।${f.on ? "" : ` फिर ${w.back}।`}` : `Your payment is received, but the ${t} has no network. Go near it and press Send over Bluetooth.${f.on ? "" : ` The ${t} then turns on.`}`);
+  else if (!f.on && !f.tamperedAt) s.push(hi ? `${w.off} क्योंकि ${w.fee} बाकी है। ${daily} रुपये देते ही ${w.back}।` : `${w.off} because ${w.fee} is due. ${w.back} as soon as you pay ${daily} rupees.`);
+  else if (f.on && f.released) s.push(w.yours);
+  else if (f.on) s.push(w.on);
+  if (f.limited) s.push(w.capped);
   if (!f.released && f.on && !f.tamperedAt && !o.waiting) {
-    if (f.creditUntil > now) s.push(hi ? `किराया ${left(f.creditUntil)} तक भरा हुआ है।` : `Rent is paid for the next ${left(f.creditUntil)}.`);
-    else s.push(hi ? `${owed} रुपये बाकी हैं। ${left(f.stopAt)} बाद, सिर्फ़ खड़ी गाड़ी में, बैटरी रुक सकती है।` : `You owe ${owed} rupees. The battery may stop in ${left(f.stopAt)}, and only while the vehicle is standing still.`);
+    if (!late) s.push(hi ? `${w.fee} ${left(f.creditUntil)} तक भरा हुआ है।` : `${fee} is paid for the next ${left(f.creditUntil)}.`);
+    else {
+      s.push(hi ? `${owed} रुपये बाकी हैं।` : `You owe ${owed} rupees.`);
+      if (f.protectedUntil > now) s.push(hi ? "अभी स्वतंत्र रक्षक आपकी रक्षा कर रहा है। कोई रोक नहीं लग सकती।" : "The independent guardian protects you right now. No limit can start.");
+      else if (f.stopAt > now) s.push(hi ? `${left(f.stopAt)} बाद, ${w.when}, ${w.stop}।` : `In ${left(f.stopAt)}, and ${w.when}, ${w.stop}.`);
+      else if (f.stopAt) s.push(hi ? `रोक का समय हो गया है, पर ${WAITS[f.waits] === WAITS[2] ? w.busy : "अभी इसकी इजाज़त नहीं है"}, इसलिए यह चालू रहेगा।` : `A pause is due, but it stays on: ${WAITS[f.waits] === WAITS[2] ? w.busy : WAITS[f.waits] || "it checks first"}.`);
+      else if (f.capAt > now) s.push(hi ? `${left(f.capAt)} तक कुछ न देने पर ${w.cap}। बिना 48 घंटे की सूचना के यह कभी बंद नहीं होगा।` : `If nothing is paid for ${left(f.capAt)}, ${w.cap}. It never goes off without 48 hours' notice.`);
+    }
   }
-  if (!f.on || (f.stopAt && f.stopAt - now < 2 * DAY)) {
-    if (now >= f.emergencyNext) s.push(hi ? "ज़रूरत हो तो एक बार चार घंटे का आपातकालीन अनलॉक मुफ़्त है।" : "In an emergency you can unlock four free hours.");
-  }
+  if (kind !== "care" && (!f.on || (f.stopAt && f.stopAt - now < 2 * DAY)) && now >= f.emergencyNext) s.push(hi ? "ज़रूरत हो तो एक बार चार घंटे का आपातकालीन अनलॉक मुफ़्त है।" : "In an emergency you can unlock four free hours.");
   return s.join(" ");
 }
+export const medical = (lang: Lang, until: number) => {
+  const d = until === FOREVER ? "" : new Date(until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });
+  return lang === "hi" ? `दर्ज हो गया। ${d} तक कोई इसे दूर से नहीं रोक सकता। तब तक डॉक्टर की पर्ची सेवा केंद्र को दिखाएँ।` : `Noted. Nobody can stop this remotely before ${d}. Show a doctor's note to the service desk by then.`;
+};

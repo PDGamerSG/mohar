@@ -1,8 +1,19 @@
 // The only file that touches signing keys. Keys are derived from one master secret and never stored or returned.
 import { createHmac, createPrivateKey, createPublicKey, hkdfSync, sign, timingSafeEqual, type KeyObject } from "node:crypto";
-import { ACTION, isDecision, type Decision, type Role } from "./policy.ts";
+import { ACTION, isDecision, type Action, type Decision, type Role } from "./policy.ts";
 
-export const ROLE: Record<Role, number> = { payments: 0, lender: 1, service: 2, root: 3 };
+export const ROLE: Record<Role, number> = { payments: 0, lender: 1, service: 2, root: 3, guardian: 4 };
+/** The 40 bytes every signature covers. */
+export function bodyOf(pack: string, role: Role, action: Action, value: number, o: { counter: number; issued: number; expires: number }) {
+  const body = Buffer.alloc(40);
+  body.write("MHR1", 0);
+  body.write(pack, 4, 16, "utf8");
+  body[20] = ROLE[role]; body[21] = ACTION[action];
+  body.writeUInt32LE(o.counter, 24); body.writeUInt32LE(o.issued, 28); body.writeUInt32LE(o.expires, 32); body.writeUInt32LE(value, 36);
+  return body;
+}
+export const privateKey = (seed: Buffer) => createPrivateKey({ key: Buffer.concat([PKCS8, seed]), format: "der", type: "pkcs8" });
+export const publicKey = (k: KeyObject) => raw(k);
 const PKCS8 = Buffer.from("302e020100300506032b657004220420", "hex");
 const raw = (k: KeyObject) => createPublicKey(k).export({ format: "der", type: "spki" }).subarray(-32);
 
@@ -22,16 +33,16 @@ export class Vault {
   simulatedDeviceSeed(room: string, pack: string) { return this.#derive(`${room}/device/${pack}`); }
   simulatedDevicePublic(room: string, pack: string) { return raw(this.#key(`${room}/device/${pack}`)); }
 
-  /** Seals a rules-engine decision for one pack. */
+  /** Seals a rules-engine decision for one machine. A limit, a key change and an update are still useless without the guardian's signature. */
   seal(room: string, d: Decision, o: { counter: number; issued: number; expires: number; generation?: number }) {
     if (!isDecision(d)) throw new Error("the vault seals only decisions made by the rules engine");
-    const body = Buffer.alloc(40);
-    body.write("MHR1", 0);
-    body.write(d.pack, 4, 16, "utf8");
-    body[20] = ROLE[d.role]; body[21] = ACTION[d.action];
-    body.writeUInt32LE(o.counter, 24); body.writeUInt32LE(o.issued, 28); body.writeUInt32LE(o.expires, 32); body.writeUInt32LE(d.value, 36);
-    const m = d.extra ? Buffer.concat([body, d.extra]) : body;
+    const body = bodyOf(d.pack, d.role, d.action, d.value, o), m = d.extra ? Buffer.concat([body, d.extra]) : body;
     return Buffer.concat([m, sign(null, m, this.#issuer(room, d.role, o.generation ?? 0))]);
+  }
+  /** Break-in drill only: what a thief who owns this whole server can sign. The rules engine is not asked. */
+  sealAsThief(room: string, pack: string, action: Action, value: number, o: { counter: number; issued: number; expires: number; generation?: number }) {
+    const body = bodyOf(pack, "lender", action, value, o);
+    return Buffer.concat([body, sign(null, body, this.#issuer(room, "lender", o.generation ?? 0))]);
   }
   shortCode(room: string, pack: string, index: number) {
     const m = Buffer.alloc(24);
@@ -40,11 +51,12 @@ export class Vault {
     return String(v % 1_000_000_000n).padStart(9, "0");
   }
   auditPublic(room: string) { return raw(this.#key(`${room}/audit`)); }
-  signAudit(room: string, head: string) { return sign(null, Buffer.from(`MOHAR-AUDIT:${room}:${head}`), this.#key(`${room}/audit`)); }
+  /** count = how many entries concern this machine, facts = digest of the summary shown with them. Both are signed, so neither can be trimmed later. */
+  signAudit(room: string, head: string, pack: string, count: number, facts: string) { return sign(null, Buffer.from(`MOHAR-AUDIT:${room}:${head}:${pack}:${count}:${facts}`), this.#key(`${room}/audit`)); }
 
   /** The registry's word that this public key belongs to this battery. Made once, when the battery is built. */
-  certifyDevice(room: string, pack: string) {
-    const key = this.simulatedDevicePublic(room, pack).toString("hex");
+  certifyDevice(room: string, pack: string, own?: string) {
+    const key = own ?? this.simulatedDevicePublic(room, pack).toString("hex");
     return { devicePublicKey: key, certificate: sign(null, Buffer.from(`MOHAR-DEVICE:${room}:${pack}:${key}`), this.#key(`${room}/audit`)).toString("hex") };
   }
 

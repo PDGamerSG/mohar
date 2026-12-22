@@ -11,8 +11,11 @@ export function unwrap(secret: Uint8Array, purpose: "TIME" | "UP", msg: string):
   const cut = msg.lastIndexOf("|"), text = msg.slice(0, cut), a = Buffer.from(msg.slice(cut + 1)), b = Buffer.from(mac(secret, purpose, text));
   return cut > 0 && a.length === b.length && timingSafeEqual(a, b) ? text : null;
 }
-/** Compact report from a device: v = the numbers of View in the agent's order, h = log head, e = new events, s = speed in km/h. */
-export type Report = { v: number[]; h: string; e: [number, number, number, number, number][]; s: number };
+/** Compact report from a device: v = the numbers of View in the agent's order, h = log head, e = new events, s = speed in km/h.
+ *  k = the public key the device made for itself; st and at = its signed status and log position, each as [report, signature] in hex. */
+export type Report = { v: number[]; h: string; e: [number, number, number, number, number][]; s: number; k?: string; st?: [string, string]; at?: [string, string] };
+export type Proof = { key: string; status: [string, string]; attest: [string, string] };
+const pair = (x: unknown): x is [string, string] => Array.isArray(x) && x.length === 2 && /^[0-9a-f]{124}$/.test(x[0]) && /^[0-9a-f]{128}$/.test(x[1]);
 export const packView = ({ logHead: _, ...v }: View) => Object.values(v).map(Number);
 function unpackView(n: number[], logHead: string): View {
   if (!Array.isArray(n) || n.length !== VIEW_SIZE || !n.every(Number.isInteger) || !/^[0-9a-f]{64}$/.test(logHead)) throw new Error("bad report");
@@ -21,7 +24,7 @@ function unpackView(n: number[], logHead: string): View {
 
 export class MqttLink {
   #c: MqttClient; #secret: (room: string, pack: string) => Uint8Array;
-  onReport: (room: string, pack: string, v: View, events: PackEvent[], speed: number) => void = () => {};
+  onReport: (room: string, pack: string, v: View, events: PackEvent[], speed: number, proof: Proof | null) => void = () => {};
   readonly url: string;
   constructor(url: string, secret: (room: string, pack: string) => Uint8Array) {
     this.url = url; this.#secret = secret;
@@ -34,7 +37,8 @@ export class MqttLink {
       if (!text) return;
       try {
         const r = JSON.parse(text) as Report;
-        this.onReport(room, pack, unpackView(r.v, r.h), r.e.map(([seq, at, kind, detail, result]) => ({ seq, at, kind, detail, result })), Number(r.s) || 0);
+        this.onReport(room, pack, unpackView(r.v, r.h), r.e.map(([seq, at, kind, detail, result]) => ({ seq, at, kind, detail, result })), Number(r.s) || 0,
+          /^[0-9a-f]{64}$/.test(r.k ?? "") && pair(r.st) && pair(r.at) ? { key: r.k!, status: r.st, attest: r.at } : null);
       } catch (e) { console.error("mqtt report:", (e as Error).message); }
     });
   }

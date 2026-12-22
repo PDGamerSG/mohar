@@ -28,7 +28,7 @@ export async function openStore(url = process.env.DATABASE_URL, dir = process.en
   return { kind: dir ? "embedded postgres (file)" : "embedded postgres (memory)", query: async (s, p) => (await db.query(s, p as any[])).rows as Rows, close: () => db.close() };
 }
 
-export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; data: unknown; salt: string };
+export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; /** the how-manieth entry about this machine */ n?: number; data: unknown; salt: string };
 export type AuditRow = { entry: string; hash: string };
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -38,9 +38,14 @@ const link = (prev: string, entry: string) => sha256(prev + sha256(entry));
 export class AuditLog {
   rows: AuditRow[] = [];
   #unsaved = 0;
+  #about = new Map<string, number>();
+  /** How many entries concern this machine. They are numbered, so leaving one out shows. */
+  about(pack: string) { return this.#about.get(pack) ?? 0; }
   get head() { return this.rows.at(-1)?.hash ?? "0".repeat(64); }
   add(at: number, kind: string, pack: string | null, data: unknown) {
-    const entry = JSON.stringify({ seq: this.rows.length + 1, at, kind, pack, data, salt: randomBytes(8).toString("hex") } satisfies AuditEntry);
+    const n = pack ? this.about(pack) + 1 : undefined;
+    if (pack) this.#about.set(pack, n!);
+    const entry = JSON.stringify({ seq: this.rows.length + 1, at, kind, pack, n, data, salt: randomBytes(8).toString("hex") } satisfies AuditEntry);
     this.rows.push({ entry, hash: link(this.head, entry) });
   }
   verify() { return verifyChain(this.rows); }
@@ -56,6 +61,7 @@ export class AuditLog {
     const log = new AuditLog();
     log.rows = (await db.query(`SELECT entry, hash FROM audit WHERE room = $1 ORDER BY seq`, [room])) as AuditRow[];
     log.#unsaved = log.rows.length;
+    for (const r of log.rows) { const e = JSON.parse(r.entry) as AuditEntry; if (e.pack && e.n) log.#about.set(e.pack, e.n); }
     return log;
   }
 }

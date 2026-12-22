@@ -7,9 +7,9 @@
 <section><h2>बाद में दूँगा · I will pay later</h2><p>Say or write when you can pay. If the rules accept the date, no new limit is set until then.</p>
 <form class="row" id="words"><input name="w" size="30" maxlength="400" placeholder="परसों 700 रुपये दे दूँगा" aria-label="When can you pay"><button>पढ़ें · Read it</button><button type="button" id="wmic">बोलें · Speak</button></form>
 <form class="row" id="promise"><label>तारीख़ · Date <input type="date" name="d" required></label><label>₹ <input name="a" inputmode="numeric" size="6" required></label><button class="main">वादा करें · Promise</button></form><p class="say" id="psay" role="status"></p></section>
-<section><h2>मदद · Help</h2><div class="row"><button id="sos">4 घंटे आपातकालीन अनलॉक · Emergency unlock</button><button id="dispute">शिकायत दर्ज करें · Raise a dispute</button></div></section>
+<section><h2>मदद · Help</h2><div class="row"><button id="sos">4 घंटे आपातकालीन अनलॉक · Emergency unlock</button><button id="dispute">शिकायत दर्ज करें · Raise a dispute</button><button id="medical" hidden>घर में मरीज़ है · Someone needs this to live</button></div><p class="soft">A dispute is held by an independent guardian, not by the lender. While it is open, nobody can stop your machine.</p></section>
 <section><h2>सूचनाएँ · Notices</h2><ul class="log" id="notices"></ul></section>
-<section><h2>मेरी जानकारी · My data</h2><ul class="log" id="privacy"></ul><div class="row"><button id="mine">सब डाउनलोड करें · Download everything</button><a class="button" id="pass" target="_blank">बैटरी पासपोर्ट · Battery passport</a></div><p class="say" id="dsay" role="status"></p></section>
+<section><h2>मेरी जानकारी · My data</h2><ul class="log" id="privacy"></ul><div class="row"><button id="mine">सब डाउनलोड करें · Download everything</button><button id="proof">सबूत डाउनलोड करें · Download proof</button><a class="button" id="pass" target="_blank">बैटरी पासपोर्ट · Battery passport</a></div><p class="say" id="dsay" role="status"></p></section>
 </main>
 <script type="module">
 import { h, $, show, api, guard, room, pack, key, time, rupees, speak } from "/app.js";
@@ -19,8 +19,9 @@ const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `s
 async function refresh() {
   s = await api(`${D}?tongue=${$("#tongue").value}`); $("#who").textContent = `${s.pack.driver}, ${s.pack.id}, ${time(s.now)}`; $("#status").textContent = s.explain.text; $("#status").lang = s.explain.lang; $("#mt").hidden = !s.explain.machine;
   $("#prov").textContent = s.provider === "simulated" ? "Simulated UPI. No money moves." : "Razorpay test mode. No money moves.";
+  $("#code").textContent = s.codes.map((c) => c.replace(/(...)(...)(...)/, "$1 $2 $3")).join("\n"); $("#medical").hidden = s.pack.machine === "battery" || s.pack.machine === "care";
   show("#notices", s.notices.length ? s.notices.map((n) => h("li", { lang: n.lang }, `${time(n.at)}: ${n.text}`)) : h("li", {}, "कोई नहीं · None"));
-  const t = s.pack.pending[0]; show("#relay", t ? h("div", {}, h("p", {}, "The battery has no network. Your phone is holding its sealed command."), h("button", { class: "main", onclick: guard("#say", async () => { const r = await api(`/api/rooms/${room}/radio/${pack}`, { token: t.token, device: "driver phone" }); say(r.accepted ? "बैटरी ने मान लिया · Battery accepted it" : `Refused: ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); }) }, "ब्लूटूथ से भेजें · Send over Bluetooth (simulated)")) : null);
+  const wait = s.pack.pending; show("#relay", wait.length ? h("div", {}, h("p", {}, `No network there. Your phone is holding ${wait.length} sealed command(s) for it.`), h("button", { class: "main", onclick: guard("#say", async () => { let r; for (const t of wait) r = await api(`/api/rooms/${room}/radio/${pack}`, { token: t.token, device: "driver phone" }); say(r.accepted ? "मान लिया गया · Accepted" : `Refused: ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); }) }, "ब्लूटूथ से भेजें · Send over Bluetooth (simulated)")) : null);
 }
 const checkout = (o) => new Promise((ok, no) => {
   const go = () => new Razorpay({ key: s.razorpayKey, order_id: o.orderId, amount: o.amount, currency: "INR", name: "Mohar", description: `Battery rent ${pack}`, handler: (r) => ok({ paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }), modal: { ondismiss: () => no(new Error("Payment was closed.")) } }).open();
@@ -34,10 +35,11 @@ async function pay(days, channel) {
   say(r.receipt, "ok"); $("#say").lang = r.lang; await refresh(); return r;
 }
 $("#pay").onclick = guard("#say", () => pay(Number($("#days").value), "app"));
-$("#getcode").onclick = guard("#say", async () => { const r = await pay(1, "code"); if (r.codes?.length) $("#code").textContent = r.codes.map((c) => c.replace(/(...)(...)(...)/, "$1 $2 $3")).join("\n"); });
-$("#keypad").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { const r = await api(`${D}/code`, { code: new FormData(e.target).get("c").replace(/\s/g, "") }); say(r.accepted ? "कोड सही है · Code accepted" : `कोड नहीं चला · ${r.result}`, r.accepted ? "ok" : "bad"); if (r.accepted) $("#code").textContent = ""; await refresh(); })(); };
+$("#getcode").onclick = guard("#say", () => pay(1, "code"));
+$("#keypad").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { const r = await api(`${D}/code`, { code: new FormData(e.target).get("c").replace(/\s/g, "") }); say(r.accepted ? "कोड सही है · Code accepted" : `कोड नहीं चला · ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); })(); };
 $("#sos").onclick = guard("#say", async () => { const r = await api(`${D}/emergency`, {}); say(r.accepted ? "4 घंटे के लिए चालू · On for 4 hours" : `नहीं हो सका · ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); });
-$("#dispute").onclick = guard("#say", async () => { await api(`${D}/dispute`, {}); say("शिकायत दर्ज हो गई। रोक हटा दी गई है। · Dispute raised. Any limit is lifted.", "ok"); await refresh(); });
+$("#dispute").onclick = guard("#say", async () => { await api(`${D}/dispute`, {}); await refresh(); say(s.pack.pending.some((t) => t.action === "PROTECT") ? "शिकायत दर्ज हो गई। नेटवर्क नहीं है, इसलिए नीचे ब्लूटूथ से भेजें। · Dispute raised. There is no network: send it over Bluetooth below." : "शिकायत दर्ज हो गई। अब कोई रोक नहीं लग सकती। · Dispute raised. No limit can apply now.", "ok"); });
+$("#medical").onclick = guard("#say", async () => { const r = await api(`${D}/medical`, {}); await refresh(); say(`${r.text} · ${r.en}`, "ok"); });
 const answer = async (body) => { const a = await api(`${D}/ask?tongue=${$("#tongue").value}`, body); if (a.heard) $("#heard").textContent = `“${a.heard}”`; $("#status").textContent = a.text; say(await speak(a.text, a.lang, a.speech)); };
 $("#hear").onclick = guard("#say", () => answer({}));
 let rec; const talk = (button, label, done) => async () => {
@@ -68,6 +70,7 @@ async function privacy() {
   show("#privacy", p.notice.map((n, i) => h("li", {}, h("b", {}, `${n.what} · ${p.noticeEn[i].what}`), h("br"), n.why, " ", h("span", { class: "soft" }, `${p.noticeEn[i].why} Kept: ${p.noticeEn[i].kept}.`), " ", n.choice && h("button", { onclick: guard("#dsay", async () => { await api(`${D}/consent`, { item: n.item, on: !p.given[n.item] }); $("#dsay").textContent = p.given[n.item] ? "सहमति वापस ली गई · Consent taken back." : "सहमति दी गई · Consent given."; await privacy(); await refresh(); }) }, p.given[n.item] ? "सहमति वापस लें · Take back" : "सहमति दें · Agree"))));
 }
 $("#mine").onclick = guard("#dsay", async () => { const d = await api(`${D}/my-data`); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)])), download: `my-data-${pack}.json` }).click(); });
+$("#proof").onclick = guard("#dsay", async () => { const e = await api(`${D}/evidence`); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(e, null, 1)])), download: `mohar-evidence-${pack}.json` }).click(); show("#dsay", "Anyone can check it: ", h("a", { href: "/verify", target: "_blank" }, "open the checker")); });
 $("#pass").href = `/battery#room=${room}&pack=${pack}`;
 $("#tongue").onchange = guard("#say", refresh);
 api("/api/capabilities").then((c) => $("#tongue").append(...Object.entries(c.languages).map(([k, v]) => h("option", { value: k }, v)))).catch(() => {});

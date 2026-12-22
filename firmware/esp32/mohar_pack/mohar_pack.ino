@@ -21,7 +21,7 @@ static bool riding = true;
 static WiFiClient wifi;
 static PubSubClient mqtt(wifi);
 static Preferences flash;
-static char t_cmd[80], t_time[80], t_up[80], out[2600];
+static char t_cmd[80], t_time[80], t_up[80], out[3600];
 
 static void mac_hex(char hex[33], const char *purpose, const uint8_t *text, size_t n) {
   uint8_t m[64];
@@ -33,14 +33,20 @@ static void mac_hex(char hex[33], const char *purpose, const uint8_t *text, size
   for (int i = 0; i < 16; i++) sprintf(hex + 2 * i, "%02x", m[i]);
 }
 
+static int hex_out(int n, const uint8_t *b, size_t size) {
+  for (size_t i = 0; i < size; i++) n += snprintf(out + n, sizeof out - n, "%02x", b[i]);
+  return n;
+}
+
 static void report() {
   const mohar_pack *p = &pack;
-  int n = snprintf(out, sizeof out, "{\"v\":[%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%u,%d,%u,%u,%u,%u,%d,%u,%u,%u,%u,%u],\"h\":\"", p->on, p->moving, p->released,
+  int n = snprintf(out, sizeof out, "{\"v\":[%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%u,%d,%u,%u,%u,%u,%d,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d],\"h\":\"", p->on, p->moving, p->released,
                    (unsigned)p->tampered_at, (unsigned)p->credit_until, (unsigned)p->pause_at, (unsigned)mohar_stop_at(p), (unsigned)p->emergency_until,
                    (unsigned)p->emergency_next, (unsigned)p->keypad_locked_until, (unsigned)p->stopped_at, (unsigned)p->code_index, (unsigned)p->log_seq,
                    (unsigned)p->clock, (unsigned)p->limp_at, p->limited, (unsigned)p->fw_version, p->fw_state, (unsigned)p->fw_next, (unsigned)p->fw_trial_until,
                    (unsigned)(uint32_t)p->temp, (unsigned)p->hot_at, p->charge_ok, (unsigned)p->used_mah, (unsigned)p->rated_mah,
-                   (unsigned)p->warm_seconds, (unsigned)p->heat_alarms, (unsigned)p->tampers);
+                   (unsigned)p->warm_seconds, (unsigned)p->heat_alarms, (unsigned)p->tampers,
+                   (unsigned)mohar_limp_at(p), (unsigned)p->protected_until, p->kind, mohar_waits(p), p->in_use);
   for (int i = 0; i < 32; i++) n += snprintf(out + n, sizeof out - n, "%02x", p->log_head[i]);
   n += snprintf(out + n, sizeof out - n, "\",\"e\":[");
   // Resend a few older events in case the last report was lost. The cloud skips the ones it has.
@@ -50,7 +56,17 @@ static void report() {
     const mohar_event *e = &p->events[(s - 1) % MOHAR_EVENTS];
     n += snprintf(out + n, sizeof out - n, "%s[%u,%u,%u,%u,%u]", s == from ? "" : ",", (unsigned)s, (unsigned)e->at, e->kind, e->detail, e->result);
   }
-  n += snprintf(out + n, sizeof out - n, "],\"s\":%d}", riding ? 18 : 0);
+  n += snprintf(out + n, sizeof out - n, "],\"s\":%d,\"k\":\"", riding ? 18 : 0);
+  // The battery's own public key, then its signed status and log position. The guardian believes these, not the lender.
+  uint8_t rep[MOHAR_STATUS_SIZE], sig[64];
+  n = hex_out(n, p->device_key + 32, 32);
+  mohar_status(p, rep, sig);
+  n += snprintf(out + n, sizeof out - n, "\",\"st\":[\""); n = hex_out(n, rep, sizeof rep);
+  n += snprintf(out + n, sizeof out - n, "\",\""); n = hex_out(n, sig, 64);
+  mohar_attest(p, rep, sig);
+  n += snprintf(out + n, sizeof out - n, "\"],\"at\":[\""); n = hex_out(n, rep, MOHAR_REPORT_SIZE);
+  n += snprintf(out + n, sizeof out - n, "\",\""); n = hex_out(n, sig, 64);
+  n += snprintf(out + n, sizeof out - n, "\"]}");
   out[n] = '|';
   mac_hex(out + n + 1, "UP", (const uint8_t *)out, n);
   if (mqtt.publish(t_up, (const uint8_t *)out, n + 33)) sent_seq = p->log_seq;
@@ -89,24 +105,35 @@ static void on_message(char *topic, uint8_t *msg, unsigned int len) {
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_POWER, OUTPUT); pinMode(PIN_LIMP, OUTPUT); pinMode(PIN_CHARGE, OUTPUT);
   pinMode(PIN_RIDE, INPUT_PULLUP); pinMode(PIN_EMERGENCY, INPUT_PULLUP);
   uint8_t seed[32], id[16] = {0};
   strncpy((char *)id, PACK_ID, 16);
   flash.begin("mohar");
-  if (flash.getBytes("pack", &pack, sizeof pack) != sizeof pack || memcmp(pack.id, id, 16) || memcmp(pack.secret, PACK_SECRET, 32)) {
+  size_t kept = flash.getBytesLength("pack");
+  bool ours = kept == sizeof pack && flash.getBytes("pack", &pack, sizeof pack) == sizeof pack && !memcmp(pack.id, id, 16);
+  if (kept && !ours && flash.getUInt("made", 0) != PROVISIONED_AT) flash.remove("pack"), kept = 0;  // a new device file: start over
+  if (kept && !ours) {
+    // State written by firmware with another layout. Wiping it could take away a paid-off battery, so keep the power on and ask for service.
+    pinMode(PIN_POWER, OUTPUT); digitalWrite(PIN_POWER, HIGH);
+    for (;;) { Serial.println("saved state cannot be read: power stays on, visit a service desk"); delay(10000); }
+  }
+  if (!kept) {
     esp_fill_random(seed, sizeof seed);  // the battery makes its own signing key
-    mohar_init(&pack, id, ISSUER_KEYS, PACK_SECRET, seed, PROVISIONED_AT, CREDIT_UNTIL, GRACE_SECONDS);
+    mohar_init(&pack, id, ISSUER_KEYS, PACK_SECRET, seed, PROVISIONED_AT, CREDIT_UNTIL, GRACE_SECONDS, MOHAR_BATTERY);
     pack.rated_mah = 100000;
+    flash.putUInt("made", PROVISIONED_AT);
     save();
   }
+  // The output takes its saved value before it becomes an output, so a restart never blinks the power off mid-ride.
+  digitalWrite(PIN_POWER, pack.on); digitalWrite(PIN_LIMP, pack.limited); digitalWrite(PIN_CHARGE, LOW);
+  pinMode(PIN_POWER, OUTPUT); pinMode(PIN_LIMP, OUTPUT); pinMode(PIN_CHARGE, OUTPUT);
   now_s = pack.clock;
   snprintf(t_cmd, sizeof t_cmd, "mohar-v1/%s/%s/cmd", ROOM_ID, PACK_ID);
   snprintf(t_time, sizeof t_time, "mohar-v1/%s/%s/time", ROOM_ID, PACK_ID);
   snprintf(t_up, sizeof t_up, "mohar-v1/%s/%s/up", ROOM_ID, PACK_ID);
   WiFi.begin(WIFI_NAME, WIFI_PASSWORD);
   mqtt.setServer(MQTT_HOST, 1883);
-  mqtt.setBufferSize(3000);
+  mqtt.setBufferSize(4000);
   mqtt.setCallback(on_message);
 }
 
@@ -136,7 +163,7 @@ void loop() {
   if (millis() - last_tick_ms >= 1000) {
     last_tick_ms = millis();
     uint32_t seq = pack.log_seq;
-    int state = mohar_tick(&pack, riding ? 180 : 0, riding ? 9000 : 200, 1, now_s);
+    int state = mohar_tick(&pack, riding ? 180 : 0, riding ? 9000 : 200, riding, 1, now_s);
     int32_t dc = 0;
     bool ok = read_temp(&dc);
     digitalWrite(PIN_CHARGE, mohar_health(&pack, dc, riding ? 9000 : 200, ok, now_s));

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { chain, PackAgent, RESULTS, ZERO_HEAD } from "../src/agent.ts";
 import { cancel, DAY, daytime, HOUR, isDecision, payment, restrict, warningsDue, type Decision, type Loan } from "../src/policy.ts";
 import { selfTest } from "../src/selftest.ts";
+import { Guardian, newBook } from "../src/guardian.ts";
 import { AuditLog, verifyChain } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
 import { status, warning } from "../src/words.ts";
@@ -49,6 +50,7 @@ test("money: whole days only, and the last instalment releases", () => {
   assert.equal(payment({ pack: "P", loan: loan(), amount: 34999 })[0]!.ok, false);
   assert.equal((payment({ pack: "P", loan: loan(), amount: 70000 })[0] as Decision).value, 2 * DAY);
   assert.deepEqual(payment({ pack: "P", loan: loan({ paid: 100000 }), amount: 35000 }).map((d) => d.action), ["ADD_CREDIT", "RELEASE"]);
+  assert.deepEqual(payment({ pack: "P", loan: loan({ paid: 100000 }), amount: 5000 }).map((d) => [d.ok, d.action]), [[true, "RELEASE"]], "a small last instalment is not rounded up");
 });
 
 test("warnings at 48, 24 and 2 hours, once each", () => {
@@ -61,7 +63,7 @@ test("warnings at 48, 24 and 2 hours, once each", () => {
 });
 
 test("cloud and battery agree on seals, codes and the log chain", () => {
-  const id = "DL-ER-0412", keys = (["payments", "lender", "service", "root"] as const).map((r) => vault.issuerPublic("r", r)), secret = vault.packSecret("r", id);
+  const id = "DL-ER-0412", keys = [...(["payments", "lender", "service", "root"] as const).map((r) => vault.issuerPublic("r", r)), Buffer.alloc(32, 9)], secret = vault.packSecret("r", id);
   const p = new PackAgent().init({ id, keys, secret, deviceSeed: Buffer.alloc(32, 7), now, creditUntil: now, grace: 0 });
   const pay = payment({ pack: id, loan: loan(), amount: 35000 })[0] as Decision;
   assert.equal(RESULTS[p.receive(vault.seal("r", pay, { counter: 1, issued: now, expires: now + 60 }), now)], "accepted");
@@ -70,9 +72,9 @@ test("cloud and battery agree on seals, codes and the log chain", () => {
   assert.equal(RESULTS[p.receive(vault.seal("other-room", pay, { counter: 2, issued: now, expires: now + 60 }), now)], "bad seal");
   const v = p.view(), ev = p.eventsAfter(0, v.logSeq);
   assert.equal(ev.length, 22);
-  assert.equal(chain(ZERO_HEAD, ev, secret), v.logHead);
-  assert.notEqual(chain(ZERO_HEAD, ev.toSpliced(3, 1), secret), v.logHead);
-  assert.notEqual(chain(ZERO_HEAD, ev.with(21, { ...ev[21]!, result: 0 }), secret), v.logHead);
+  assert.equal(chain(ZERO_HEAD, ev), v.logHead);
+  assert.notEqual(chain(ZERO_HEAD, ev.toSpliced(3, 1)), v.logHead);
+  assert.notEqual(chain(ZERO_HEAD, ev.with(21, { ...ev[21]!, result: 0 })), v.logHead);
   const flash = p.save(), q = new PackAgent().load(flash);
   assert.deepEqual(q.view(), v);
   p.dispose(); q.dispose();
@@ -87,6 +89,24 @@ test("audit log: an edit, a gap or a swap is found", () => {
   assert.equal(verifyChain(log.rows.with(3, log.rows[4]!)).ok, false);
 });
 
+test("the guardian: believes the machine, keeps its own count, and never limits anyone alone", () => {
+  const g = new Guardian("test-guardian-key-test-guardian-0"), keys = [...(["payments", "lender", "service", "root"] as const).map((r) => vault.issuerPublic("g", r)), g.publicKey("g")], book = newBook(), at = daytime(now + 49 * HOUR);
+  const make = (i: number, late: number) => { const p = new PackAgent().init({ id: `G-${i}`, keys, secret: Buffer.alloc(32), deviceSeed: Buffer.alloc(32, i + 1), now, creditUntil: now - late * DAY, grace: 0 }); g.enrol(book, `G-${i}`, p.deviceKey(), "battery", "rental"); return p; };
+  const packs = Array.from({ length: 6 }, (_, i) => make(i, i === 5 ? 0 : 3)), thief = (i: number, value = at, issued = now) => vault.sealAsThief("g", `G-${i}`, "SCHEDULE_PAUSE", value, { counter: 1, issued, expires: now + DAY });
+  const why = (r: { checks: { rule: string; ok: boolean }[] }) => r.checks.filter((c) => !c.ok).map((c) => c.rule);
+  assert.deepEqual(why(g.cosign("g", book, thief(5), packs[5]!.status(), now)), ["The machine itself says 2 days unpaid"]);
+  assert.match(why(g.cosign("g", book, thief(0), packs[1]!.status(), now))[0]!, /signed by the machine itself/, "another machine's report does not count");
+  const forged = packs[5]!.status(); forged.report.writeUInt32LE(now - 9 * DAY, 26);
+  assert.match(why(g.cosign("g", book, thief(5), forged, now))[0]!, /signed by the machine itself/, "nor does an edited one");
+  assert.deepEqual(why(g.cosign("g", book, thief(0, now + 47 * HOUR), packs[0]!.status(), now)), ["48 hours, and at an hour when help is near"]);
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => g.cosign("g", book, thief(i), packs[i]!.status(), now).ok), [true, true, true, false, false], "three a day");
+  const signed = g.cosign("g", book, thief(0), packs[0]!.status(), now).token!; assert.equal(RESULTS[packs[0]!.receive(signed, now)], "accepted");
+  assert.throws(() => g.help("g", book, "nobody", "RELEASE", 0, now), /does not know/);
+  assert.equal(RESULTS[packs[0]!.receive(g.help("g", book, "G-0", "PROTECT", now + DAY, now), now)], "accepted"); assert.equal(packs[0]!.view().pauseAt, 0);
+  assert.equal(g.enrol(book, "G-0", Buffer.alloc(32), "battery", "rental"), false, "a second key for the same number is refused");
+  for (const p of packs) p.dispose();
+});
+
 test("live self-test passes and does not leak slots", () => {
   for (let i = 0; i < 3; i++) {
     const r = selfTest(vault, 30);
@@ -97,6 +117,6 @@ test("live self-test passes and does not leak slots", () => {
 
 test("driver sentences carry the right numbers", () => {
   assert.match(warning("hi", { name: "Ramesh", hours: 24, what: "pause", due: 70000, daily: 35000 }), /700 रुपये.*350 रुपये/);
-  const f = { ...facts(3), on: false, limited: false, stopAt: now - 1, emergencyUntil: 0, emergencyNext: 0 };
+  const f = { ...facts(3), on: false, limited: false, stopAt: now - 1, capAt: 0, emergencyUntil: 0, emergencyNext: 0, protectedUntil: 0, waits: 0 };
   assert.match(status("en", { facts: f, loan: loan(), now }), /off because rent is due.*350 rupees.*four free hours/);
 });

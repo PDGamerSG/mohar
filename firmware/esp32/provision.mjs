@@ -18,6 +18,6 @@ writeFileSync(new URL("./mohar_pack/provision.h", import.meta.url), `// Secret. 
 #define CREDIT_UNTIL ${Number(p.creditUntil)}u
 #define GRACE_SECONDS ${Number(p.grace)}u
 static const uint8_t PACK_SECRET[32] = {${hex(p.secret, 32)}};
-static const uint8_t ISSUER_KEYS[128] = {${p.keys.map((k) => hex(k, 32)).join(",\n  ")}};
+static const uint8_t ISSUER_KEYS[160] = {${p.keys.map((k) => hex(k, 32)).join(",\n  ")}};
 `, { mode: 0o600 });
 console.log(`provision.h written for ${p.id}`);

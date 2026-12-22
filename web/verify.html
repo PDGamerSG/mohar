@@ -2,7 +2,7 @@
 <header class="top"><strong>Mohar</strong><span>Check evidence</span></header>
 <main class="narrow"><h1>Check a lender's evidence yourself</h1><p>Open the evidence file a lender gave you. It is checked inside this page and is not uploaded.</p>
 <section><label>Evidence file<br><input type="file" id="file" accept="application/json,.json"></label><p class="big" id="say" role="status"></p><ul class="log" id="checks"></ul>
-<div class="row"><button id="forge" disabled>Backdate one warning and check again</button></div></section></main>
+<div class="row"><button id="forge" disabled>Backdate one warning and check again</button><button id="hide" disabled>Hide one entry and check again</button></div></section></main>
 <script type="module">
 import { h, $, show, guard } from "/app.js";
 import { checkEvidence } from "/checks.js";
@@ -12,7 +12,9 @@ async function check(t) {
   $("#say").textContent = r.ok ? "The file holds together." : "Do not rely on this file."; $("#say").className = `big ${r.ok ? "ok" : "bad"}`;
   show("#checks", r.checks.map((c) => h("li", {}, h("span", { class: c.ok === null ? "warn" : c.ok ? "ok" : "bad" }, c.ok === null ? "Your turn. " : c.ok ? "Yes. " : "No. "), c.what, ". ", h("span", { class: "soft" }, c.detail))));
 }
-$("#file").onchange = guard("#say", async () => { text = await $("#file").files[0].text(); await check(text); $("#forge").disabled = false; });
+$("#file").onchange = guard("#say", async () => { text = await $("#file").files[0].text(); await check(text); $("#forge").disabled = $("#hide").disabled = false; });
+// What a lender might try: pass an inconvenient entry off as "about somebody else".
+$("#hide").onclick = guard("#say", async () => { const e = JSON.parse(text), i = e.audit.rows.findLastIndex((r) => r.entry && JSON.parse(r.entry).pack === e.pack), d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e.audit.rows[i].entry)); e.audit.rows[i] = { digest: [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("") }; return check(JSON.stringify(e)); });
 $("#forge").onclick = guard("#say", () => {
   const e = JSON.parse(text), i = Math.max(0, e.audit.rows.findIndex((r) => r.entry?.includes('"kind":"notice"')));
   e.audit.rows[i].entry = e.audit.rows[i].entry.replace(/"at":(\d+)/, (_, n) => `"at":${+n - 86400}`);

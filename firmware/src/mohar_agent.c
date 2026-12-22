@@ -3,6 +3,16 @@
 #include "monocypher.h"
 #include "monocypher-ed25519.h"
 
+#define HOURS(n) ((n) * 3600u)
+#define INDIA 19800u /* seconds ahead of UTC, all year */
+const mohar_profile MOHAR_PROFILES[MOHAR_KINDS] = {
+  /* activity, current, rest, rest while in use, from, to, workdays, may be limited */
+  { 5, 3000, 120, 1800, HOURS(10), HOURS(17), 0, 1 },          /* battery: 0.5 km/h or 3 A is riding; a jam with the key on is not parked */
+  { 1, 1000, 600, 0, HOURS(10), HOURS(17), 0, 1 },             /* pump: never inside a watering turn */
+  { INT32_MAX, INT32_MAX, 120, 0, HOURS(10), HOURS(14), 1, 1 },/* meter: a home always draws power, so the clock decides */
+  { 1, 1000, 600, 0, 0, 0, 0, 0 },                             /* care: an oxygen concentrator, a vaccine fridge. No stop command exists */
+};
+
 static uint32_t rd32(const uint8_t *b) {
   return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
 }
@@ -17,9 +27,8 @@ static uint32_t now_of(mohar_pack *p, uint32_t now) {
   return p->clock;
 }
 
-/* head = HMAC-SHA512(secret, head | seq | time | kind detail result 0), first 32 bytes.
- * Whoever holds the pack secret can tell if an event was edited, dropped or
- * reordered on its way to the cloud. */
+/* head = SHA-512(head | seq | time | kind detail result 0), first 32 bytes. The machine signs the head,
+ * so anyone can tell if an event was edited, dropped or reordered after it left the machine. */
 static void log_event(mohar_pack *p, uint32_t now, uint8_t kind, uint8_t detail, uint8_t result) {
   uint8_t m[32 + 12] = {0}, mac[64];
   mohar_event *e = &p->events[p->log_seq % MOHAR_EVENTS];
@@ -28,7 +37,7 @@ static void log_event(mohar_pack *p, uint32_t now, uint8_t kind, uint8_t detail,
   wr32(m + 32, ++p->log_seq);
   wr32(m + 36, now);
   m[40] = kind; m[41] = detail; m[42] = result;
-  crypto_sha512_hmac(mac, p->secret, 32, m, sizeof m);
+  crypto_sha512(mac, m, sizeof m);
   memcpy(p->log_head, mac, 32);
 }
 
@@ -38,13 +47,15 @@ static void set_power(mohar_pack *p, int on, uint32_t now) {
   log_event(p, now, on ? MOHAR_EV_POWER_ON : MOHAR_EV_POWER_OFF, 0, 0);
 }
 
+static int spared(const mohar_pack *p, uint32_t now) {
+  return p->released || !MOHAR_PROFILES[p->kind].may_limit || p->protected_until > now;
+}
+
+/* Only a sealed pause or a removal alarm can stop a machine. Unpaid time and silence cannot. */
 uint32_t mohar_stop_at(const mohar_pack *p) {
   uint32_t t = 0;
-  if (!p->released) {
-    t = add(p->credit_until, p->grace);
-    if (p->pause_at && p->pause_at < t) t = p->pause_at;
-  }
-  if (p->tampered_at) {
+  if (!spared(p, p->clock)) t = p->pause_at;
+  if (p->tampered_at && !p->released && MOHAR_PROFILES[p->kind].may_limit) { /* an owner's alarm rings, but nobody can use it to stop them */
     uint32_t a = add(p->tampered_at, MOHAR_TAMPER_GRACE);
     if (!t || a < t) t = a;
   }
@@ -52,9 +63,42 @@ uint32_t mohar_stop_at(const mohar_pack *p) {
   return t;
 }
 
+uint32_t mohar_limp_at(const mohar_pack *p) {
+  uint32_t t;
+  if (spared(p, p->clock)) return 0;
+  t = add(p->credit_until, p->grace);
+  if (p->limp_at && p->limp_at < t) t = p->limp_at;
+  return p->emergency_until > t ? p->emergency_until : t;
+}
+
+static int stolen(const mohar_pack *p, uint32_t now) {
+  return p->tampered_at && !p->released && MOHAR_PROFILES[p->kind].may_limit && now >= add(p->tampered_at, MOHAR_TAMPER_GRACE);
+}
 static int wants_off(const mohar_pack *p, uint32_t now) {
-  uint32_t t = mohar_stop_at(p);
-  return t && now >= t;
+  if (now < p->emergency_until) return 0;
+  return stolen(p, now) || (!spared(p, now) && p->pause_at && now >= p->pause_at && !p->pause_notice);
+}
+static int wants_limp(const mohar_pack *p, uint32_t now) {
+  uint32_t t = mohar_limp_at(p);
+  if (!t || now < t) return 0;
+  return now >= add(p->credit_until, p->grace) || !p->limp_notice;
+}
+static int open_now(const mohar_pack *p, uint32_t now) {
+  const mohar_profile *m = &MOHAR_PROFILES[p->kind];
+  uint64_t local = (uint64_t)now + INDIA;
+  uint32_t s = (uint32_t)(local % MOHAR_DAY);
+  return s >= m->open && s < m->close && !(m->workdays && (local / MOHAR_DAY + 4) % 7 == 0); /* day 0 was a Thursday */
+}
+
+int mohar_waits(const mohar_pack *p) {
+  uint32_t now = p->clock;
+  if (!MOHAR_PROFILES[p->kind].may_limit) return MOHAR_WAIT_NEVER;
+  if (!p->on || p->released || !(p->pause_at || (p->limp_at && !p->limited))) return MOHAR_WAIT_NOTHING;
+  if (p->protected_until > now) return MOHAR_WAIT_PROTECTED;
+  if (now < p->emergency_until) return MOHAR_WAIT_EMERGENCY;
+  if (!wants_off(p, now) && (p->limited || !wants_limp(p, now))) return MOHAR_WAIT_NOTICE;
+  if (!p->parked) return MOHAR_WAIT_BUSY;
+  return open_now(p, now) ? MOHAR_WAIT_NOTHING : MOHAR_WAIT_HOURS;
 }
 
 static void grant(mohar_pack *p, uint32_t seconds, uint32_t sealed, uint32_t now) {
@@ -67,7 +111,7 @@ static void grant(mohar_pack *p, uint32_t seconds, uint32_t sealed, uint32_t now
 /* Lifting a limit is always immediate. Imposing one waits for a parked vehicle, in mohar_tick. */
 static void relax(mohar_pack *p, uint32_t now) {
   if (!wants_off(p, now)) set_power(p, 1, now);
-  if (p->limited && !p->limp_at) {
+  if (p->limited && !wants_limp(p, now)) {
     p->limited = 0;
     log_event(p, now, MOHAR_EV_LIMP_OFF, 0, 0);
   }
@@ -75,7 +119,7 @@ static void relax(mohar_pack *p, uint32_t now) {
 
 void mohar_init(mohar_pack *p, const uint8_t id[MOHAR_ID_SIZE], const uint8_t keys[MOHAR_ROLES * 32],
                 const uint8_t secret[32], const uint8_t device_seed[32],
-                uint32_t now, uint32_t credit_until, uint32_t grace) {
+                uint32_t now, uint32_t credit_until, uint32_t grace, uint8_t kind) {
   uint8_t seed[32], public_key[32];
   memcpy(seed, device_seed, 32); /* the key maker wipes its input */
   memset(p, 0, sizeof *p);
@@ -89,6 +133,7 @@ void mohar_init(mohar_pack *p, const uint8_t id[MOHAR_ID_SIZE], const uint8_t ke
   p->on = 1;
   p->fw_version = 1;
   p->temp_max = INT32_MIN;
+  p->kind = kind < MOHAR_KINDS ? kind : MOHAR_CARE; /* an unknown machine is never stopped */
 }
 
 static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t now) {
@@ -98,6 +143,7 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
   if (memcmp(t + 4, p->id, MOHAR_ID_SIZE)) return MOHAR_ERR_PACK;
   if (now > expires) return MOHAR_ERR_EXPIRED;
   if (counter <= p->counter[role]) return MOHAR_ERR_REPLAY;
+  if (counter - p->counter[role] > MOHAR_COUNTER_JUMP) return MOHAR_ERR_VALUE;
 
   switch (action) {
     case MOHAR_ADD_CREDIT:
@@ -108,29 +154,39 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
     case MOHAR_SCHEDULE_PAUSE:
     case MOHAR_LIMP:
       if (role != MOHAR_LENDER) return MOHAR_ERR_ROLE;
+      if (!MOHAR_PROFILES[p->kind].may_limit) return MOHAR_ERR_NEVER;
       if (p->released) return MOHAR_ERR_RELEASED;
+      if (p->protected_until > now) return MOHAR_ERR_PROTECTED;
       if (issued <= p->credit_sealed) return MOHAR_ERR_STALE;
       /* Measured from delivery, not from sealing: a token held back does not eat the notice. */
       if (value < add(now, MOHAR_NOTICE)) return MOHAR_ERR_NOTICE;
-      if (action == MOHAR_LIMP) p->limp_at = value; else p->pause_at = value;
+      if (value < p->credit_until) return MOHAR_ERR_PAID;
+      if (action == MOHAR_LIMP) { p->limp_at = value; p->limp_notice = MOHAR_NOTICE; }
+      else { p->pause_at = value; p->pause_notice = MOHAR_NOTICE; }
       break;
     case MOHAR_CANCEL_PAUSE:
-      if (role != MOHAR_LENDER) return MOHAR_ERR_ROLE;
+      if (role != MOHAR_LENDER && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
       p->pause_at = p->limp_at = 0;
       break;
     case MOHAR_RELEASE:
-      if (role != MOHAR_LENDER) return MOHAR_ERR_ROLE;
+      if (role != MOHAR_LENDER && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
       p->released = 1;
       p->pause_at = p->limp_at = 0;
       break;
     case MOHAR_CLEAR_TAMPER:
-      if (role != MOHAR_SERVICE) return MOHAR_ERR_ROLE;
+      if (role != MOHAR_SERVICE && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
       p->tampered_at = 0;
+      break;
+    case MOHAR_PROTECT:
+      if (role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
+      p->protected_until = value;
+      if (value > now) p->pause_at = p->limp_at = 0;
       break;
     case MOHAR_ROTATE_KEY:
       if (role != MOHAR_ROOT || !extra) return MOHAR_ERR_ROLE;
       if (value >= MOHAR_ROLES) return MOHAR_ERR_VALUE;
       memcpy(p->keys[value], extra, 32);
+      if (value != MOHAR_ROOT) p->counter[value] = 0; /* the new holder starts counting afresh; old tokens have a bad seal now */
       break;
     case MOHAR_UPDATE:
       if (role != MOHAR_ROOT || !extra) return MOHAR_ERR_ROLE;
@@ -149,15 +205,23 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
   return MOHAR_OK;
 }
 
+/* Everything that can take something away from the user needs a second signature from somebody else. */
+static uint32_t size_of(uint8_t action) {
+  if (action == MOHAR_ROTATE_KEY || action == MOHAR_UPDATE) return MOHAR_KEY_TOKEN_SIZE;
+  return action == MOHAR_SCHEDULE_PAUSE || action == MOHAR_LIMP ? MOHAR_LIMIT_SIZE : MOHAR_TOKEN_SIZE;
+}
+
 int mohar_receive(mohar_pack *p, const uint8_t *t, uint32_t size, uint32_t now) {
-  int r, sized = size == MOHAR_TOKEN_SIZE || size == MOHAR_KEY_TOKEN_SIZE;
-  uint32_t body = sized ? size - 64 : 0;
+  int r;
+  uint8_t action = size >= MOHAR_BODY_SIZE ? t[21] : 0;
+  uint32_t want = size_of(action), body = want == MOHAR_KEY_TOKEN_SIZE ? MOHAR_BODY_SIZE + 32 : MOHAR_BODY_SIZE;
   now = now_of(p, now);
-  if (!sized || memcmp(t, "MHR1", 4) || t[20] >= MOHAR_ROLES || (t[21] == MOHAR_ROTATE_KEY || t[21] == MOHAR_UPDATE) != (size == MOHAR_KEY_TOKEN_SIZE))
-    r = MOHAR_ERR_FORMAT;
+  if (size < MOHAR_TOKEN_SIZE || size > MOHAR_KEY_TOKEN_SIZE || memcmp(t, "MHR1", 4) || t[20] >= MOHAR_ROLES) r = MOHAR_ERR_FORMAT;
+  else if (size != want) r = size + 64 == want ? MOHAR_ERR_COSIGN : MOHAR_ERR_FORMAT;
   else if (crypto_ed25519_check(t + body, p->keys[t[20]], t, body)) r = MOHAR_ERR_SEAL;
-  else r = apply(p, t, size == MOHAR_KEY_TOKEN_SIZE ? t + MOHAR_BODY_SIZE : 0, now);
-  log_event(p, now, MOHAR_EV_TOKEN, sized ? t[21] : 0, (uint8_t)r);
+  else if (want != MOHAR_TOKEN_SIZE && crypto_ed25519_check(t + body + 64, p->keys[MOHAR_GUARDIAN], t, body)) r = MOHAR_ERR_COSIGN;
+  else r = apply(p, t, want == MOHAR_KEY_TOKEN_SIZE ? t + MOHAR_BODY_SIZE : 0, now);
+  log_event(p, now, MOHAR_EV_TOKEN, action, (uint8_t)r);
   return r;
 }
 
@@ -207,7 +271,7 @@ int mohar_emergency(mohar_pack *p, uint32_t now) {
   else {
     p->emergency_until = add(now, MOHAR_EMERGENCY);
     p->emergency_next = add(now, MOHAR_EMERGENCY_EVERY);
-    set_power(p, 1, now);
+    relax(p, now); /* full power, not a capped trip to the hospital */
   }
   log_event(p, now, MOHAR_EV_EMERGENCY, 0, (uint8_t)r);
   return r;
@@ -277,13 +341,18 @@ int mohar_health(mohar_pack *p, int32_t temp, int32_t current, int sensor_ok, ui
   p->temp = temp;
   if (temp > p->temp_max) p->temp_max = temp;
   if (temp > MOHAR_CHARGE_MAX) p->warm_seconds = add(p->warm_seconds, dt);
-  if (!p->hot_at && (temp >= MOHAR_HOT || (p->rise_at && temp - p->rise_from >= MOHAR_RISE))) {
+  if (!p->hot_at && (temp >= MOHAR_HOT || (p->rise_at && temp - (p->rise_from < p->rise_before ? p->rise_from : p->rise_before) >= MOHAR_RISE))) {
     p->hot_at = now;
     p->cool_since = 0;
     p->heat_alarms++;
     log_event(p, now, MOHAR_EV_HOT, 0, 0);
   }
-  if (!p->rise_at || now - p->rise_at >= 60 || temp < p->rise_from) { p->rise_at = now; p->rise_from = temp; }
+  if (!p->rise_at) p->rise_before = p->rise_from = temp;
+  if (!p->rise_at || now - p->rise_at >= 60) { /* a new minute; keep the lowest of the last one, so a rise across the border counts */
+    p->rise_before = p->rise_from;
+    p->rise_from = temp;
+    p->rise_at = now;
+  } else if (temp < p->rise_from) p->rise_from = temp;
   if (p->hot_at) {
     if (temp > MOHAR_CHARGE_MAX) p->cool_since = 0;
     else if (!p->cool_since) p->cool_since = now;
@@ -295,22 +364,31 @@ int mohar_health(mohar_pack *p, int32_t temp, int32_t current, int sensor_ok, ui
   return p->charge_ok = !p->hot_at && temp >= MOHAR_CHARGE_MIN && temp <= MOHAR_CHARGE_MAX;
 }
 
-int mohar_tick(mohar_pack *p, int32_t speed, int32_t current, int sensors_ok, uint32_t now) {
-  int gap, parked;
+int mohar_tick(mohar_pack *p, int32_t activity, int32_t current, int in_use, int sensors_ok, uint32_t now) {
+  const mohar_profile *m = &MOHAR_PROFILES[p->kind];
+  uint32_t dt, hold;
+  int may;
   now = now_of(p, now);
-  gap = now - p->last_tick > MOHAR_TICK_GAP;
+  dt = now - p->last_tick;
   p->last_tick = now;
-  p->moving = !sensors_ok || speed >= MOHAR_MOVING_DKMH || speed <= -MOHAR_MOVING_DKMH || current >= MOHAR_MOVING_MA;
-  /* The park timer restarts on any movement and after any silence: no reading, no proof of standing still. */
-  if (p->moving || gap) p->stopped_at = now;
-  p->parked = (uint8_t)(parked = !p->moving && now - p->stopped_at >= MOHAR_PARK_SECONDS);
+  p->in_use = (uint8_t)(in_use != 0);
+  p->moving = !sensors_ok || activity >= m->busy_activity || activity <= -m->busy_activity || current >= m->busy_ma;
+  /* The rest timer starts again after any work and after any silence: no reading, no proof of rest. */
+  if (p->moving || dt > MOHAR_TICK_GAP) p->stopped_at = now;
+  hold = in_use ? m->hold_in_use : m->hold < MOHAR_PARK_SECONDS ? MOHAR_PARK_SECONDS : m->hold;
+  p->parked = (uint8_t)(!p->moving && hold && now - p->stopped_at >= hold);
+  /* A forged clock can jump two days. The machine still has to live through them. */
+  if (dt > MOHAR_TICK_GAP) dt = MOHAR_TICK_GAP;
+  p->pause_notice -= dt < p->pause_notice ? dt : p->pause_notice;
+  p->limp_notice -= dt < p->limp_notice ? dt : p->limp_notice;
   if (p->fw_state == MOHAR_FW_TRIAL && now >= p->fw_trial_until) {
     p->fw_version = p->fw_previous;
     p->fw_state = MOHAR_FW_IDLE;
     log_event(p, now, MOHAR_EV_UPDATE, 4, MOHAR_ERR_TRIAL);
   }
-  if (parked && p->on && wants_off(p, now)) set_power(p, 0, now);
-  if (parked && !p->limited && p->limp_at && now >= p->limp_at) {
+  may = p->parked && open_now(p, now);
+  if (p->on && ((may && wants_off(p, now)) || (p->parked && now >= p->emergency_until && stolen(p, now)))) set_power(p, 0, now);
+  if (may && !p->limited && wants_limp(p, now)) {
     p->limited = 1;
     log_event(p, now, MOHAR_EV_LIMP_ON, 0, 0);
   }
@@ -327,14 +405,14 @@ void mohar_attest(const mohar_pack *p, uint8_t report[MOHAR_REPORT_SIZE], uint8_
 }
 
 void mohar_passport(const mohar_pack *p, uint8_t report[MOHAR_PASSPORT_SIZE], uint8_t signature[64]) {
-  uint32_t v[10];
+  uint32_t v[11];
   int i;
   v[0] = p->clock; v[1] = p->fw_version; v[2] = p->rated_mah; v[3] = p->used_mah;
   v[4] = p->temp_max < 0 ? 0 : (uint32_t)p->temp_max;
-  v[5] = p->warm_seconds; v[6] = p->heat_alarms; v[7] = p->tampers; v[8] = p->released; v[9] = p->log_seq;
+  v[5] = p->warm_seconds; v[6] = p->heat_alarms; v[7] = p->tampers; v[8] = p->released; v[9] = p->log_seq; v[10] = p->kind;
   memcpy(report, "MHRPAS", 6);
   memcpy(report + 6, p->id, MOHAR_ID_SIZE);
-  for (i = 0; i < 10; i++) wr32(report + 22 + 4 * i, v[i]);
+  for (i = 0; i < 11; i++) wr32(report + 22 + 4 * i, v[i]);
   crypto_ed25519_sign(signature, p->device_key, report, MOHAR_PASSPORT_SIZE);
 }
 
@@ -344,4 +422,15 @@ void mohar_prove(const mohar_pack *p, const uint8_t nonce[32], uint8_t signature
   memcpy(m + 6, p->id, MOHAR_ID_SIZE);
   memcpy(m + 6 + MOHAR_ID_SIZE, nonce, 32);
   crypto_ed25519_sign(signature, p->device_key, m, sizeof m);
+}
+
+void mohar_status(const mohar_pack *p, uint8_t report[MOHAR_STATUS_SIZE], uint8_t signature[64]) {
+  uint32_t v[10];
+  int i;
+  v[0] = p->clock; v[1] = p->credit_until; v[2] = p->pause_at; v[3] = p->limp_at; v[4] = p->protected_until;
+  v[5] = p->released; v[6] = p->limited; v[7] = p->kind; v[8] = p->log_seq; v[9] = p->on;
+  memcpy(report, "MHRSTA", 6);
+  memcpy(report + 6, p->id, MOHAR_ID_SIZE);
+  for (i = 0; i < 10; i++) wr32(report + 22 + 4 * i, v[i]);
+  crypto_ed25519_sign(signature, p->device_key, report, MOHAR_STATUS_SIZE);
 }

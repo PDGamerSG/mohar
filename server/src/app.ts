@@ -7,6 +7,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { advisorReady, ask, readPromise } from "./advisor.ts";
 import type { Graph } from "./graph.ts";
+import type { Guardian } from "./guardian.ts";
 import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
@@ -19,10 +20,10 @@ const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
-export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
-  const { db, vault, graph } = o, payments = new Payments(db, vault), app = new Hono(), rooms = new Map<string, Room>(), loading = new Map<string, Promise<Room | null>>();
+export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
+  const { db, vault, guardian, graph } = o, trust = { vault, guardian, graph }, payments = new Payments(db, vault), app = new Hono(), rooms = new Map<string, Room>(), loading = new Map<string, Promise<Room | null>>();
   const link = o.mqttUrl ? new MqttLink(o.mqttUrl, (r, p) => vault.packSecret(r, p)) : null;
-  if (link) link.onReport = (r, p, v, e, s) => rooms.get(r)?.remoteReport(p, v, e, s);
+  if (link) link.onReport = (r, p, v, e, s, proof) => rooms.get(r)?.remoteReport(p, v, e, s, proof);
 
   const attach = (r: Room) => {
     r.link = link;
@@ -30,10 +31,15 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
     rooms.set(r.id, r);
     return r;
   };
+  /** Counts every payment the database marked as paid but the room has not seen, for example after a crash in between. */
+  async function settle(r: Room) {
+    for (const p of await payments.paid(r.id)) credit(r, p, p.payment_id);
+  }
+  const credit = (r: Room, p: { pack: string; amount: number; channel: "app" | "code" }, ref: string) => (r.hasPayment(ref) ? null : r.paid(p.pack, p.amount, p.channel, ref));
   async function open(id: string) {
     let r: Room | null | undefined = rooms.get(id);
     if (!r && /^[a-z2-9]{10}$/.test(id)) {
-      if (!loading.has(id)) loading.set(id, Room.load(db, id, vault, graph).then((x) => x && attach(x)).finally(() => loading.delete(id)));
+      if (!loading.has(id)) loading.set(id, Room.load(db, id, trust).then(async (x) => { if (x) { attach(x); await settle(x); } return x; }).finally(() => loading.delete(id)));
       r = await loading.get(id);
     }
     if (!r) throw new HTTPException(404, { message: "This demo room does not exist." });
@@ -87,7 +93,7 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
   app.get("/api/capabilities", (c) => c.json({
     database: db.kind, graph: graph.engine, payments: payments.provider, speech: voiceProviders(), hearing: voiceProviders().includes("Sarvam"),
     advisor: advisorReady(), languages: voiceProviders().includes("Sarvam") ? TONGUES : {}, phoneCalls: callsReady(), mqtt: link ? { broker: link.url.replace(/\/\/.*@/, "//"), connected: link.connected } : null,
-    simulated: ["vehicles and GPS", "battery hardware, cells and temperatures", "Bluetooth radio", "firmware images (checked and staged, not executed)", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
+    simulated: ["vehicles and GPS", "battery, pump and meter hardware, cells and temperatures", "Bluetooth radio", "firmware images (checked and staged, not executed)", "the guardian as a separate organisation (here it has its own key but runs on the same server)", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
   }));
   app.get("/api/selftest", (c) => { limit(`self:${ip(c)}`, 10, 60_000); return c.json(selfTest(vault)); });
 
@@ -95,7 +101,7 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
     limit(`room:${ip(c)}`, 12, 3_600_000);
     if (rooms.size >= MAX_LIVE) throw new HTTPException(503, { message: "The demo is full. Try again in a few minutes." });
     const abc = "abcdefghijkmnpqrstuvwxyz23456789", id = [...randomBytes(10)].map((b) => abc[b % 32]).join("");
-    const r = attach(Room.create(id, vault, graph));
+    const r = attach(Room.create(id, trust));
     await r.save(db);
     return c.json({ room: id, consoleKey: vault.linkKey(id, "console") });
   });
@@ -145,7 +151,7 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
       case "scan": { const b = await body(c, z.object({ station: z.string(), copy: z.boolean().default(false) })); return c.json(await r.scan(id, b.station, b.copy)); }
       case "driver-link": return c.json({ key: vault.linkKey(r.id, `driver/${id}`) });
       case "simulate": {
-        const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional(), overheat: z.boolean().optional() }));
+        const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park", "jam"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional(), overheat: z.boolean().optional() }));
         if (b.mode) p.mode = b.mode;
         if (b.reachable !== undefined) p.reachable = b.reachable;
         if (b.sensorsOk !== undefined) p.sensorsOk = b.sensorsOk;
@@ -160,6 +166,8 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
   app.post("/api/rooms/:room/rotate-key", async (c) => { const r = await consoleRoom(c); return c.json(r.rotateKey((await body(c, z.object({ role: z.enum(["payments", "lender", "service"]) }))).role)); });
   app.post("/api/rooms/:room/freeze", async (c) => { const r = await consoleRoom(c), b = await body(c, z.object({ on: z.boolean(), why: z.string().trim().max(200).default("") })); return c.json(r.freeze(b.on, b.why)); });
   app.post("/api/rooms/:room/rollout", async (c) => { const r = await consoleRoom(c); return c.json(r.startRollout((await body(c, z.object({ kind: z.enum(["good", "crashes", "tampered"]) }))).kind)); });
+  app.post("/api/rooms/:room/drill", async (c) => { const r = await consoleRoom(c); limit(`drill:${r.id}`, 6, 60_000); return c.json(r.drill()); });
+  app.post("/api/rooms/:room/company-gone", async (c) => c.json((await consoleRoom(c)).companyGone()));
   app.post("/api/rooms/:room/devices", async (c) => {
     const r = await consoleRoom(c);
     if (!link) throw new HTTPException(503, { message: "No MQTT broker is configured on this server." });
@@ -203,18 +211,19 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
     const explain = room.explain(pack), tongue = c.req.query("tongue") ?? "";
     let spoken: string | null = null;
     if (TONGUES[tongue]) { if (!translated(explain.en, tongue)) paidCall(c, "translate", 20, Number(process.env.SPEECH_PER_DAY ?? 600)); spoken = await translate(explain.en, tongue); }
-    return c.json({ now: room.now, pack: p, explain: spoken ? { ...explain, text: spoken, lang: tongue, machine: true } : explain, notices: room.notices.filter((n) => n.pack === pack && n.delivered).slice(-5).reverse(), provider: payments.provider, razorpayKey: payments.publicKey });
+    return c.json({ now: room.now, pack: p, explain: spoken ? { ...explain, text: spoken, lang: tongue, machine: true } : explain, notices: room.notices.filter((n) => n.pack === pack && n.delivered).slice(-5).reverse(), codes: room.openCodes(pack), provider: payments.provider, razorpayKey: payments.publicKey });
   });
   app.post(`${D}/order`, async (c) => {
     const { room, pack } = await driverRoom(c), b = await body(c, z.object({ days: z.number().int().min(1).max(31), channel: z.enum(["app", "code"]).default("app") }));
     limit(`order:${ip(c)}`, 30, 60_000);
     const { loan } = room.get(pack), left = loan.principal - loan.paid;
+    if (!room.view(room.get(pack))) throw new HTTPException(409, { message: "This machine has not reported yet. Nothing was charged. Try again in a minute." });
     if (left <= 0) throw new HTTPException(409, { message: "This battery is fully paid." });
     if (b.channel === "code") {
       const bad = room.canIssueCodes(pack, b.days).find((x) => !x.ok);
       if (bad) throw new HTTPException(409, { message: `${bad.rule}. ${bad.detail} Use those first.` });
     }
-    return c.json(await payments.create({ room: room.id, pack, amount: Math.max(loan.dailyRent, Math.min(left, b.days * loan.dailyRent)), channel: b.channel }));
+    return c.json(await payments.create({ room: room.id, pack, amount: Math.min(left, b.days * loan.dailyRent), channel: b.channel }));
   });
   app.post(`${D}/simulate-upi`, async (c) => { await driverRoom(c); return c.json(payments.simulatePay((await body(c, z.object({ orderId: z.string().startsWith("sim_") }))).orderId)); });
   app.post(`${D}/confirm`, async (c) => {
@@ -223,14 +232,17 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
     const order = await payments.order(b.orderId);
     if (order?.room !== room.id || order.pack !== pack) throw new HTTPException(400, { message: "This payment is for another battery." });
     const paid = await payments.capture(b.orderId, b.paymentId);
-    if (!paid) return c.json({ already: true });
-    const r = room.paid(pack, paid.amount, paid.channel, b.paymentId);
+    if (!paid) { await settle(room); await room.save(db); return c.json({ already: true }); }
+    const r = credit(room, paid, b.paymentId);
     await room.save(db);
-    return c.json(r);
+    return c.json(r ?? { already: true });
   });
   app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
   app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
   app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); room.dispute(pack, true, "driver"); return c.json({ ok: true }); });
+  app.post(`${D}/medical`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.medical(pack)); });
+  // The driver holds the same proof as the lender, and does not have to ask the lender for it.
+  app.get(`${D}/evidence`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.evidence(pack), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${room.get(pack).id}.json"` }); });
   app.get(`${D}/privacy`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.privacy(pack)); });
   app.post(`${D}/consent`, async (c) => { const { room, pack } = await driverRoom(c), b = await body(c, z.object({ item: z.enum(["limits", "location", "voice"]), on: z.boolean() })); return c.json(room.consent(pack, b.item, b.on)); });
   app.get(`${D}/my-data`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.myData(pack), 200, { "Content-Disposition": `attachment; filename="my-data-${room.get(pack).id}.json"` }); });
@@ -273,7 +285,7 @@ export function createApp(o: { db: Store; vault: Vault; graph: Graph; mqttUrl?: 
       const order = await payments.order(pay.order_id);
       if (order && order.status === "created" && order.amount === pay.amount) {
         const room = await open(order.room), paid = await payments.capture(pay.order_id, pay.id);
-        if (paid) { room.paid(paid.pack, paid.amount, paid.channel, pay.id); await room.save(db); }
+        if (paid) { credit(room, paid, pay.id); await room.save(db); }
       }
     }
     return c.json({ ok: true });

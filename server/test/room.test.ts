@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryGraph } from "../src/graph.ts";
+import { Guardian } from "../src/guardian.ts";
 import { DAY, HOUR } from "../src/policy.ts";
 import { Room, STATIONS } from "../src/room.ts";
 import { openStore } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
 
-const vault = new Vault("test-master-key-test-master-key-0"), NOW = 1_800_000_000;
-const room = (id = "roomroom22") => Room.create(id, vault, new MemoryGraph(), NOW);
+const vault = new Vault("test-master-key-test-master-key-0"), guardian = new Guardian("test-guardian-key-test-guardian-0"), trust = () => ({ vault, guardian, graph: new MemoryGraph() }), NOW = 1_800_000_000;
+const room = (id = "roomroom22") => Room.create(id, trust(), NOW);
 const R = "DL-ER-0412", S = "DL-ER-0415", IMRAN = "DL-ER-0418", LEGACY = "DL-ER-0430";
 
 test("a stranger stops an ordinary battery mid-ride but not a sealed one", () => {
@@ -23,7 +24,7 @@ test("late rent: pause waits for the ride to end, payment brings power back", ()
   const r = room(), d = r.restrict(R, "SCHEDULE_PAUSE");
   assert.equal(d.ok, true); assert.equal(d.delivery, "accepted");
   const at = r.view(r.get(R))!.pauseAt;
-  r.advance(at - r.now + 3 * HOUR);                         // three hours past the pause time, still driving
+  r.advance(at - r.now + 2 * HOUR);                         // two hours past the pause time, still driving
   assert.equal(r.view(r.get(R))!.on, true);
   assert.deepEqual(r.notices.filter((n) => n.pack === R && n.what === "pause").map((n) => n.hours), [48, 24, 2]);
   r.get(R).mode = "park"; r.advance(115); assert.equal(r.view(r.get(R))!.on, true);
@@ -70,10 +71,16 @@ test("no network: the driver's phone carries the sealed token", () => {
   assert.equal(r.view(r.get(S))!.on, true); assert.equal(r.get(S).pending.length, 0);
 });
 
-test("a pause that waited in the queue gets a fresh 48 hours", () => {
-  const r = room(); r.get(R).online = false; r.restrict(R, "SCHEDULE_PAUSE"); r.advance(2 * DAY); r.setOnline(R, true);
-  const at = r.view(r.get(R))!.pauseAt;
-  assert.ok(at - r.now >= 2 * DAY, String((at - r.now) / HOUR));
+test("no limit is ever queued for a machine that cannot hear it", () => {
+  const r = room(); r.get(R).online = false; const d = r.restrict(R, "SCHEDULE_PAUSE");
+  assert.equal(d.ok, false); assert.equal(d.checks.find((c) => c.rule === "The machine can answer now")!.ok, false);
+  assert.equal(r.get(R).pending.length, 0);
+});
+
+test("a paid day still counts after a month without network", () => {
+  const r = room(); r.paid(S, 35000, "app", "t"); r.advance(14 * DAY); r.advance(14 * DAY); r.advance(5 * DAY);
+  assert.equal(r.view(r.get(S))!.on, false); r.setOnline(S, true);
+  assert.equal(r.view(r.get(S))!.on, true); assert.equal(r.get(S).pending.length, 0);
 });
 
 test("the last instalment ends lender control", () => {
@@ -103,17 +110,17 @@ test("removed battery: grace, stop, station sighting, inspection", async () => {
 
 test("a leaked lender key is replaced across the fleet and commands still work", () => {
   const r = room(), out = r.rotateKey("lender");
-  assert.equal(Object.values(out).filter((x) => x === "accepted").length, 21);
+  assert.equal(Object.values(out).filter((x) => x === "accepted").length, 24);
   assert.equal(r.restrict(R, "SCHEDULE_PAUSE").delivery, "accepted");
 });
 
 test("a room survives a restart, and its log still verifies", async () => {
   const db = await openStore(process.env.TEST_DATABASE_URL ?? "", ""), r = room("saveroom22"); r.restrict(R, "SCHEDULE_PAUSE"); r.advance(HOUR); await r.save(db);
-  const q = (await Room.load(db, "saveroom22", vault, new MemoryGraph()))!;
+  const q = (await Room.load(db, "saveroom22", trust()))!;
   assert.deepEqual(q.stateJson(), r.stateJson());
   assert.equal(q.audit.verify().ok, true);
   q.paid(R, 35000, "app", "t5"); await q.save(db);
-  assert.equal((await Room.load(db, "saveroom22", vault, new MemoryGraph()))!.audit.rows.length, q.audit.rows.length);
+  assert.equal((await Room.load(db, "saveroom22", trust()))!.audit.rows.length, q.audit.rows.length);
   await db.close();
 });
 

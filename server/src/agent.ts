@@ -1,13 +1,13 @@
 // The simulated fleet runs the real battery agent: the C code in firmware/, compiled to WebAssembly.
 // This file only moves bytes in and out. It decides nothing.
-import { createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const wasm = new WebAssembly.Module(readFileSync(new URL("../../firmware/mohar_agent.wasm", import.meta.url)));
 type Fn = (...n: number[]) => number;
 const x = new WebAssembly.Instance(wasm).exports as unknown as Record<
   "_initialize" | "io" | "slots" | "state_size" | "state_ptr" | "init" | "receive" | "code" | "emergency" | "tamper" | "tick" | "view" | "event" | "attest" |
-  "health" | "update_data" | "update_end" | "update_due" | "update_started" | "update_healthy" | "passport" | "prove" | "log_seq", Fn
+  "health" | "update_data" | "update_end" | "update_due" | "update_started" | "update_healthy" | "passport" | "prove" | "log_seq" | "status" | "device_key", Fn
 > & { memory: WebAssembly.Memory };
 x._initialize();
 const IO = x.io(), SIZE = x.state_size();
@@ -15,7 +15,13 @@ const io = () => new Uint8Array(x.memory.buffer, IO, 1024);
 
 export const RESULTS = ["accepted", "not a sealed command", "bad seal", "sealed for another pack", "expired", "replayed", "role not allowed",
   "less than 48 hours' notice", "older than the latest payment", "value not allowed", "loan already closed", "wrong code", "keypad locked",
-  "emergency unlock already used", "firmware is not newer", "image does not match its seal", "new firmware failed its trial"] as const;
+  "emergency unlock already used", "firmware is not newer", "image does not match its seal", "new firmware failed its trial",
+  "this time is already paid for", "second signature missing", "the guardian protects this user", "this machine may never be stopped"] as const;
+/** What an agent can guard. Fixed when the machine is built. */
+export const KINDS = ["battery", "pump", "meter", "care"] as const;
+export type Kind = (typeof KINDS)[number];
+/** Why a planned limit has not started yet, in the machine's own words. */
+export const WAITS = ["", "the notice period is still running", "it is in use", "it is outside the allowed hours", "the guardian protects this user", "this machine has no stop command", "the emergency unlock is running"] as const;
 export const EVENTS = ["", "command", "backup code", "emergency unlock", "power off", "power on", "tamper alarm", "speed cap on", "speed cap off",
   "firmware", "heat alarm", "heat alarm over"] as const;
 export const UPDATE_STEP = ["", "image checked", "started, on trial", "confirmed", "undone"] as const;
@@ -25,16 +31,18 @@ export type View = {
   emergencyUntil: number; emergencyNext: number; keypadLockedUntil: number; stoppedAt: number; codeIndex: number; logSeq: number;
   clock: number; limpAt: number; limited: boolean;
   fwVersion: number; fwState: number; fwNext: number; fwTrialUntil: number; temp: number; hotAt: number; chargeOk: boolean;
-  usedMah: number; ratedMah: number; warmSeconds: number; heatAlarms: number; tampers: number; logHead: string;
+  usedMah: number; ratedMah: number; warmSeconds: number; heatAlarms: number; tampers: number;
+  capAt: number; protectedUntil: number; kind: number; waits: number; inUse: boolean; logHead: string;
 };
-/** The agent's view is 28 numbers in this order, the same over WebAssembly and over MQTT. temp is in 0.1 C and can be negative. */
+/** The agent's view is 33 numbers in this order, the same over WebAssembly and over MQTT. temp is in 0.1 C and can be negative. */
 export const viewOf = (n: number[], logHead: string): View => ({
   on: !!n[0], moving: !!n[1], released: !!n[2], tamperedAt: n[3]!, creditUntil: n[4]!, pauseAt: n[5]!, stopAt: n[6]!, emergencyUntil: n[7]!,
   emergencyNext: n[8]!, keypadLockedUntil: n[9]!, stoppedAt: n[10]!, codeIndex: n[11]!, logSeq: n[12]!, clock: n[13]!, limpAt: n[14]!, limited: !!n[15],
   fwVersion: n[16]!, fwState: n[17]!, fwNext: n[18]!, fwTrialUntil: n[19]!, temp: n[20]! | 0, hotAt: n[21]!, chargeOk: !!n[22],
-  usedMah: n[23]!, ratedMah: n[24]!, warmSeconds: n[25]!, heatAlarms: n[26]!, tampers: n[27]!, logHead,
+  usedMah: n[23]!, ratedMah: n[24]!, warmSeconds: n[25]!, heatAlarms: n[26]!, tampers: n[27]!,
+  capAt: n[28]!, protectedUntil: n[29]!, kind: n[30]!, waits: n[31]!, inUse: !!n[32], logHead,
 });
-export const VIEW_SIZE = 28;
+export const VIEW_SIZE = 33;
 export type PackEvent = { seq: number; at: number; kind: number; detail: number; result: number };
 
 const free = Array.from({ length: x.slots() }, (_, i) => x.slots() - 1 - i);
@@ -44,6 +52,8 @@ export class PackAgent {
   readonly slot: number;
   /** Power state after the last call, kept here so the simulation can read it without copying the whole view. */
   powered = true;
+  /** The milder limit is on: a speed cap, less water, less load. */
+  capped = false;
   /** The answer of the last temperature check. */
   chargeOk = false;
   constructor() {
@@ -51,10 +61,10 @@ export class PackAgent {
     if (s === undefined) throw new Error("no free pack slots");
     this.slot = s;
   }
-  init(o: { id: string; keys: Uint8Array[]; secret: Uint8Array; deviceSeed: Uint8Array; now: number; creditUntil: number; grace: number; ratedMah?: number }) {
+  init(o: { id: string; keys: Uint8Array[]; secret: Uint8Array; deviceSeed: Uint8Array; now: number; creditUntil: number; grace: number; ratedMah?: number; kind?: Kind }) {
     io().set(Buffer.concat([idBytes(o.id), ...o.keys, o.secret, o.deviceSeed]));
-    x.init(this.slot, o.now, o.creditUntil, o.grace, o.ratedMah ?? 100_000);
-    this.powered = true; this.#seen = null;
+    x.init(this.slot, o.now, o.creditUntil, o.grace, o.ratedMah ?? 100_000, KINDS.indexOf(o.kind ?? "battery"));
+    this.powered = true; this.capped = false; this.#seen = null;
     return this;
   }
   receive(token: Uint8Array, now: number) {
@@ -65,11 +75,12 @@ export class PackAgent {
   }
   code(code: number, now: number) { return this.#after(x.code(this.slot, code, now)); }
   emergency(now: number) { return this.#after(x.emergency(this.slot, now)); }
-  #after(result: number) { this.powered = this.view().on; return result; }
+  #after(result: number) { const v = this.view(); this.powered = v.on; this.capped = v.limited; return result; }
   tamper(now: number) { x.tamper(this.slot, now); }
-  tick(speedKmh: number, currentMa: number, sensorsOk: boolean, now: number) {
-    const r = x.tick(this.slot, Math.round(speedKmh * 10), currentMa, sensorsOk ? 1 : 0, now);
-    this.powered = r > 0;
+  /** activity: km/h for a vehicle, litres a second for a pump. inUse: the key is on, or a watering turn is running. */
+  tick(activity: number, currentMa: number, inUse: boolean, sensorsOk: boolean, now: number) {
+    const r = x.tick(this.slot, Math.round(activity * 10), currentMa, inUse ? 1 : 0, sensorsOk ? 1 : 0, now);
+    this.powered = r > 0; this.capped = r === 2;
     return r;
   }
   view(): View {
@@ -100,7 +111,10 @@ export class PackAgent {
   updateDue() { return x.update_due(this.slot) === 1; }
   updateStarted(now: number) { return x.update_started(this.slot, now); }
   updateHealthy(now: number) { return x.update_healthy(this.slot, now); }
-  passport() { x.passport(this.slot); return { report: Buffer.from(io().slice(0, 62)), signature: Buffer.from(io().slice(62, 126)) }; }
+  passport() { x.passport(this.slot); return { report: Buffer.from(io().slice(0, 66)), signature: Buffer.from(io().slice(66, 130)) }; }
+  /** Where this machine stands, signed by its own key. The guardian believes this and not the lender. */
+  status() { x.status(this.slot); return { report: Buffer.from(io().slice(0, 62)), signature: Buffer.from(io().slice(62, 126)) }; }
+  deviceKey() { x.device_key(this.slot); return Buffer.from(io().slice(0, 32)); }
   prove(nonce: Uint8Array) { if (nonce.length !== 32) throw new Error("nonce must be 32 bytes"); io().set(nonce); x.prove(this.slot); return Buffer.from(io().slice(0, 64)); }
   attest() {
     x.attest(this.slot);
@@ -113,19 +127,19 @@ export class PackAgent {
     if (b.length !== SIZE) throw new Error("saved pack state has another layout");
     new Uint8Array(x.memory.buffer, x.state_ptr(this.slot), SIZE).set(b);
     const v = (this.#seen = this.view());
-    this.powered = v.on; this.chargeOk = v.chargeOk;
+    this.powered = v.on; this.capped = v.limited; this.chargeOk = v.chargeOk;
     return this;
   }
   dispose() { free.push(this.slot); }
 }
 
-/** Recomputes the pack's keyed log chain. A missing, edited or reordered event changes the head. */
-export function chain(head: string, events: PackEvent[], secret: Uint8Array) {
+/** Recomputes the machine's log chain. A missing, edited or reordered event changes the head, and the machine signs the head. */
+export function chain(head: string, events: PackEvent[]) {
   let h = Buffer.from(head, "hex");
   for (const e of events) {
     const m = Buffer.alloc(44);
     h.copy(m); m.writeUInt32LE(e.seq, 32); m.writeUInt32LE(e.at, 36); m[40] = e.kind; m[41] = e.detail; m[42] = e.result;
-    h = createHmac("sha512", secret).update(m).digest().subarray(0, 32);
+    h = createHash("sha512").update(m).digest().subarray(0, 32);
   }
   return h.toString("hex");
 }
