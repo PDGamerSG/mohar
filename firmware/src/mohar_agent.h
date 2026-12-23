@@ -90,6 +90,7 @@ enum {
   MOHAR_LIMP = 6,           /* value = time from which speed is capped */
   MOHAR_ROTATE_KEY = 7,     /* value = key slot; only the offline root key may do this */
   MOHAR_PROTECT = 9,        /* value = no limits of any kind before this time; 0 = end the protection. Guardian only */
+  MOHAR_NO_CHARGE = 10,     /* value = time from which charging is refused. It never stops a ride: the gentlest limit there is */
   MOHAR_UPDATE = 8          /* value = firmware version, extra 32 bytes = first half of its SHA-512; root key only */
 };
 
@@ -123,7 +124,8 @@ enum { /* event kinds in the pack's own log */
   MOHAR_EV_POWER_OFF = 4, MOHAR_EV_POWER_ON = 5, MOHAR_EV_TAMPER = 6,
   MOHAR_EV_LIMP_ON = 7, MOHAR_EV_LIMP_OFF = 8,
   MOHAR_EV_UPDATE = 9,      /* detail: 1 image checked, 2 started, 3 confirmed, 4 undone */
-  MOHAR_EV_HOT = 10, MOHAR_EV_COOL = 11
+  MOHAR_EV_HOT = 10, MOHAR_EV_COOL = 11,
+  MOHAR_EV_CHARGE_OFF = 12, MOHAR_EV_CHARGE_ON = 13 /* charging refused because rent is unpaid, and allowed again */
 };
 
 enum { MOHAR_FW_IDLE = 0, MOHAR_FW_LOADING = 1, MOHAR_FW_READY = 2, MOHAR_FW_TRIAL = 3 };
@@ -146,7 +148,8 @@ typedef struct {
   uint32_t credit_sealed;          /* when the latest accepted payment was sealed */
   uint32_t pause_at;               /* 0 = none */
   uint32_t limp_at;                /* 0 = none */
-  uint32_t pause_notice, limp_notice; /* seconds of notice still to be lived through, counted by the machine, not by a clock it was told */
+  uint32_t charge_at;              /* 0 = none */
+  uint32_t pause_notice, limp_notice, charge_notice; /* seconds of notice still to be lived through, counted by the machine, not by a clock it was told */
   uint32_t protected_until;        /* 0 = not protected, UINT32_MAX = for good */
   uint32_t tampered_at;            /* 0 = no alarm */
   uint32_t emergency_until;
@@ -165,7 +168,7 @@ typedef struct {
   uint32_t warm_seconds;           /* time spent above 45 C */
   uint32_t used_mah, used_mas;     /* charge delivered over the pack's life */
   uint32_t rated_mah, heat_alarms, tampers;
-  uint8_t bad_codes, released, on, limited, moving, in_use, parked, fw_state, charge_ok, kind, undeclared;
+  uint8_t bad_codes, released, on, limited, moving, in_use, parked, fw_state, charge_ok, no_charge, kind, undeclared;
   mohar_profile profile;           /* the rules this machine lives by, set once at first start */
 } mohar_pack;
 

@@ -51,14 +51,14 @@ X("device_key") void w_device_key(int i) { memcpy(io, packs[i].device_key + 32, 
 X("status") void w_status(int i) { mohar_status(&packs[i], io, io + MOHAR_STATUS_SIZE); }
 /* io: nonce[32] in, signature[64] out */
 X("prove") void w_prove(int i) { uint8_t n[32]; memcpy(n, io, 32); mohar_prove(&packs[i], n, io); }
-/* Writes a readable view into io: 33 little-endian u32, then the 32-byte log head. */
+/* Writes a readable view into io: 35 little-endian u32, then the 32-byte log head. */
 X("view") void w_view(int i) {
   const mohar_pack *p = &packs[i];
-  uint32_t v[33] = {p->on, p->moving, p->released, p->tampered_at, p->credit_until, p->pause_at, mohar_stop_at(p), p->emergency_until,
+  uint32_t v[35] = {p->on, p->moving, p->released, p->tampered_at, p->credit_until, p->pause_at, mohar_stop_at(p), p->emergency_until,
                     p->emergency_next, p->keypad_locked_until, p->stopped_at, p->code_index, p->log_seq, p->clock, p->limp_at, p->limited,
                     p->fw_version, p->fw_state, p->fw_next, p->fw_trial_until, (uint32_t)p->temp, p->hot_at, p->charge_ok, p->used_mah,
                     p->rated_mah, p->warm_seconds, p->heat_alarms, p->tampers, mohar_limp_at(p), p->protected_until, p->kind, (uint32_t)mohar_waits(p),
-                    p->in_use};
+                    p->in_use, p->charge_at, p->no_charge};
   memcpy(io, v, sizeof v);
   memcpy(io + sizeof v, p->log_head, 32);
 }

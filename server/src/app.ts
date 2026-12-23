@@ -153,6 +153,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const r = await consoleRoom(c), id = c.req.param("pack"), p = r.get(id);
     switch (c.req.param("action")) {
       case "pause": return c.json(r.restrict(id, "SCHEDULE_PAUSE"));
+      case "no-charge": return c.json(r.restrict(id, "NO_CHARGE"));
       case "limp": return c.json(r.restrict(id, "LIMP"));
       case "lift": return c.json(r.lift(id, "Lender lifted the limit."));
       case "answer-appeal": return c.json(r.answerAppeal(id, (await body(c, z.object({ words: z.string().trim().min(3).max(600) }))).words));

@@ -94,6 +94,9 @@ static int wants_limp(const mohar_pack *p, uint32_t now) {
   if (!t || now < t) return 0;
   return now >= add(p->credit_until, p->grace) || !p->limp_notice;
 }
+static int wants_no_charge(const mohar_pack *p, uint32_t now) {
+  return p->charge_at && now >= p->charge_at && !p->charge_notice && now >= p->emergency_until && !spared(p, now);
+}
 static int open_now(const mohar_pack *p, uint32_t now) {
   const mohar_profile *m = &p->profile;
   uint64_t local = (uint64_t)now + INDIA;
@@ -115,8 +118,7 @@ int mohar_waits(const mohar_pack *p) {
 static void grant(mohar_pack *p, uint32_t seconds, uint32_t sealed, uint32_t now) {
   p->credit_until = add(p->credit_until > now ? p->credit_until : now, seconds);
   if (sealed > p->credit_sealed) p->credit_sealed = sealed;
-  p->pause_at = 0;
-  p->limp_at = 0;
+  p->pause_at = p->limp_at = p->charge_at = 0;
 }
 
 /* Lifting a limit is always immediate. Imposing one waits for a parked vehicle, in mohar_tick. */
@@ -125,6 +127,10 @@ static void relax(mohar_pack *p, uint32_t now) {
   if (p->limited && !wants_limp(p, now)) {
     p->limited = 0;
     log_event(p, now, MOHAR_EV_LIMP_OFF, 0, 0);
+  }
+  if (p->no_charge && !wants_no_charge(p, now)) {
+    p->no_charge = 0;
+    log_event(p, now, MOHAR_EV_CHARGE_ON, 0, 0);
   }
 }
 
@@ -190,6 +196,7 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
       break;
     case MOHAR_SCHEDULE_PAUSE:
     case MOHAR_LIMP:
+    case MOHAR_NO_CHARGE:
       if (role != MOHAR_LENDER) return MOHAR_ERR_ROLE;
       if (!p->profile.may_limit) return MOHAR_ERR_NEVER;
       if (action == MOHAR_SCHEDULE_PAUSE && p->profile.only_slower) return MOHAR_ERR_ONLY_SLOWER;
@@ -199,17 +206,18 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
       /* Measured from delivery, not from sealing: a token held back does not eat the notice. */
       if (value < add(now, p->profile.notice)) return MOHAR_ERR_NOTICE;
       if (value < p->credit_until) return MOHAR_ERR_PAID;
-      if (action == MOHAR_LIMP) { p->limp_at = value; p->limp_notice = p->profile.notice; }
+      if (action == MOHAR_NO_CHARGE) { p->charge_at = value; p->charge_notice = p->profile.notice; }
+      else if (action == MOHAR_LIMP) { p->limp_at = value; p->limp_notice = p->profile.notice; }
       else { p->pause_at = value; p->pause_notice = p->profile.notice; }
       break;
     case MOHAR_CANCEL_PAUSE:
       if (role != MOHAR_LENDER && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
-      p->pause_at = p->limp_at = 0;
+      p->pause_at = p->limp_at = p->charge_at = 0;
       break;
     case MOHAR_RELEASE:
       if (role != MOHAR_LENDER && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
       p->released = 1;
-      p->pause_at = p->limp_at = 0;
+      p->pause_at = p->limp_at = p->charge_at = 0;
       break;
     case MOHAR_CLEAR_TAMPER:
       if (role != MOHAR_SERVICE && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
@@ -218,7 +226,7 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
     case MOHAR_PROTECT:
       if (role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
       p->protected_until = value;
-      if (value > now) p->pause_at = p->limp_at = 0;
+      if (value > now) p->pause_at = p->limp_at = p->charge_at = 0;
       break;
     case MOHAR_ROTATE_KEY:
       if (role != MOHAR_ROOT || !extra) return MOHAR_ERR_ROLE;
@@ -246,7 +254,7 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
 /* Everything that can take something away from the user needs a second signature from somebody else. */
 static uint32_t size_of(uint8_t action) {
   if (action == MOHAR_ROTATE_KEY || action == MOHAR_UPDATE) return MOHAR_KEY_TOKEN_SIZE;
-  return action == MOHAR_SCHEDULE_PAUSE || action == MOHAR_LIMP ? MOHAR_LIMIT_SIZE : MOHAR_TOKEN_SIZE;
+  return action == MOHAR_SCHEDULE_PAUSE || action == MOHAR_LIMP || action == MOHAR_NO_CHARGE ? MOHAR_LIMIT_SIZE : MOHAR_TOKEN_SIZE;
 }
 
 int mohar_receive(mohar_pack *p, const uint8_t *t, uint32_t size, uint32_t now) {
@@ -399,7 +407,7 @@ int mohar_health(mohar_pack *p, int32_t temp, int32_t current, int sensor_ok, ui
       log_event(p, now, MOHAR_EV_COOL, 0, 0);
     }
   }
-  return p->charge_ok = !p->hot_at && temp >= MOHAR_CHARGE_MIN && temp <= MOHAR_CHARGE_MAX;
+  return p->charge_ok = !p->hot_at && !p->no_charge && temp >= MOHAR_CHARGE_MIN && temp <= MOHAR_CHARGE_MAX;
 }
 
 int mohar_tick(mohar_pack *p, int32_t activity, int32_t current, int in_use, int sensors_ok, uint32_t now) {
@@ -419,6 +427,12 @@ int mohar_tick(mohar_pack *p, int32_t activity, int32_t current, int in_use, int
   if (dt > MOHAR_TICK_GAP) dt = MOHAR_TICK_GAP;
   p->pause_notice -= dt < p->pause_notice ? dt : p->pause_notice;
   p->limp_notice -= dt < p->limp_notice ? dt : p->limp_notice;
+  p->charge_notice -= dt < p->charge_notice ? dt : p->charge_notice;
+  if (!p->no_charge && wants_no_charge(p, now)) { /* strands nobody, so it need not wait for rest */
+    p->no_charge = 1;
+    p->charge_ok = 0;
+    log_event(p, now, MOHAR_EV_CHARGE_OFF, 0, 0);
+  }
   if (p->fw_state == MOHAR_FW_TRIAL && now >= p->fw_trial_until) {
     p->fw_version = p->fw_previous;
     p->fw_state = MOHAR_FW_IDLE;

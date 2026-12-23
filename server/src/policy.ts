@@ -2,9 +2,9 @@
 // and the vault refuses to seal anything that is not one.
 import { PROFILES, type Profile } from "./agent.ts";
 export const DAY = 86400, HOUR = 3600, NOTICE = 2 * DAY;
-export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEASE: 4, CLEAR_TAMPER: 5, LIMP: 6, ROTATE_KEY: 7, UPDATE: 8, PROTECT: 9 } as const;
+export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEASE: 4, CLEAR_TAMPER: 5, LIMP: 6, ROTATE_KEY: 7, UPDATE: 8, PROTECT: 9, NO_CHARGE: 10 } as const;
 /** These can take something away from the user, so the machine also wants the guardian's signature. */
-export const TWO_KEYS: ReadonlySet<string> = new Set(["SCHEDULE_PAUSE", "LIMP", "ROTATE_KEY", "UPDATE"]);
+export const TWO_KEYS: ReadonlySet<string> = new Set(["SCHEDULE_PAUSE", "LIMP", "NO_CHARGE", "ROTATE_KEY", "UPDATE"]);
 export const FOREVER = 0xffff_ffff;
 export type Action = keyof typeof ACTION;
 export type Role = "payments" | "lender" | "service" | "root" | "guardian";
@@ -20,6 +20,8 @@ export type Loan = {
 };
 /** Fleet-wide brakes, so one stolen login or one bad script cannot stop a city. */
 export type Fleet = { size: number; limitedToday: number; frozen: boolean };
+/** NO_CHARGE: it keeps driving and will not charge. LIMP: slower. SCHEDULE_PAUSE: a stop, once parked. From mild to hard. */
+export type Limit = "NO_CHARGE" | "LIMP" | "SCHEDULE_PAUSE";
 export type PackFacts = { creditUntil: number; pauseAt: number; limpAt: number; released: boolean; tamperedAt: number };
 export type Check = { rule: string; ok: boolean; detail: string };
 export type Decision = Readonly<{ ok: true; pack: string; role: Role; action: Action; value: number; checks: Check[]; extra?: Uint8Array }>;
@@ -36,7 +38,7 @@ function decide(pack: string, role: Role, action: Action, value: number, checks:
 }
 
 export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // unpaid time after which the machine starts the milder limit by itself. It never stops by itself
-export const GATES = { rental: { LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
+export const GATES = { rental: { NO_CHARGE: 2, LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { NO_CHARGE: 30, LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
 /** The numbers the simulator compares a draft rule with. */
 export const liveRules = () => ({ daysLate: GATES.rental.SCHEDULE_PAUSE, noticeHours: PROFILES.battery.notice / HOUR });
 export const daysOverdue = (creditUntil: number, now: number) => Math.max(0, Math.floor((now - creditUntil) / DAY));
@@ -54,12 +56,13 @@ export function daytime(t: number, { open, close, workdays }: Profile = PROFILES
   return at;
 }
 
-export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; fleet: Fleet; now: number; waiting?: boolean; offline?: boolean; profile?: Profile }) {
+export function restrict(o: { pack: string; action: Limit; facts: PackFacts; loan: Loan; fleet: Fleet; now: number; waiting?: boolean; offline?: boolean; profile?: Profile; /** false = nothing in it to charge */ charges?: boolean }) {
   const profile = o.profile ?? PROFILES.battery, { facts, loan, fleet, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
   const at = daytime(now + profile.notice + HOUR, profile), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
   return decide(o.pack, "lender", o.action, at, [
     { rule: "A machine that may be limited", ok: profile.mayLimit, detail: !profile.mayLimit ? "Someone's health depends on it. No stop command exists for it." : "Yes." },
-    ...(profile.onlySlower ? [{ rule: "Slower, never off", ok: o.action === "LIMP", detail: o.action === "LIMP" ? "The milder limit is allowed." : "This machine may be slowed but never stopped. Its user can keep working." }] : []),
+    ...(profile.onlySlower ? [{ rule: "Slower, never off", ok: o.action !== "SCHEDULE_PAUSE", detail: o.action !== "SCHEDULE_PAUSE" ? "The milder limit is allowed." : "This machine may be slowed but never stopped. Its user can keep working." }] : []),
+    ...(o.action === "NO_CHARGE" ? [{ rule: "A machine that charges", ok: o.charges !== false, detail: o.charges === false ? "This machine has no battery to charge." : "It keeps running until the battery is empty." }] : []),
     { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this machine." },
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },

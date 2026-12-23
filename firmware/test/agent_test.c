@@ -21,7 +21,7 @@ static void make(uint8_t *t, const uint8_t *who, int role, int action, uint32_t 
   crypto_ed25519_sign(t + 104, sk[MOHAR_GUARDIAN], t, 40); /* read only when the token is sent as a limit */
 }
 /* A real host sends 168 bytes for a limit and 104 for the rest. */
-static uint32_t len(const uint8_t *t) { return t[21] == MOHAR_SCHEDULE_PAUSE || t[21] == MOHAR_LIMP ? MOHAR_LIMIT_SIZE : MOHAR_TOKEN_SIZE; }
+static uint32_t len(const uint8_t *t) { return t[21] == MOHAR_SCHEDULE_PAUSE || t[21] == MOHAR_LIMP || t[21] == MOHAR_NO_CHARGE ? MOHAR_LIMIT_SIZE : MOHAR_TOKEN_SIZE; }
 static int send(mohar_pack *p, const uint8_t *t, uint32_t now) { return mohar_receive(p, t, len(t), now); }
 /* Lives through time in five-second steps. */
 static uint32_t live(mohar_pack *p, uint32_t from, uint32_t seconds, int activity, int in_use) { uint32_t e = from + seconds; while (from < e) mohar_tick(p, activity, activity ? 9000 : 200, in_use, 1, from += 5); return from; }
@@ -278,6 +278,19 @@ int main(void) {
       make(t, id, 1, MOHAR_LIMP, 1, NOW, NOW + 600, NOW + 3 * MOHAR_DAY, 1); CHECK(!send(&p, t, NOW));
       i = live(&p, NOW, 30 * MOHAR_DAY, 0, 0); CHECK(p.on && p.limited);
       make(t, id, 0, MOHAR_ADD_CREDIT, 1, i, i + 600, MOHAR_DAY, 0); CHECK(!send(&p, t, i) && !p.limited); } }
+
+  /* 21. Charging refused: two signatures and full notice like any limit, never touches the ride, and a payment ends it. */
+  p = fresh(NOW + MOHAR_NOTICE); /* paid until the limit is due, so it does not slow down by itself meanwhile */
+  make(t, id, 1, MOHAR_NO_CHARGE, 1, NOW, NOW + 600, NOW + MOHAR_NOTICE, 1);
+  CHECK(mohar_receive(&p, t, MOHAR_TOKEN_SIZE, NOW) == MOHAR_ERR_COSIGN);
+  make(t, id, 1, MOHAR_NO_CHARGE, 1, NOW, NOW + 600, NOW + 3600, 1); CHECK(send(&p, t, NOW) == MOHAR_ERR_NOTICE);
+  make(t, id, 1, MOHAR_NO_CHARGE, 1, NOW, NOW + 600, NOW + MOHAR_NOTICE, 1); CHECK(!send(&p, t, NOW));
+  i = live(&p, NOW, MOHAR_NOTICE - 60, 0, 0); CHECK(!p.no_charge && mohar_health(&p, 300, 0, 1, i));
+  for (k = 0; k < 200; k++) CHECK(mohar_tick(&p, 180, 9000, 1, 1, i += 5) == 1);                    /* riding right through it */
+  CHECK(p.no_charge && !mohar_health(&p, 300, 0, 1, i) && !mohar_stop_at(&p));
+  CHECK(!mohar_emergency(&p, i) && !p.no_charge && mohar_health(&p, 300, 0, 1, i)); i = live(&p, i, MOHAR_EMERGENCY + 60, 100, 1); CHECK(p.no_charge);
+  make(t, id, 0, MOHAR_ADD_CREDIT, 1, i, i + 600, MOHAR_DAY, 0); CHECK(!send(&p, t, i) && !p.no_charge && mohar_health(&p, 300, 0, 1, i));
+  p = machine(MOHAR_CARE); make(t, id, 1, MOHAR_NO_CHARGE, 1, NOW, NOW + 600, NOW + MOHAR_NOTICE, 1); CHECK(send(&p, t, NOW) == MOHAR_ERR_NEVER);
 
   CHECK(accepted == 0 && genuine == 1200);
   printf("{\"hostile\":%u,\"hostileAccepted\":%u,\"genuine\":1200,\"genuineAccepted\":%u,\"rides\":2000,\"cutsWhileMoving\":%u,\"cutsBeforeTwoMinutes\":%u,\"cutsWhenParked\":%u,\"stateBytes\":%u}\n",

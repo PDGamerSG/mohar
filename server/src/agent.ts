@@ -40,7 +40,7 @@ export const profileFault = (p: Profile) => { putProfile(p); return x.profile_fa
 /** Why a planned limit has not started yet, in the machine's own words. */
 export const WAITS = ["", "the notice period is still running", "it is in use", "it is outside the allowed hours", "the guardian protects this user", "this machine has no stop command", "the emergency unlock is running"] as const;
 export const EVENTS = ["", "command", "backup code", "emergency unlock", "power off", "power on", "tamper alarm", "speed cap on", "speed cap off",
-  "firmware", "heat alarm", "heat alarm over"] as const;
+  "firmware", "heat alarm", "heat alarm over", "charging refused", "charging allowed"] as const;
 export const UPDATE_STEP = ["", "image checked", "started, on trial", "confirmed", "undone"] as const;
 
 export type View = {
@@ -49,17 +49,17 @@ export type View = {
   clock: number; limpAt: number; limited: boolean;
   fwVersion: number; fwState: number; fwNext: number; fwTrialUntil: number; temp: number; hotAt: number; chargeOk: boolean;
   usedMah: number; ratedMah: number; warmSeconds: number; heatAlarms: number; tampers: number;
-  capAt: number; protectedUntil: number; kind: number; waits: number; inUse: boolean; logHead: string;
+  capAt: number; protectedUntil: number; kind: number; waits: number; inUse: boolean; /** when charging will be refused, 0 = not planned */ chargeAt: number; noCharge: boolean; logHead: string;
 };
-/** The agent's view is 33 numbers in this order, the same over WebAssembly and over MQTT. temp is in 0.1 C and can be negative. */
+/** The agent's view is 35 numbers in this order, the same over WebAssembly and over MQTT. temp is in 0.1 C and can be negative. */
 export const viewOf = (n: number[], logHead: string): View => ({
   on: !!n[0], moving: !!n[1], released: !!n[2], tamperedAt: n[3]!, creditUntil: n[4]!, pauseAt: n[5]!, stopAt: n[6]!, emergencyUntil: n[7]!,
   emergencyNext: n[8]!, keypadLockedUntil: n[9]!, stoppedAt: n[10]!, codeIndex: n[11]!, logSeq: n[12]!, clock: n[13]!, limpAt: n[14]!, limited: !!n[15],
   fwVersion: n[16]!, fwState: n[17]!, fwNext: n[18]!, fwTrialUntil: n[19]!, temp: n[20]! | 0, hotAt: n[21]!, chargeOk: !!n[22],
   usedMah: n[23]!, ratedMah: n[24]!, warmSeconds: n[25]!, heatAlarms: n[26]!, tampers: n[27]!,
-  capAt: n[28]!, protectedUntil: n[29]!, kind: n[30]!, waits: n[31]!, inUse: !!n[32], logHead,
+  capAt: n[28]!, protectedUntil: n[29]!, kind: n[30]!, waits: n[31]!, inUse: !!n[32], chargeAt: n[33]!, noCharge: !!n[34], logHead,
 });
-export const VIEW_SIZE = 33;
+export const VIEW_SIZE = 35;
 export type PackEvent = { seq: number; at: number; kind: number; detail: number; result: number };
 
 const free = Array.from({ length: x.slots() }, (_, i) => x.slots() - 1 - i);

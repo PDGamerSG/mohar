@@ -40,13 +40,13 @@ static int hex_out(int n, const uint8_t *b, size_t size) {
 
 static void report() {
   const mohar_pack *p = &pack;
-  int n = snprintf(out, sizeof out, "{\"v\":[%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%u,%d,%u,%u,%u,%u,%d,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d],\"h\":\"", p->on, p->moving, p->released,
+  int n = snprintf(out, sizeof out, "{\"v\":[%d,%d,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%u,%d,%u,%u,%u,%u,%d,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%u,%d],\"h\":\"", p->on, p->moving, p->released,
                    (unsigned)p->tampered_at, (unsigned)p->credit_until, (unsigned)p->pause_at, (unsigned)mohar_stop_at(p), (unsigned)p->emergency_until,
                    (unsigned)p->emergency_next, (unsigned)p->keypad_locked_until, (unsigned)p->stopped_at, (unsigned)p->code_index, (unsigned)p->log_seq,
                    (unsigned)p->clock, (unsigned)p->limp_at, p->limited, (unsigned)p->fw_version, p->fw_state, (unsigned)p->fw_next, (unsigned)p->fw_trial_until,
                    (unsigned)(uint32_t)p->temp, (unsigned)p->hot_at, p->charge_ok, (unsigned)p->used_mah, (unsigned)p->rated_mah,
                    (unsigned)p->warm_seconds, (unsigned)p->heat_alarms, (unsigned)p->tampers,
-                   (unsigned)mohar_limp_at(p), (unsigned)p->protected_until, p->kind, mohar_waits(p), p->in_use);
+                   (unsigned)mohar_limp_at(p), (unsigned)p->protected_until, p->kind, mohar_waits(p), p->in_use, (unsigned)p->charge_at, p->no_charge);
   for (int i = 0; i < 32; i++) n += snprintf(out + n, sizeof out - n, "%02x", p->log_head[i]);
   n += snprintf(out + n, sizeof out - n, "\",\"e\":[");
   // Resend a few older events in case the last report was lost. The cloud skips the ones it has.

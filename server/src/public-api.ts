@@ -29,7 +29,7 @@ export function publicApi(o: { vault: Vault; open: (room: string) => Promise<Roo
   };
   const machine = (r: Room, id: string) => {
     const p = r.packJson(r.get(id)), a = p.agent;
-    return { id: p.id, type: p.machine, title: p.custom?.title ?? null, online: p.online, power: p.on ? (a?.limited ? "reduced" : "on") : "off", paidUntil: a?.creditUntil ?? null, due: p.due, stopAt: a?.pauseAt || null, reduceAt: a?.limpAt || null, waitingBecause: p.waits || null, protected: p.protectedFor, profile: p.kind === "legacy" ? null : p.profile };
+    return { id: p.id, type: p.machine, title: p.custom?.title ?? null, online: p.online, power: p.on ? (a?.limited ? "reduced" : "on") : "off", paidUntil: a?.creditUntil ?? null, due: p.due, stopAt: a?.pauseAt || null, reduceAt: a?.limpAt || null, chargingBlocked: a?.noCharge ?? false, blockChargingAt: a?.chargeAt || null, waitingBecause: p.waits || null, protected: p.protectedFor, profile: p.kind === "legacy" ? null : p.profile };
   };
   const done = (c: Context, r: { ok: boolean; checks: Row[]; delivery: string | null }, now: object) => {
     const failed = r.checks.filter((x) => !x.ok), waiting = failed.length === 1 && failed[0]!.rule.includes("guardian's desk");
@@ -38,9 +38,9 @@ export function publicApi(o: { vault: Vault; open: (room: string) => Promise<Roo
   api.get("/machines", async (c) => { const r = await room(c); return c.json({ now: r.now, machines: [...r.packs.keys()].map((id) => machine(r, id)) }); });
   api.get("/machines/:id", async (c) => { const r = await room(c); return c.json(machine(r, c.req.param("id"))); });
   api.post("/machines/:id/limit", async (c) => {
-    const r = await room(c), b = z.object({ type: z.enum(["stop", "reduce"]) }).safeParse(await c.req.json().catch(() => ({}))), id = c.req.param("id");
-    if (!b.success) throw new HTTPException(400, { message: 'Send {"type":"stop"} or {"type":"reduce"}.' });
-    const x = r.restrict(id, b.data.type === "stop" ? "SCHEDULE_PAUSE" : "LIMP");
+    const r = await room(c), b = z.object({ type: z.enum(["stop", "reduce", "block_charging"]) }).safeParse(await c.req.json().catch(() => ({}))), id = c.req.param("id");
+    if (!b.success) throw new HTTPException(400, { message: 'Send {"type":"block_charging"}, {"type":"reduce"} or {"type":"stop"}.' });
+    const x = r.restrict(id, ({ stop: "SCHEDULE_PAUSE", reduce: "LIMP", block_charging: "NO_CHARGE" } as const)[b.data.type]);
     return done(c, x, machine(r, id));
   });
   api.delete("/machines/:id/limit", async (c) => { const r = await room(c), id = c.req.param("id"), x = r.lift(id, "Lifted over the API."); return done(c, x, machine(r, id)); });
