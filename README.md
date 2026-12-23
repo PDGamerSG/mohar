@@ -127,6 +127,13 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A hired driver sees whether it is safe to drive, and never what the owner owes.
 - When a phone is lost, the lender locks the old one out: its links stop, and the battery no longer accepts its login.
 
+**A stolen battery**
+
+- The driver reports it in the app or by text, and gets a case number. Every station scan is added to the case, anybody who asks the battery who it is reads "Reported stolen", and the lender sees the exact place. Collection visits stop.
+- One signed paper for the police and the insurer: when and where it was last, where it was seen, the police number, and a link that lets a found battery prove who it is. It says nothing about the debt.
+- A report switches nothing off and blocks no limit, so a false one can neither harm a driver nor dodge a payment. When the battery is back, the guardian decides whether the days without it count.
+- It does not promise recovery. A thief who never visits a station and blocks the network is not seen.
+
 **Financing day** (`/finance`)
 
 - No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that is financed already is refused.

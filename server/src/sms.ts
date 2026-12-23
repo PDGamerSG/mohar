@@ -1,8 +1,8 @@
 // For people whose phone can only call and text. One word is enough, in Hindi or English, in any spelling we expect.
 // No gateway is connected in this demo: the page /sms plays the phone.
-export type Command = { do: "balance" | "pay" | "code" | "who" | "wrong" | "broken" | "ill" | "later" | "unlock" | "sent" | "help"; n: number | null; date: string | null; /** the bank's 12-digit reference */ ref: string | null };
+export type Command = { do: "balance" | "pay" | "code" | "who" | "wrong" | "broken" | "ill" | "later" | "unlock" | "sent" | "stolen" | "help"; n: number | null; date: string | null; /** the bank's 12-digit reference */ ref: string | null };
 const WORDS: [Command["do"], RegExp][] = [
-  ["pay", /^(pay|paisa|bharo|पैसा|भुगतान|भरो|पे)\b|^(पैसा|भुगतान|भरो|पे)/i], ["sent", /^(sent|bheja|bheje)\b|^भेज/i], ["code", /^(code|kod)\b|^कोड/i], ["who", /^(who|kaun)\b|^कौन/i], ["wrong", /^(wrong|galat)\b|^गलत|^ग़लत/i],
+  ["pay", /^(pay|paisa|bharo|पैसा|भुगतान|भरो|पे)\b|^(पैसा|भुगतान|भरो|पे)/i], ["sent", /^(sent|bheja|bheje)\b|^भेज/i], ["stolen", /^(stolen|chori)\b|^चोरी/i], ["code", /^(code|kod)\b|^कोड/i], ["who", /^(who|kaun)\b|^कौन/i], ["wrong", /^(wrong|galat)\b|^गलत|^ग़लत/i],
   ["broken", /^(broken|kharab|kharaab)\b|^ख़?राब|^खराब/i], ["ill", /^(ill|sick|bimar|bimaar)\b|^बीमार/i], ["later", /^(later|baad)\b|^बाद/i], ["unlock", /^(unlock|sos|kholo)\b|^खोलो/i], ["balance", /^(bal|balance|baki|baaki)\b|^बाक़?ी|^बाकी/i],
 ];
 /** "LATER 25 700" = on the 25th, 700 rupees. Hindi digits work too. */
