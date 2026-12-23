@@ -1,8 +1,9 @@
 // Three minutes for somebody in a hurry: attack a battery, pay its rent with no network, check the record.
-// Nothing here is scripted. Every line shown is the answer of a private demo fleet that this page starts for the visitor.
+// The sentences are ours, but each one appears only after a private demo fleet, started for this visitor, gave that answer.
 import { h, $, show, time, rupees } from "/app.js";
 import { picture } from "/art.js";
 import { checkEvidence } from "/checks.js";
+import { payRent } from "/pay.js";
 
 const ORDINARY = "DL-ER-0430", OURS = "DL-ER-0421", RAMESH = "DL-ER-0412";
 let fleet, file, busy = false;
@@ -66,10 +67,9 @@ step("#b3", async () => {
   await sim(RAMESH, { online: false });
   const D = R(`/driver/${RAMESH}`);
   if (!fleet.paid) {
-    const o = await call(`${D}/order`, { days: 1, channel: "app" }, fleet.driver);
-    if (!o.orderId.startsWith("sim_")) throw new Error("This server uses Razorpay test mode. Pay on the driver page instead.");
-    const proof = await call(`${D}/simulate-upi`, { orderId: o.orderId }, fleet.driver); await call(`${D}/confirm`, { orderId: o.orderId, ...proof }, fleet.driver);
-    fleet.paid = o.amount; $("#l2").append(line(null, `Paid ${rupees(o.amount)} by UPI (simulated). The battery has no network, so it is still off.`));
+    let o; const { razorpayKey } = await call(D, undefined, fleet.driver);
+    await payRent(D, { days: 1, channel: "app", razorpayKey, pack: RAMESH, onOrder: (x) => { o = x; }, call: (path, body) => call(path, body, fleet.driver) });
+    fleet.paid = o.amount; $("#l2").append(line(null, `Paid ${rupees(o.amount)} ${o.provider === "simulated" ? "by UPI (simulated)" : `in Razorpay test mode, order ${o.orderId}`}. The battery has no network, so it is still off.`));
   }
   let r; for (const t of (await one(RAMESH)).pending) r = await call(R(`/radio/${RAMESH}`), { token: t.token, device: "Ramesh's phone" });
   const p = await one(RAMESH);

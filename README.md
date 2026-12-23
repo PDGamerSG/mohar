@@ -19,7 +19,7 @@ Many of these batteries are bought on credit, and lenders want a switch of their
 Open **https://mohar.pallabdas.me/three**. No login. Each answer comes from the real battery code, in a private demo fleet that starts for you.
 
 1. **Attack it.** The same command goes to an ordinary battery and to ours. The first loses power while moving. The second refuses.
-2. **Pay it.** A driver is late, so the lender asks for a stop. It needs a second seal from a guardian, at least 48 hours' notice, and a parked vehicle. Then the driver pays ₹350 by UPI with no network at the battery. His phone carries the sealed order, and the power is back.
+2. **Pay it.** A driver is late, so the lender asks for a stop. It needs a second seal from a guardian, at least 48 hours' notice, and a parked vehicle. Then the driver pays ₹350 by UPI (simulated here) with no network at the battery. His phone carries the sealed order, and the power is back.
 3. **Check it.** Your browser checks the record of what just happened. Hide one entry, and it is caught.
 
 Then scan the code on that page and attack the battery from your own phone.
@@ -35,10 +35,12 @@ flowchart LR
     V -->|"payment: power on"| C["Any carrier<br/>MQTT, phone, 9-digit code"]
     G --> C
     C --> B["Battery program in C<br/>checks every seal itself"]
-    B --> S["Switch moves only when<br/>parked, noticed and unpaid"]
+    B --> S["A lender's stop works only when<br/>parked, noticed and unpaid"]
 ```
 
-Nothing between the vault and the battery is trusted. The battery enforces the rules even against the lender's own key. With every lender key stolen, 24 machines were attacked and none stopped.
+Nothing between the vault and the battery is trusted. The battery enforces the rules even against the lender's own key. With every lender key stolen, 24 machines were attacked and none stopped. The thief could plan at most three stops, only for drivers who really are late, with 48 hours' notice, and one button takes them back.
+
+One other thing switches a battery off: being pulled out of its vehicle. That works 30 minutes after the alarm, and also only while parked.
 
 | Challenge area | What Mohar does |
 | --- | --- |
@@ -65,7 +67,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 128 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 129 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 

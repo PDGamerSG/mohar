@@ -97,6 +97,22 @@ test("live Razorpay keys are refused", async () => {
   assert.throws(() => new Payments(null as never, vault, { RAZORPAY_KEY_ID: "rzp_live_x", RAZORPAY_KEY_SECRET: "x" }), /test keys/);
 });
 
+test("a Razorpay test payment becomes a sealed order, once, and a forged proof does not", async (t) => {
+  const real = globalThis.fetch, sent: { url: string; auth: string }[] = []; t.after(() => { globalThis.fetch = real; delete process.env.RAZORPAY_KEY_ID; delete process.env.RAZORPAY_KEY_SECRET; });
+  globalThis.fetch = (async (u: string, o: RequestInit) => { sent.push({ url: String(u), auth: new Headers(o.headers).get("authorization")! }); return Response.json({ id: "order_test_1" }); }) as typeof fetch;
+  process.env.RAZORPAY_KEY_ID = "rzp_test_abc"; process.env.RAZORPAY_KEY_SECRET = "test-secret";
+  const r = createApp({ db: await openStore("", ""), vault, guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => r.close());
+  const go = async (path: string, key?: string, body?: unknown) => { const res = await r.app.request(path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(key && { "x-mohar-key": key }) }, ...(body !== undefined && { body: JSON.stringify(body) }) }); return { status: res.status, json: (await res.json()) as any }; };
+  const x = (await go("/api/rooms", undefined, {})).json, R = `/api/rooms/${x.room}`, D = `${R}/driver/DL-ER-0412`, key = (await go(`${R}/packs/DL-ER-0412/driver-link`, x.consoleKey, {})).json.key;
+  assert.equal((await go(D, key)).json.razorpayKey, "rzp_test_abc"); await go(`${R}/packs/DL-ER-0412/simulate`, x.consoleKey, { online: false });
+  const o = (await go(`${D}/order`, key, { days: 1 })).json; assert.equal(o.provider, "razorpay-test"); assert.equal(o.orderId, "order_test_1");
+  assert.equal(sent[0]!.url, "https://api.razorpay.com/v1/orders"); assert.equal(sent[0]!.auth, `Basic ${Buffer.from("rzp_test_abc:test-secret").toString("base64")}`);
+  const pending = async () => (await go(`${R}/state`, x.consoleKey)).json.packs.find((p: any) => p.id === "DL-ER-0412").pending.length, was = await pending(), proof = (secret: string) => ({ orderId: "order_test_1", paymentId: "pay_1", signature: createHmac("sha256", secret).update("order_test_1|pay_1").digest("hex") });
+  assert.equal((await go(`${D}/confirm`, key, proof("wrong"))).status, 400); assert.equal(await pending(), was, "a forged proof seals nothing");
+  assert.equal((await go(`${D}/confirm`, key, proof("test-secret"))).status, 200); assert.equal(await pending(), was + 1, "the payment is now one sealed order for the phone to carry");
+  assert.equal((await go(`${D}/confirm`, key, proof("test-secret"))).json.already, true); assert.equal(await pending(), was + 1, "the same payment counts once");
+});
+
 test("driver questions, advisor and self-test work without any paid key", async () => {
   const key = await driverKey("DL-ER-0415"), a = (await call(`/api/rooms/${room}/driver/DL-ER-0415/ask`, { key, body: {} })).json;
   assert.match(a.text, /बैटरी/); assert.equal(a.speech, null);
