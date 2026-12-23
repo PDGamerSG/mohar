@@ -15,11 +15,13 @@ import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
 import { apiKey, publicApi } from "./public-api.ts";
 import { selfTest } from "./selftest.ts";
 import { COMMANDS, fleetCap, liveRules } from "./policy.ts";
+import { readSms, smsParts } from "./sms.ts";
 import type { Store } from "./store.ts";
+import { SMS } from "./words.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm", png: "image/png", webmanifest: "application/manifest+json", glb: "model/gltf-binary", webp: "image/webp" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
@@ -72,8 +74,10 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   };
   const driverRoom = async (c: Context) => {
     const id = c.req.param("room")!, pack = c.req.param("pack")!;
-    if (!vault.checkLink(id, `driver/${pack}`, c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Driver link needed." });
-    return { room: await open(id), pack };
+    // The fleet knows how often this machine's phone was replaced, and so which link still counts.
+    const room = await open(id), key = c.req.header("x-mohar-key"); room.get(pack);
+    if (!vault.checkLink(id, room.linkFor(pack, "driver"), key)) throw new HTTPException(403, { message: "Driver link needed. If the phone was replaced, ask the lender for a new link." });
+    return { room, pack };
   };
 
   const deskRoom = async (c: Context) => {
@@ -168,7 +172,9 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       case "technician-link": return c.json({ key: vault.linkKey(r.id, "technician") });
       case "collector-link": return c.json({ key: vault.linkKey(r.id, "collector") });
       case "papers-given": return c.json(r.papersGiven(id));
-      case "driver-link": return c.json({ key: vault.linkKey(r.id, `driver/${id}`) });
+      case "driver-link": return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
+      case "hired-link": return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "hired")) });
+      case "new-phone": return c.json({ ...r.newPhone(id), key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
       case "simulate": {
         const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park", "jam"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional(), overheat: z.boolean().optional() }));
         if (b.mode) p.mode = b.mode;
@@ -269,6 +275,16 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
 
   app.route("/api/v1", publicApi({ vault, open, limit }));
 
+  // ---- a hired driver: sees whether it is safe to drive, never what the owner owes ----
+  const H = "/api/rooms/:room/hired/:pack";
+  const hiredRoom = async (c: Context) => {
+    const id = c.req.param("room")!, pack = c.req.param("pack")!, room = await open(id); room.get(pack);
+    if (!vault.checkLink(id, room.linkFor(pack, "hired"), c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Hired driver's link needed." });
+    return { room, pack };
+  };
+  app.get(H, async (c) => { const { room, pack } = await hiredRoom(c); return c.json(room.hiredJson(pack)); });
+  app.post(`${H}/emergency`, async (c) => { const { room, pack } = await hiredRoom(c); return c.json(room.emergency(pack)); });
+
   // ---- driver ----
   const D = "/api/rooms/:room/driver/:pack";
   app.get(D, async (c) => {
@@ -289,6 +305,21 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       if (bad) throw new HTTPException(409, { message: `${bad.rule}. ${bad.detail} Use those first.` });
     }
     return c.json(await payments.create({ room: room.id, pack, amount: Math.min(left, b.days * loan.dailyRent), channel: b.channel }));
+  });
+  // One text message. A payment by text stands in for UPI 123PAY, which lets a simple phone pay by calling a number.
+  app.post(`${D}/sms`, async (c) => {
+    const { room, pack } = await driverRoom(c), { text } = await body(c, z.object({ text: z.string().trim().min(1).max(160) })), p = room.get(pack), cmd = readSms(text, room.now), out = (r: { text: string; en: string }) => c.json({ ...r, parts: smsParts(r.text) });
+    limit(`sms:${ip(c)}`, 60, 60_000);
+    if (cmd.do !== "pay") return out(room.sms(pack, cmd));
+    const no = (why: [string, string]) => out({ text: SMS.cannotPay(p.lang, p.lang === "hi" ? why[0] : why[1]), en: SMS.cannotPay("en", why[1]) }), left = p.loan.principal - p.loan.paid;
+    if (payments.provider !== "simulated") return no(["123PAY अभी नहीं जुड़ा।", "123PAY is not connected yet."]);
+    if (left <= 0) return no(["कुछ बाकी नहीं।", "Nothing is due."]);
+    const days = Math.min(31, cmd.n && cmd.n <= 31 ? cmd.n : 0), amount = Math.min(left, cmd.n && cmd.n > 31 ? cmd.n * 100 : Math.max(1, days) * p.loan.dailyRent), channel = p.online ? "app" : "code" as const;
+    if (channel === "code" && room.canIssueCodes(pack, Math.max(1, Math.floor(amount / p.loan.dailyRent))).some((x) => !x.ok)) return no(["पहले पुराने कोड डालें।", "Use your old codes first."]);
+    const o = await payments.create({ room: room.id, pack, amount, channel }), proof = payments.simulatePay(o.orderId), paid = await payments.capture(o.orderId, proof.paymentId), r = paid && credit(room, paid, proof.paymentId);
+    await room.save(db); if (!r) return no(["फिर कोशिश करें।", "Try again."]);
+    const say = (l: "hi" | "en") => SMS.paid(l, { rupees: amount / 100, days: r.days }) + (r.codes.length ? ` ${SMS.codes(l, r.codes)}` : "");
+    return out({ text: say(p.lang), en: say("en") });
   });
   app.post(`${D}/simulate-upi`, async (c) => { await driverRoom(c); return c.json(payments.simulatePay((await body(c, z.object({ orderId: z.string().startsWith("sim_") }))).orderId)); });
   app.post(`${D}/confirm`, async (c) => {

@@ -101,6 +101,21 @@ export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limite
   if (kind !== "care" && (!f.on || (f.stopAt && f.stopAt - now < 2 * DAY)) && now >= f.emergencyNext) s.push(hi ? "ज़रूरत हो तो एक बार चार घंटे का आपातकालीन अनलॉक मुफ़्त है।" : "In an emergency you can unlock four free hours.");
   return s.join(" ");
 }
+/** Text messages: short, because each part costs money and small screens show four lines. */
+const day = (lang: Lang, t: number) => new Date(t * 1000).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", numberingSystem: "latn" });
+export const SMS = {
+  balance: (l: Lang, o: { on: boolean; owed: number; until: number; limitAt: number; released: boolean }) => o.released ? (l === "hi" ? "पूरा भुगतान हो गया। मशीन आपकी है।" : "All paid. The machine is yours.")
+    : (l === "hi" ? `${o.on ? "चालू" : "बंद"}। ${o.owed ? `बाकी ${rs(o.owed)} रु.` : `${day(l, o.until)} तक भरा है।`}${o.limitAt ? ` रोक ${day(l, o.limitAt)}.` : ""}` : `${o.on ? "On" : "Off"}. ${o.owed ? `Due Rs ${rs(o.owed)}.` : `Paid until ${day(l, o.until)}.`}${o.limitAt ? ` Limit ${day(l, o.limitAt)}.` : ""}`),
+  codes: (l: Lang, c: string[]) => (c.length ? `${l === "hi" ? "कोड" : "Code"} ${c.map((x) => x.replace(/(...)(...)(...)/, "$1 $2 $3")).join(", ")}` : l === "hi" ? "कोई कोड नहीं। PAY 1 भेजें।" : "No code. Send PAY 1."),
+  paid: (l: Lang, o: { rupees: number; days: number }) => (l === "hi" ? `${o.rupees} रु मिले। ${o.days} दिन जुड़े।` : `Rs ${o.rupees} received. ${o.days} day(s) added.`),
+  who: (l: Lang, v: { agent: string; code: string; from: number } | null) => (v ? (l === "hi" ? `एजेंट ${v.agent}, ${day(l, v.from)} से। सही कोड ${v.code}. गलत कोड: पैसे न दें।` : `Agent ${v.agent}, from ${day(l, v.from)}. Right code ${v.code}. Wrong code: pay nothing.`) : l === "hi" ? "कोई एजेंट नहीं आ रहा। किसी को पैसे न दें।" : "No agent is coming. Pay nobody at the door."),
+  asked: (l: Lang) => (l === "hi" ? "रक्षक को भेज दिया। फ़ैसले तक कोई नहीं रोकेगा।" : "Sent to the guardian. Nobody can stop it until they decide."),
+  noted: (l: Lang) => (l === "hi" ? "रक्षक को भेज दिया। पिछली अपील नामंज़ूर थी, रोक लग सकती है।" : "Sent to the guardian. You lost one lately, so a limit can still start."),
+  later: (l: Lang, ok: boolean) => (ok ? (l === "hi" ? "ठीक है। उस दिन तक नई रोक नहीं।" : "Agreed. No new limit before that day.") : l === "hi" ? "यह तारीख़ नहीं चलेगी। ऐसे लिखें: LATER 25 700" : "That date does not work. Write: LATER 25 700"),
+  unlock: (l: Lang, ok: boolean) => (ok ? (l === "hi" ? "4 घंटे के लिए चालू।" : "On for 4 hours.") : l === "hi" ? "इस महीने इस्तेमाल हो चुका।" : "Already used this month."),
+  cannotPay: (l: Lang, why: string) => (l === "hi" ? `भुगतान नहीं हुआ। ${why}` : `Not paid. ${why}`),
+  help: (l: Lang) => (l === "hi" ? "BAL बाकी, PAY 1 भरो, CODE कोड, WHO कौन, WRONG गलत, BROKEN खराब, ILL 3 बीमार, LATER 25 700, UNLOCK" : "BAL, PAY 1, CODE, WHO, WRONG, BROKEN, ILL 3, LATER 25 700, UNLOCK"),
+};
 export const medical = (lang: Lang, until: number) => {
   const d = until === FOREVER ? "" : new Date(until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });
   return lang === "hi" ? `दर्ज हो गया। ${d} तक कोई इसे दूर से नहीं रोक सकता। तब तक डॉक्टर की पर्ची सेवा केंद्र को दिखाएँ।` : `Noted. Nobody can stop this remotely before ${d}. Show a doctor's note to the service desk by then.`;

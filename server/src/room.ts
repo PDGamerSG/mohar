@@ -7,8 +7,9 @@ import { ACTION, backupCode, cancel, clearTamper, compensation, DAY, daytime, ex
 import { findCampaigns, type Attempt, type Campaign, type Graph } from "./graph.ts";
 import { CANNOT_WORK, newBook, RULING, type Appeal, type Book, type Guardian, type Shield, type Signed } from "./guardian.ts";
 import type { Proof } from "./link.ts";
+import type { readSms } from "./sms.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
-import { dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, status, visiting, warning, type Lang } from "./words.ts";
+import { dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, SMS, status, visiting, warning, type Lang } from "./words.ts";
 import type { Vault } from "./vault.ts";
 
 /** Everything a room trusts. The guardian has its own keys; nothing in this file can reach them. */
@@ -34,7 +35,7 @@ type PackData = {
   // simulated cells
   temp: number; soc: number; charging: boolean; overheat: boolean; badFirmware: boolean;
   offSince: number | null; disputedSeconds: number; compensation: number; heatSeen: number; exactSeen: number;
-  medicalAt: number | null; /** reported broken, not repaired yet */ faultAt?: number | null; repairedAt?: number | null; /** an agent's visit, told to the driver a day before */ visit?: { agent: string; code: string; from: number; until: number } | null; closedAt?: number | null; papersAt?: number | null; proof: Proof | null;
+  medicalAt: number | null; /** reported broken, not repaired yet */ faultAt?: number | null; repairedAt?: number | null; /** an agent's visit, told to the driver a day before */ visit?: { agent: string; code: string; from: number; until: number } | null; /** counts replaced phones, so old links stop */ linkGen?: number; closedAt?: number | null; papersAt?: number | null; proof: Proof | null;
   consents: { location: boolean; voice: boolean }; consentLog: { at: number; item: string; on: boolean; notice: string }[];
 };
 /** Cash taken by a collection agent. settledAt = when the agent handed it over. The driver is credited at `at`, whatever happens later. */
@@ -398,6 +399,34 @@ export class Room {
     const p = this.get(id);
     return { version: NOTICE_VERSION, hash: noticeHash(p.lang), notice: dataNotice(p.lang), noticeEn: dataNotice("en"), given: { limits: p.loan.consentAt !== null, ...p.consents }, log: p.consentLog };
   }
+  // ---- simple phones, hired drivers and lost phones -------------------------------------------------------------
+  /** One text message in, one short answer out. Paying is done by the caller, which owns the payment records. */
+  sms(id: string, c: ReturnType<typeof readSms>) {
+    const p = this.get(id), v = this.#need(p), l = p.lang, both = (f: (x: Lang) => string) => ({ text: f(l), en: f("en") });
+    switch (c.do) {
+      case "balance": return both((x) => SMS.balance(x, { on: v.on, owed: !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, until: v.creditUntil, limitAt: v.on ? v.pauseAt || v.chargeAt || (v.limited ? 0 : v.limpAt) : 0, released: v.released }));
+      case "code": return both((x) => SMS.codes(x, this.openCodes(id)));
+      case "who": return both((x) => SMS.who(x, p.visit && p.visit.until > this.now ? p.visit : null));
+      case "wrong": case "broken": case "ill": { const a = this.appeal(id, ({ wrong: "other", broken: "fault", ill: "ill" } as const)[c.do], "By text message", c.n && c.n <= 31 ? c.n : null); return both((x) => (a.protects ? SMS.asked(x) : SMS.noted(x))); }
+      case "later": { const ok = !!c.date && !!c.rupees && this.promise(id, c.rupees * 100, Date.parse(`${c.date}T20:00:00+05:30`) / 1000).ok; return both((x) => SMS.later(x, ok)); }
+      case "unlock": { const r = this.emergency(id); return both((x) => SMS.unlock(x, r.accepted)); }
+      default: return both((x) => SMS.help(x));
+    }
+  }
+  /** What a hired driver may see: can I drive, until when, and what to do. Not the owner's debt. */
+  hiredJson(id: string) {
+    const p = this.get(id), v = this.#need(p), next = [v.pauseAt, v.limpAt, v.chargeAt].filter((t) => t > this.now);
+    return { now: this.now, pack: id, machine: p.machine, title: p.custom?.title ?? null, on: v.on, limited: v.limited, noCharge: v.noCharge, moving: p.speed > 0 && v.on, protected: v.protectedUntil > this.now || v.released, safeUntil: v.released || v.protectedUntil > this.now ? null : next.length ? Math.min(...next) : null, waiting: !!v.pauseAt && v.pauseAt <= this.now && v.on, dayRent: p.loan.dailyRent, emergency: v.emergencyNext <= this.now && p.machine !== "care" };
+  }
+  /** The phone was lost or sold. Old links stop, the battery ends the open login, and passes made for the old phone no longer fit. */
+  newPhone(id: string) {
+    const p = this.get(id); if (!p.agent) throw new RoomError(409, "This battery has no login.");
+    p.linkGen = (p.linkGen ?? 0) + 1; p.agent.endLogin(); this.audit.add(this.now, "phone.replaced", id, { link: p.linkGen });
+    const slot = ROLES.indexOf("service"), next = p.generations[slot]! + 1, r = this.#act(p, rotate(id, slot, this.vault.issuerPublic(this.id, "service", next)));
+    if (r.ok && (r.delivery === RESULTS[0] || p.pending.some((t) => t.action === "ROTATE_KEY"))) { p.generations[slot] = next; p.counters[slot] = 0; }
+    this.dirty = true; return { gen: p.linkGen, battery: r.ok ? r.delivery : "not changed" };
+  }
+  linkFor(id: string, who: "driver" | "hired") { const g = this.get(id).linkGen; return `${who}/${id}${g ? `/${g}` : ""}`; }
   /** Everything held about one driver, in one file. */
   myData(id: string) {
     const p = this.get(id), { agent, pending, remoteView, ...held } = p;

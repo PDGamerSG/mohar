@@ -118,6 +118,14 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - The technician has a work list: machines with waiting messages, removed batteries, heat, broken sensors. A technician sees no debt and no exact place, and has no way to limit a machine.
 - Paying and the simulated Bluetooth link need a network in this demo, because our server plays the radio.
 
+**Cash, simple phones and other people** (`/sms`, `/paper`, roles in `/app`)
+
+- A collection agent announces a visit a day ahead. The driver gets a code that the visitor must know. The driver is credited when the receipt is made, not when the agent hands the money in.
+- Receipts, the fully paid certificate and a payment record for the next lender are signed. Anybody can check them, and a changed amount shows as forged. Part payments are saved towards the next day.
+- One word by text message is enough to see the balance, pay, get a code, report a fault or appeal. The page `/sms` plays the phone. No message gateway is connected.
+- A hired driver sees whether it is safe to drive, and never what the owner owes.
+- When a phone is lost, the lender locks the old one out: its links stop, and the battery no longer accepts its login.
+
 **For other software** (`/developers`, `/api/v1`)
 
 - Read machines, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.

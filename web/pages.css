@@ -19,6 +19,7 @@ button, .button { transition: transform .12s ease-out; } button:active:not(:disa
 .tabs { display: flex; gap: 2px; background: #1c2030; margin: 6px 0 0; border-radius: 4px 4px 0 0; overflow-x: auto; } .tabs button { border: 0; border-radius: 0; background: #3a4263; color: #fff; flex: 1 0 auto; min-height: 46px; } .tabs button:active:not(:disabled) { transform: none; } .tabs [aria-selected="true"] { background: var(--seal); font-weight: 700; } .tabs button:focus-visible { outline-color: #fff; outline-offset: -4px; }
 .pane { background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 0 0 4px 4px; padding: 6px 20px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 44px; align-items: start; margin-bottom: 40px; } .pane[hidden] { display: none; } .pane section { box-shadow: none; padding: 16px 0 0; margin: 0; min-width: 0; } .pane .wide { grid-column: 1 / -1; }
 .results li { padding: 8px 0 8px 26px; }
+.phones { margin: 4px 0 0; } .phones summary { cursor: pointer; min-height: 40px; padding: 8px 0; font-weight: 600; }
 .appeal { border: 2px solid var(--green, #0c7355); border-radius: 4px; padding: 10px 14px; margin: 12px 0; } .appeal p { margin: 0 0 6px; overflow-wrap: anywhere; }
 dialog { border: 0; border-radius: 6px; padding: 22px; max-width: 380px; color: var(--ink); } dialog::backdrop { background: rgb(23 27 46 / .6); } dialog .qr svg { display: block; width: 100%; height: auto; }
 /* one-column pages */
