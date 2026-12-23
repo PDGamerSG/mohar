@@ -139,3 +139,16 @@ test("the guardian's desk has its own key, and the lender cannot decide an appea
   assert.equal((await desk(`/appeals/${a.id}`, { favour: "user", why: "ok" })).status, 400); assert.equal((await desk(`/appeals/${a.id}`, { favour: "user", why: "Receipt seen" }, made.consoleKey)).status, 403);
   assert.equal((await desk(`/appeals/${a.id}`, { favour: "user", why: "Receipt seen" })).status, 200); assert.equal((await desk("/evidence/" + id)).json.pack, id);
 });
+
+test("the technician's phone: finds work, carries sealed commands, counts a visit once, and cannot limit anything", async () => {
+  const made = (await call("/api/rooms", { body: {} })).json, base = `/api/rooms/${made.room}`, id = "DL-ER-0412", lender = (p: string, b: unknown = {}) => call(`${base}/packs/${id}/${p}`, { key: made.consoleKey, body: b });
+  const key = (await lender("technician-link")).json.key, tech = (p = "", b?: unknown) => call(`${base}/technician${p}`, { key, ...(b !== undefined && { body: b }) });
+  assert.deepEqual((await tech()).json.jobs, []); assert.equal((await call(`${base}/packs/${id}/pause`, { key, body: {} })).status, 403); assert.equal((await call(`${base}/technician`, { key: made.guardianKey })).status, 403);
+  await lender("simulate", { online: false }); await call(`${base}/driver/${id}/dispute`, { key: (await lender("driver-link")).json.key, body: { reason: "paid" } });
+  const job = (await tech()).json.jobs[0]; assert.equal(job.what, "carry"); assert.doesNotMatch(JSON.stringify(job), /loan|lat|due/);
+  assert.equal((await call(`${base}/radio/${id}`, { body: { token: job.tokens[0], device: "technician's phone" } })).json.accepted, true); assert.deepEqual((await tech()).json.jobs, []);
+  await lender("tamper"); assert.equal((await tech()).json.jobs[0].what, "removed");
+  const visit = { id: "4f0f7a52-6d2b-4d43-9d2e-0d8a6a1b2c3d", pack: id, inspected: true, note: "Loose bolt", at: 1 };
+  await lender("simulate", { online: true }); assert.deepEqual((await tech("/visits", visit)).json, { ok: true, again: false, cleared: true }); assert.equal((await tech("/visits", visit)).json.again, true);
+  const qr = await s.app.request("/api/qr", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: `/app#room=${made.room}&pack=${id}&key=${key}` }) }); assert.match(await qr.text(), /<svg/);
+});

@@ -104,6 +104,13 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - "परसों सात सौ रुपये दे दूँगा": Claude reads the date and amount and fills in a form. The driver confirms, and the rules decide.
 - See, download and take back consent for each use of personal data.
 
+**Phone app** (`/app`)
+
+- Installs on a phone from the browser, in Hindi and English. One phone can hold several machines.
+- Opens without a network. It shows what it last knew and says how old that is. It holds paid codes and sealed commands, and keeps appeals and visit notes until the network returns.
+- The technician has a work list: machines with waiting messages, removed batteries, heat, broken sensors. A technician sees no debt and no exact place, and has no way to limit a machine.
+- Paying and the simulated Bluetooth link need a network in this demo, because our server plays the radio.
+
 **For everyone else**
 
 - `/battery`: is this machine genuine, and how was it used? The browser checks the signatures.

@@ -14,6 +14,7 @@
 <script type="module">
 import { h, $, show, api, guard, room, pack, key, time, rupees, speak } from "/app.js";
 import { picture } from "/art.js";
+import { payRent } from "/pay.js";
 const two = (hi, en) => [hi, h("small", {}, en)]; let drawn = "";
 if (!room || !pack || !key) location.replace("/");
 const D = `/api/rooms/${room}/driver/${pack}`; let s;
@@ -28,14 +29,8 @@ async function refresh() {
   const wait = s.pack.pending; show("#relay", wait.length ? h("div", {}, h("p", {}, `No network there. Your phone is holding ${wait.length} sealed command(s) for it.`), h("button", { class: "main full", onclick: guard("#say", async () => { let r; for (const t of wait) r = await api(`/api/rooms/${room}/radio/${pack}`, { token: t.token, device: "driver phone" }); say(r.accepted ? "मान लिया गया / Accepted" : `Refused: ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); }) }, two("ब्लूटूथ से भेजें", "Send over Bluetooth (simulated)"))) : null);
 }
 const price = () => s && show("#pay", two(`${rupees(s.pack.loan.dailyRent * Number($("#days").value))} UPI से दें`, "Pay by UPI")); $("#days").onchange = price;
-const checkout = (o) => new Promise((ok, no) => {
-  const go = () => new Razorpay({ key: s.razorpayKey, order_id: o.orderId, amount: o.amount, currency: "INR", name: "Mohar", description: `Battery rent ${pack}`, handler: (r) => ok({ paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }), modal: { ondismiss: () => no(new Error("Payment was closed.")) } }).open();
-  if (window.Razorpay) go(); else document.head.append(h("script", { src: "https://checkout.razorpay.com/v1/checkout.js", onload: go, onerror: () => no(new Error("Could not load Razorpay.")) }));
-});
 async function pay(days, channel) {
-  const o = await api(`${D}/order`, { days, channel }); say(`${rupees(o.amount)}…`);
-  const proof = o.provider === "simulated" ? await api(`${D}/simulate-upi`, { orderId: o.orderId }) : await checkout(o);
-  const r = await api(`${D}/confirm`, { orderId: o.orderId, ...proof });
+  const r = await payRent(D, { days, channel, razorpayKey: s.razorpayKey, pack, onOrder: (o) => say(`${rupees(o.amount)}…`) });
   if (r.already) { say("This payment was already counted."); return r; }
   say(r.receipt, "ok"); $("#say").lang = r.lang; await refresh(); return r;
 }
