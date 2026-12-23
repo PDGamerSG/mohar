@@ -1,6 +1,6 @@
 // Small helpers shared by the pages. Text always goes in as text, never as HTML, because strangers name their own devices.
 export const h = (tag, props = {}, ...kids) => {
-  const svg = ["svg", "circle", "text", "g", "path", "rect"].includes(tag), e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  const svg = ["svg", "circle", "text", "g", "path", "rect", "line"].includes(tag), e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v === false || v == null) continue;
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);

@@ -19,7 +19,7 @@ async function call(path, body, key = fleet?.key) {
   return j;
 }
 let opening = null;
-const open = () => (opening ??= call("/api/rooms", {}).then((r) => (fleet = { room: r.room, key: r.consoleKey })).catch((e) => { opening = null; throw e; }));
+const open = () => (opening ??= call("/api/rooms", {}).then((r) => (fleet = { room: r.room, key: r.consoleKey, guardian: r.guardianKey })).catch((e) => { opening = null; throw e; }));
 const R = (p) => `/api/rooms/${fleet.room}${p}`;
 const sim = (id, b) => call(R(`/packs/${id}/simulate`), b);
 const skip = (minutes) => call(R("/clock"), { skipMinutes: Math.max(1, Math.ceil(minutes)) });
@@ -218,10 +218,10 @@ $("#play").onclick = async () => {
 addEventListener("keydown", (e) => { if (e.target.closest?.("input, select, textarea, details") || e.altKey || e.metaKey || e.ctrlKey || scrollY > 400) return; if (e.key === "ArrowRight" && at + 1 < steps.length) enter(at + 1, true); if (e.key === "ArrowLeft" && at) enter(at - 1, true); });
 
 // ---- everything we built, in the order an order travels ----
-const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
+const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}&guardian=${fleet.guardian}` : path === "/guardian" ? `/guardian#${f}&key=${fleet.guardian}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
 const PLACES = [
   ["At the lender", ["/console", null, "Open the lender console"], [["Rules decide, not AI", "Rent must be 2 days late. On a loan, 30 days for a speed limit and 60 for a stop."], ["A daily limit and a brake", "At most three machines, or a tenth of the fleet, in 24 hours. One button takes every planned stop back."], ["Careful updates", "New battery software goes to one battery, then four, then the rest. A bad version undoes itself."], ["Privacy", "The lender sees a place to about 1 km, unless someone pulls the battery out."]]],
-  ["At the guardian", [2, "Watch it sign"], [["The second key", "It signs only when the machine's own signed report shows that the user is late."], ["Protection", "A dispute, a promise to pay or a sick person at home blocks new stops."], ["If the company disappears", "It frees every machine for good. Silence alone never stops one."]]],
+  ["At the guardian", ["/guardian", null, "Open the guardian's desk"], [["The second key", "It signs only when the machine's own signed report shows that the user is late."], ["Appeals", "The user objects from a phone, and the machine is protected at once. The lender can answer, but only the guardian decides."], ["Protection", "A promise to pay or a sick person at home blocks new stops too."], ["If the company disappears", "It frees every machine for good. Silence alone never stops one."]]],
   ["In the battery", [3, "Watch it wait"], [["Checks every order itself", "Both seals, the battery's number, the expiry date, and that the order was not used before."], ["Refuses unfair stops", "Not while moving, not without 48 hours' notice, not inside time already paid for."], ["Works without a network", "Sealed orders by phone, nine-digit codes, and a free four-hour emergency unlock every 30 days."], ["Heat alarm", "At 60 °C it warns the driver and refuses to charge."]]],
   ["With the driver", ["/driver", ME, "Open the driver page"], [["Speaks Hindi", "It reads warnings aloud and explains why the battery is off. Nine more languages are machine translated."], ["“I will pay the day after tomorrow”", "Claude turns the driver's words into a date and an amount. The driver confirms, and the rules decide."], ["Money back", "₹250 for each hour the power came back late or a stop was wrong."]]],
   ["For anyone who doubts us", ["/attack", null, "Open the attack page"], [["Evidence file", "Shows changed, missing or hidden entries, and orders the lender did not mention."], ["Machine passport", "Tells a buyer whether a used battery is genuine. A copied label fails."], ["Our own attack test", "15 kinds of attack, 30,000 orders sent, none got through. We wrote this test ourselves. It is not a certificate."]]],
@@ -230,7 +230,7 @@ const PLACES = [
 show("#map", PLACES.map(([name, link, items]) => h("section", { class: link ? "" : "later" }, h("div", {}, h("h3", {}, name), link && h("button", { onclick: typeof link[0] === "number" ? () => { enter(link[0], true); scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" }); } : visit(link[0], link[1]) }, link.at(-1))), h("dl", {}, items.flatMap(([a, b]) => [h("dt", {}, a), h("dd", {}, b)])))));
 
 // ---- tests ----
-$("#start").onclick = guard("#ssay", async () => { $("#ssay").textContent = "Starting…"; const r = await call("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}`; });
+$("#start").onclick = guard("#ssay", async () => { $("#ssay").textContent = "Starting…"; const r = await call("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}&guardian=${r.guardianKey}`; });
 $("#test").onclick = guard("#tsay", async () => {
   $("#tsay").textContent = "Running…"; const r = await call("/api/selftest");
   $("#tsay").textContent = r.passed ? "Passed" : "Failed"; $("#tsay").className = `say ${r.passed ? "ok" : "bad"}`;

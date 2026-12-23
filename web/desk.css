@@ -1,0 +1,7 @@
+/* The guardian's desk. Green is the guardian's own ink. */
+.desk { max-width: 980px; } .lede { max-width: 62ch; font-size: 18px; margin: 0 0 8px; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-size: 17px; } .check input { width: 22px; height: 22px; min-height: 22px; accent-color: var(--green); margin: 0; }
+.case { border-top: 2px solid var(--line); padding: 16px 0 18px; } .case:first-child { border-top: 0; padding-top: 4px; } .case h3 { font-size: 21px; margin: 0 0 2px; }
+.sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 28px; margin: 12px 0; } .sides h4 { margin: 0 0 4px; font-size: 15px; color: var(--soft); font-weight: 600; } .sides p { margin: 0 0 4px; } .sides .said { font-size: 18px; overflow-wrap: anywhere; }
+.case textarea { font: inherit; width: 100%; min-height: 70px; padding: 10px; border: 1px solid var(--soft); border-radius: 4px; resize: vertical; } .case label { display: block; font-weight: 600; margin-bottom: 4px; }
+button.yes { background: var(--green); border-color: var(--green); color: #fff; } .empty { color: var(--soft); margin: 6px 0; }
