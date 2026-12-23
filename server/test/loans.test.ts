@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { createApp } from "../src/app.ts";
 import { MemoryGraph } from "../src/graph.ts";
 import { Guardian } from "../src/guardian.ts";
-import { dueDay, perDay, readCsv, standing, type BookLoan } from "../src/loans.ts";
+import { dueDay, groupOf, perDay, readCsv, standing, type BookLoan } from "../src/loans.ts";
 import { Room } from "../src/room.ts";
 import { openStore } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
@@ -53,6 +53,35 @@ test("a list of 1,000 loans loads, with a reason for each bad line", async (t) =
   const log = room().audit.rows.map((x) => x.entry).filter((e) => e.includes("loans.imported")); assert.equal(log.length, 1); assert.doesNotMatch(log[0]!, /Asha/);
 });
 
+test("late loans by days: the same groups and totals as the lender's own sheet", async (t) => {
+  // The Reserve Bank's own example: due on 31 March and not paid. The group changes at the end of 30 April, 30 May and 29 June, so it reads differently from the next morning on.
+  const due = loan({ firstDue: "2026-03-31" }), on = (d: string) => groupOf(standing(due, at(d)).daysLate);
+  assert.deepEqual(["2026-03-31", "2026-04-01", "2026-04-30", "2026-05-01", "2026-05-30", "2026-05-31", "2026-06-29", "2026-06-30"].map(on), [null, "1-30", "1-30", "31-60", "31-60", "61-90", "61-90", "over-90"]);
+  const { list, v1, room, f } = await fleet(t), text = exampleList(room().now) as string, bad = new Set((await list(text)).json.problems.map((p: any) => p.line));
+  // The sheet: walks from date to date in the list itself and never calls the code under test.
+  const today = iso(room().now), sheet = new Map<string, { loans: number; overdue: number; left: number }>(), where = new Map<string, string>();
+  for (const [i, row] of text.split("\n").entries()) {
+    if (!i || bad.has(i + 1)) continue;
+    const [id, , , total, instalment, every, first, paid] = row.split(",") as [string, string, string, string, string, string, string, string], [y, m, d] = first.split("-").map(Number) as [number, number, number]; let asked = 0, oldest = "";
+    for (let k = 0; asked < Number(total); k++) {
+      const x = every === "month" ? new Date(Date.UTC(y, m - 1 + k, 1)) : new Date(Date.UTC(y, m - 1, d + k * (every === "week" ? 7 : 1))); if (every === "month") { const month = x.getUTCMonth(); x.setUTCDate(d); while (x.getUTCMonth() !== month) x.setUTCDate(0); }
+      const date = x.toISOString().slice(0, 10); if (date >= today) break; asked = Math.min(Number(total), asked + Number(instalment)); if (asked > Number(paid) && !oldest) oldest = date;
+    }
+    const days = oldest ? (Date.parse(today) - Date.parse(oldest)) / 86_400_000 : 0, group = days > 90 ? "over-90" : days > 60 ? "61-90" : days > 30 ? "31-60" : days > 0 ? "1-30" : "none", g = sheet.get(group) ?? { loans: 0, overdue: 0, left: 0 };
+    sheet.set(group, { loans: g.loans + 1, overdue: g.overdue + (days ? asked - Number(paid) : 0) * 100, left: g.left + (Number(total) - Number(paid)) * 100 }); where.set(id, group);
+  }
+  const { totals } = (await v1("/loans")).json; assert.deepEqual(totals.groups.map((g: any) => g.group), ["1-30", "31-60", "61-90", "over-90"]);
+  for (const { group, ...g } of totals.groups) { assert.ok(g.loans > 0, `the example has a loan in ${group}`); assert.deepEqual(g, sheet.get(group), group); }
+  assert.equal(sheet.get("none")!.loans + totals.late, totals.open); assert.equal(totals.groups.reduce((n: number, g: any) => n + g.left, sheet.get("none")!.left), totals.left);
+  // Page by page, every late loan once and in its group, also with a small page.
+  for (const want of ["1", "1-30", "31-60", "61-90", "over-90"]) {
+    const got: any[] = []; for (let next: string | null = ""; next !== null;) { const p: any = (await v1(`/loans?late=${want}&limit=7&after=${encodeURIComponent(next)}`)).json; got.push(...p.loans); next = p.next; }
+    assert.deepEqual(got.map((l) => l.loan).sort(), [...where].filter(([, g]) => (want === "1" ? g !== "none" : g === want)).map(([id]) => id).sort(), want); assert.ok(got.every((l, i) => l.group === where.get(l.loan) && (!i || got[i - 1].daysLate >= l.daysLate)));
+  }
+  assert.match((await v1("/loans?late=60")).json.error, /1-30, 31-60, 61-90, over-90/); assert.equal((await v1("/loans?late=1&after=L-10001")).status, 400);
+  const read = (await v1("/loans", undefined, f.eventsKey)).json; assert.deepEqual(read.totals.groups, totals.groups, "an auditor's key sees the totals"); assert.equal(room().packs.size, 27);
+});
+
 test("what a list may not do: change terms for the worse, lose a payment, move a loan, or carry extra data", async (t) => {
   const { list, v1, room, f, db } = await fleet(t), soon = iso(room().now + 10 * DAY), line = (o: Partial<Record<string, string | number>> = {}) => { const l: Record<string, string | number> = { loan: "HP/2026/7", machine: "UP-ER-501", driver: "Asha Kumar", total: 72000, instalment: 4500, every: "monthly", first: soon, paid: 9000, ...o }; return `${HEAD},aadhaar\n${Object.values(l).map((v) => `"${v}"`).join(",")},123412341234`; };
   const one = async (o = {}) => (await list(line(o))).json, first = await one({ total: "₹72,000" }); assert.equal(first.added, 1); assert.deepEqual(first.notRead, ["aadhaar"]); assert.doesNotMatch(JSON.stringify([await db.query("SELECT * FROM loans WHERE room = $1", [f.room]), room().audit.rows]), /123412341234/);
@@ -85,6 +114,8 @@ test("from the book to the machine: proof, the driver's yes, a second person, an
   const p = room().get(id); assert.deepEqual([p.loan.plan, p.loan.principal, p.loan.paid, p.loan.no], ["loan", 72_000_00, 9_000_00, "C-1"]); const on = (await v1("/loans/C-1")).json; assert.equal(on.state, "connected"); assert.ok(on.paidUntil > room().now, "days that were late before do not count here"); assert.equal((await v1(`/machines/${id}/limit`, { type: "stop" })).status, 422);
   const x = (await v1("/loans/C-1/payments", { amount: 4_500_00, reference: "UTR-8" })).json; assert.deepEqual([x.again, x.days, x.loan.paid], [false, 31, 13_500_00]); assert.equal(x.loan.paidUntil, on.paidUntil + 31 * DAY); assert.equal((await v1("/loans/C-1/payments", { amount: 4_500_00, reference: "UTR-8" })).json.again, true); assert.equal((await v1("/loans/C-1/payments", { amount: 4_500_00, reference: "UTR-7" })).json.again, true); assert.equal(room().get(id).loan.paid, 13_500_00);
   const later = (paid: number) => text.replace(/,4500$/, `,${paid}`); assert.equal((await list(later(9000))).json.same, 1, "the lender's whole list can be sent again"); assert.match((await list(later(18000))).json.problems[0].reasons[0].why, /Report the payment itself/);
+  // Days that did not count move the dates, and the answer says how many there were, so that the lender's own sheet can be compared.
+  const was = (await v1("/loans/C-1")).json; room().get(id).loan.excused = 5; const moved = (await v1("/loans/C-1")).json; assert.deepEqual([was.excused, moved.excused], [0, 5]); assert.equal(Date.parse(moved.nextDue.date) - Date.parse(was.nextDue.date), 5 * DAY * 1000); assert.equal(moved.daysLate, Math.max(0, was.daysLate - 5));
   // The fleet is read again from the database: the loan is still the same one.
   await room().save(db); const back = (await Room.load(db, f.room, trust))!; assert.equal(back.get(id).loan.no, "C-1"); assert.equal(back.get(id).loan.paid, 13_500_00); back.dispose();
 });

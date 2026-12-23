@@ -31,6 +31,10 @@ export function standing(l: BookLoan, now: number, excused = 0) {
   const open = l.paid < l.total, at = (i: number) => ({ date: dateOf(dueDay(l, i) + excused), amount: upTo(i) - Math.max(l.paid, i * l.instalment) });
   return { left: l.total - l.paid, nextDue: open ? at(covered) : null, overdue: Math.max(0, (passed ? upTo(passed - 1) : 0) - l.paid), daysLate: open ? Math.max(0, t - dueDay(l, covered)) : 0, dates: Array.from({ length: Math.min(12, count - covered) }, (_, i) => at(covered + i)) };
 }
+/** Lenders report late loans in these groups. Days are counted up to the end of yesterday, because today can still be paid. A group is a number for a report: it stops nothing. */
+export const GROUPS = [["1-30", 1, 30], ["31-60", 31, 60], ["61-90", 61, 90], ["over-90", 91, Infinity]] as const;
+export type Group = (typeof GROUPS)[number][0];
+export const groupOf = (daysLate: number): Group | null => GROUPS.find(([, from, to]) => daysLate >= from && daysLate <= to)?.[0] ?? null;
 /** What one day costs, so that an instalment always buys at least the time until the next date. A month counts as 31 days. */
 export const perDay = (l: Pick<BookLoan, "instalment" | "every">) => Math.floor(l.instalment / EVERY[l.every]);
 const rs = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
@@ -134,8 +138,8 @@ export class Loans {
   /** Once the machine is connected, its own account counts: it knows payments, days that did not count, and money given back. */
   live(r: Room, l: BookLoan) { const p = r.packs.get(l.machine), mine = p?.loan.no === l.id ? p : null; return { mine, loan: mine ? { ...l, total: mine.loan.principal, paid: mine.loan.paid } : l }; }
   json(r: Room, row: BookLoan, names = true) {
-    const { mine, loan } = this.live(r, row), { id, driver, ...l } = loan, { dates, ...s } = standing(loan, r.now, mine?.loan.excused), v = mine && r.view(mine);
-    return { loan: id, ...(names && { driver }), ...l, ...s, state: loan.paid >= loan.total ? "paid" : mine ? "connected" : r.applications.some((a) => a.loan === id && !a.decided) ? "waiting" : "not_connected", /** the machine's own clock. It decides, not this book */ paidUntil: v ? v.creditUntil : null };
+    const { mine, loan } = this.live(r, row), { id, driver, ...l } = loan, excused = mine?.loan.excused ?? 0, { dates, ...s } = standing(loan, r.now, excused), v = mine && r.view(mine);
+    return { loan: id, ...(names && { driver }), ...l, ...s, group: groupOf(s.daysLate), /** days that did not count, for example during a repair. The lender's own sheet may not know them */ excused, state: loan.paid >= loan.total ? "paid" : mine ? "connected" : r.applications.some((a) => a.loan === id && !a.decided) ? "waiting" : "not_connected", /** the machine's own clock. It decides, not this book */ paidUntil: v ? v.creditUntil : null };
   }
 
   /** Good lines go in, and every other line comes back with all its reasons. Sending the same list twice changes nothing. */
@@ -205,11 +209,17 @@ export class Loans {
 /** The same routes behind two doors: the lender's page with its link, and the public API with a key. names = this key may see who the drivers are. */
 export function loanRoutes(o: { loans: Loans; db: Store; door: (c: Context) => Promise<{ room: Room; names: boolean }>; limit: (key: string, max: number, ms: number) => void }) {
   const { loans } = o, api = new Hono(), read = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => { const b = s.safeParse(await c.req.json().catch(() => ({}))); if (!b.success) throw new HTTPException(400, { message: b.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }); return b.data; };
-  // In number order, so that software can read the book page by page. ?late=1 gives the late ones, the longest first.
+  // In number order, so that software can read the book page by page. ?late=1 gives the late ones, the longest first, and ?late=31-60 only that group.
   api.get("/", async (c) => {
     const { room, names } = await o.door(c), all = (await loans.all(room.id)).map((l) => loans.json(room, l, names)), open = all.filter((l) => l.state !== "paid"), late = open.filter((l) => l.daysLate > 0), sum = (l: typeof all, k: "left" | "overdue") => l.reduce((n, x) => n + x[k], 0);
-    const after = (c.req.query("after") ?? "").toUpperCase(), most = Math.min(500, Math.max(1, Math.floor(Number(c.req.query("limit") ?? 100)) || 100)), isLate = c.req.query("late") === "1", list = isLate ? late.sort((a, b) => b.daysLate - a.daysLate) : all.filter((l) => l.loan > after), page = list.slice(0, most);
-    return c.json({ now: room.now, totals: { loans: all.length, open: open.length, connected: open.filter((l) => l.state === "connected").length, left: sum(open, "left"), late: late.length, overdue: sum(late, "overdue") }, loans: page, next: !isLate && list.length > most ? page.at(-1)!.loan : null });
+    const after = (c.req.query("after") ?? "").toUpperCase(), most = Math.min(500, Math.max(1, Math.floor(Number(c.req.query("limit") ?? 100)) || 100)), want = c.req.query("late") ?? "", one = GROUPS.some(([g]) => g === want);
+    if (want && want !== "1" && !one) throw new RoomError(400, `late is 1 for all late loans, or one of ${GROUPS.map(([g]) => g).join(", ")}.`);
+    // In the late list a place is "days:loan", because the order is by days first.
+    const place = /^(\d+):(.+)$/.exec(after), [days, id] = place ? [Number(place[1]), place[2]!] : [Infinity, ""];
+    if (want && after && !place) throw new RoomError(400, "Send the value of next from the page before.");
+    const list = want ? late.filter((l) => (!one || l.group === want) && (l.daysLate < days || (l.daysLate === days && l.loan > id))).sort((a, b) => b.daysLate - a.daysLate || (a.loan < b.loan ? -1 : 1)) : all.filter((l) => l.loan > after), page = list.slice(0, most), end = page.at(-1);
+    const groups = GROUPS.map(([group]) => { const l = late.filter((x) => x.group === group); return { group, loans: l.length, overdue: sum(l, "overdue"), left: sum(l, "left") }; });
+    return c.json({ now: room.now, totals: { loans: all.length, open: open.length, connected: open.filter((l) => l.state === "connected").length, left: sum(open, "left"), late: late.length, overdue: sum(late, "overdue"), groups }, loans: page, next: end && list.length > most ? (want ? `${end.daysLate}:${end.loan}` : end.loan) : null });
   });
   api.get("/:id", async (c) => { const { room, names } = await o.door(c), l = await loans.find(room.id, c.req.param("id")), { mine, loan } = loans.live(room, l); return c.json({ now: room.now, ...loans.json(room, l, names), dates: standing(loan, room.now, mine?.loan.excused).dates }); });
   api.post("/", async (c) => {
