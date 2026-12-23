@@ -134,6 +134,14 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A report switches nothing off and blocks no limit, so a false one can neither harm a driver nor dodge a payment. When the battery is back, the guardian decides whether the days without it count.
 - It does not promise recovery. A thief who never visits a station and blocks the network is not seen.
 
+**Any thing, any order** (`/things`)
+
+- Doors, cars, tractors, robot arms, stoves, meters, chargers: each is one small file in `charters/` that lists its orders. Each order has one of five kinds. *Safe* always works at once. *Plain* needs one signature and stays inside limits. *Risky* needs a person who is there to say yes. *Takes away* needs the owner and the guardian, a signed reason, two days' notice and a machine at rest. *Never* means nobody.
+- The rules run inside the machine, in `firmware/src/mohar_charter.c`. An AI assistant has a key of its own. It can ask, but it can never confirm and never take a machine away. So a tricked assistant is only a tricked asker.
+- The C code refuses a file below the floor: a machine without a safe order, a notice under 48 hours, a user locked out of safety.
+- The page asks the real code in your browser for every cell of its table. The native test sends 4,000 hostile orders. None is obeyed.
+- What it does not do: it cannot stop a maker who writes bad code into the machine, bring back a cloud service that was shut down, or replace a stop button on the machine. We leave out medicine doses and cameras on purpose: for the first the answer is "never", and for the second the harm is being watched.
+
 **Complaints register** (`/register`)
 
 - Appeals, repairs, stuck payments, thefts and papers still owed, in one list with an owner, a date and the result. The lender and the guardian open the same list with their own keys, and drivers see their own cases in the app.
