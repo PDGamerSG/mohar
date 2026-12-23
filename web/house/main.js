@@ -33,7 +33,7 @@ function hang() {
   put.sort((a, b) => a.y - b.y); for (let i = 1; i < put.length; i++) for (let j = 0; j < i; j++) { const a = put[j], b = put[i]; if (b.x < a.x + a.W + 6 && a.x < b.x + b.W + 6 && b.y < a.y + a.H + 5 && a.y < b.y + b.H) { b.y = a.y + a.H + 5; j = -1; } }
   for (const { e, x, y } of put) { e.classList.toggle("up", off && e.dataset.told === "1"); e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; }
 }
-let last = 0; gsap.ticker.add((t) => { lenis?.raf(t * 1000); const dt = Math.min(0.1, t - last); last = t; if (scrollY < rest.offsetTop && !document.hidden) { world.frame(t, dt); if (spots.size && !document.body.classList.contains("flat")) hang(); } }); gsap.ticker.lagSmoothing(0); place();
+let last = 0; gsap.ticker.add((t) => { lenis?.raf(t * 1000); const dt = Math.min(0.1, t - last); last = t; if (scrollY < rest.offsetTop && !document.hidden) { world.frame(t, dt); document.body.classList.add("drawn"); if (spots.size && !document.body.classList.contains("flat")) hang(); } }); gsap.ticker.lagSmoothing(0); place();
 
 const fail = (sel) => (e) => { console.error(e); $(sel).textContent = "This answer could not be worked out. Load the page again."; }, count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
 
