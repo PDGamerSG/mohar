@@ -13,11 +13,12 @@ import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
 import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
 import { selfTest } from "./selftest.ts";
+import { fleetCap, liveRules } from "./policy.ts";
 import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
@@ -179,6 +180,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   // ---- a maker's own machine: a safety profile, checked by the same C code that later enforces it ----
   const count = z.number().int().min(0).max(0x7fff_ffff);
   const PROFILE = z.object({ busyActivity: count, busyMa: count, rest: count, restInUse: count, open: count, close: count, notice: count, workdays: z.boolean(), mayLimit: z.boolean() }) satisfies z.ZodType<Profile>;
+  app.get("/api/rules", (c) => c.json({ ...liveRules(), brake: fleetCap(500), hours: PROFILES.battery }));
   app.get("/api/profiles", (c) => c.json(PROFILES));
   app.post("/api/profiles/check", async (c) => { limit(`profile:${ip(c)}`, 120, 60_000); const fault = profileFault(await body(c, PROFILE)); return c.json({ ok: !fault, why: FAULTS[fault] }); });
   app.post("/api/rooms/:room/machines", async (c) => {

@@ -73,6 +73,11 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Test your own firmware on your own computer. Nothing is uploaded: `npm run conform -- examples/cold-store.json -- ./my-firmware`. The protocol is three questions in JSON lines, described at the top of `scripts/conform.mjs`.
 - A pass is a self-test report, not a certificate.
 
+**Rule simulator** (`/rules`)
+
+- Change a stop rule and see whom it would hit before anyone uses it: people who had already paid, who were using the machine, or who were stopped at night. A switch adds four days in which payment records stand still.
+- The fleet is invented, from a fixed seed. It compares rules with each other and does not predict real payments. Mohar's own column reads its limits from the live rules engine.
+
 **The guardian** (`server/src/guardian.ts`)
 
 - Holds its own key. It signs a limit only against a fresh report signed by the machine itself, and only if that report shows enough unpaid days.

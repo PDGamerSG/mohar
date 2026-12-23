@@ -1,0 +1,8 @@
+.lede { max-width: 64ch; font-size: 18px; margin: 0 0 16px; }
+.sim { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; } @media (max-width: 860px) { .sim { grid-template-columns: minmax(0, 1fr); } }
+#rule { background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 4px; padding: 18px; } #rule label { display: block; font-size: 17px; margin: 0 0 14px; } #rule output { font-weight: 700; } #rule input[type=range] { display: block; width: 100%; min-height: 40px; padding: 0; border: 0; background: none; accent-color: var(--seal); }
+#rule .check { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 0; font-size: 16px; } #rule .check input { width: 22px; height: 22px; min-height: 22px; flex: none; margin: 0; accent-color: var(--seal); } #rule .gap { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
+.verdict { font-size: 24px; line-height: 1.25; font-weight: 700; margin: 0 0 14px; text-wrap: balance; }
+#chart svg { display: block; width: 100%; height: auto; overflow: visible; } #chart text { font-size: 14px; fill: var(--ink); } #chart .n { font-weight: 700; } #chart .seg { stroke: var(--card); stroke-width: 2; } #chart .seg:hover { opacity: .8; }
+.m0 { fill: #c42a22; background: #c42a22; } .m1 { fill: #e09a00; background: #e09a00; } .m2 { fill: #4f63b8; background: #4f63b8; } .m3 { fill: #b9c0d3; background: #b9c0d3; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 10px 0 14px; font-size: 14px; } .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
