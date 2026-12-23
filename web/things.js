@@ -1,6 +1,7 @@
 // One page for every kind of thing. The list comes from charters/*.json, the answers from the machine's own C code.
 import { h, $, show, guard, time } from "/app.js";
 import { picture } from "/art.js";
+import { readText } from "/letter.js";
 import { answerOf, charters, daytime, LIFT, REASONS, whoCan } from "/charter.js";
 
 const [things, bytes] = await Promise.all([fetch("/api/things").then((r) => r.json()), fetch("/agent.wasm").then((r) => r.arrayBuffer())]), engine = await charters(bytes);
@@ -14,7 +15,10 @@ let line = null, asked = "";
 const mine = async (path, body) => { const r = await fetch(`/api/assistant${path}`, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(line && { "x-mohar-key": line.person }) }, ...(body && { body: JSON.stringify(body) }) }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
 function drawAsks(s) {
   const sig = JSON.stringify(s.asks); if (sig === asked) return; asked = sig;
-  show("#asked", s.asks.length ? s.asks.map((a) => h("li", {}, h("b", { class: a.state === "done" ? "ok" : a.state === "waiting" ? "warn" : "bad" }, a.state === "waiting" ? "It asks you" : a.state === "done" ? "Done" : "Refused"), ` ${a.do}${a.value !== null ? `, ${a.value}` : ""}. Its reason: “${a.words}”. `, a.state === "waiting" ? h("span", { class: "row" }, [["Yes", true], ["No", false]].map(([t, yes]) => h("button", { class: yes ? "" : "main", onclick: guard("#csay", async () => drawAsks(await mine(`/${line.id}/asks/${a.id}`, { yes }))) }, t))) : h("span", { class: "soft" }, a.answer))) : h("li", {}, "Nothing yet."));
+  const how = (a) => { const o = order(a.n); return a.value !== null && o?.unit ? `, ${a.value} ${o.unit}` : ""; }, words = (t) => readText(t).parts.map((p) => (p.hidden ? h("mark", { title: "You would not see this" }, p.t) : p.t));
+  show("#asked", s.asks.length ? s.asks.map((a) => a.state === "waiting"
+    ? h("li", { class: "asks" }, h("p", { class: "soft" }, `The ${low(c.name)} asks you:`), h("p", { class: "big" }, h("b", {}, `${a.do}${how(a)}?`)), h("p", { class: "row" }, [["No", false], ["Yes, do it", true]].map(([t, yes]) => h("button", { class: yes ? "" : "main", onclick: guard("#csay", async () => drawAsks(await mine(`/${line.id}/asks/${a.id}`, { yes }))) }, t))), h("p", { class: "soft" }, "The assistant says, and nobody checked it: “", words(a.words), "”"))
+    : h("li", {}, h("b", { class: a.state === "done" ? "ok" : "bad" }, a.state === "done" ? "Done" : "Refused"), ` ${a.do}${how(a)}. `, h("span", { class: "soft" }, `The machine: ${a.answer}. The assistant says: “`, words(a.words), "”"))) : h("li", {}, "Nothing yet."));
 }
 const hangUp = () => { line = null; asked = ""; $("#line").hidden = true; $("#connect").hidden = false; };
 $("#connect").onclick = guard("#csay", async () => { line = await mine("", { thing: c.id }); $("#csay").textContent = ""; $("#url").textContent = location.origin + line.path; $("#lbusy").checked = false; $("#lbusyt").textContent = `Right now ${c.busy}`; $("#line").hidden = false; $("#connect").hidden = true; drawAsks({ asks: [] }); });

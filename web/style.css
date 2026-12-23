@@ -2,7 +2,7 @@
 @font-face { font-family: Anek; src: url(/fonts/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F, U+20AC, U+2122, U+2212; }
 @font-face { font-family: Anek; src: url(/fonts/anek-devanagari.woff2) format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+20B9, U+25CC, U+A8E0-A8FF; }
 :root { color-scheme: light; --ink: #171b2e; --soft: #596079; --line: #d3d9e6; --paper: #f5f7fb; --card: #fff; --seal: #4f2ca3; --bad: #c42a22; --ok: #1f6b3a; --warn: #8a5a00; }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
 body { margin: 0; font: 16px/1.5 Anek, system-ui, "Noto Sans Devanagari", sans-serif; color: var(--ink); background: var(--paper); }
 main { max-width: 1280px; margin: 0 auto; padding: 16px; }
 main.narrow { max-width: 560px; }
