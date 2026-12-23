@@ -93,7 +93,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 **In the cloud** (`server/`, TypeScript)
 
 - A rules engine in plain code decides. The vault seals only decisions made by that engine.
-- Three steps, from mild to hard. **Block charging:** it keeps driving and will not charge, so nobody is stranded on the road. **Speed cap.** **Pause**, only once parked. Each needs two signatures and full notice.
+- Three steps, from mild to hard. **Block charging:** it keeps driving on the charge it has and will not charge. Nobody loses power at once, but the driver loses work when the battery is empty. **Speed cap.** **Pause**, only once parked. Each needs two signatures and full notice.
 - Rentals can be limited after 2 days late. On a loan, a speed cap needs 30 days, and a pause needs 60 days and a week of the speed cap first.
 - Fleet brake: at most a tenth of the fleet (or three batteries) can be limited in a day, and one button takes every planned limit back.
 - A dispute or a promise to pay lifts the limit and blocks new ones. A warning that cannot be delivered lifts the limit too. A battery with no network hears this only when the driver's phone carries the message to it.
@@ -196,7 +196,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 
 ## Limits you should know
 
-- All signing keys come from one master secret in this prototype, including the key meant to stay offline. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware module, a separate offline root key, and a guardian run by somebody else, such as an ombudsman or a drivers' union.
+- All signing keys come from one master secret in this prototype, including the key meant to stay offline. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware module, a separate offline root key, and a guardian that the lender does not control. The best model we found is an independent dispute-resolution body that sets the rules and hears appeals, with a separate trustee holding the key. We have asked nobody, and no law gives anyone this job.
 - A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.
 - The guardian checks that every battery gets the same firmware image. It does not check what is in the image.
 - If the guardian disappears, no new limit is possible. We chose that it fails towards the driver.

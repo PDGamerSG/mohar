@@ -1,7 +1,7 @@
 // The second key. A lender can only ask for a limit; this decides whether to add the signature the machine wants to see.
 // It believes the machine's own signed report, not the lender, and keeps its own count. Alone it can help a user, never limit one.
 // In this demo it runs in the same process as the lender's server, with its own master key and its own book. In real use
-// somebody else must run it: a drivers' union, an ombudsman, an insurer.
+// somebody else must run it: for example a dispute-resolution body for the rules and appeals, and a trustee that holds the key.
 import { createHmac, createPublicKey, hkdfSync, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
 import { KINDS, profileHash, type Profile } from "./agent.ts";
 import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type Action, type Check, type Limit, type Loan } from "./policy.ts";
