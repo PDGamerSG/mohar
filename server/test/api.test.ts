@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, createPublicKey, verify } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { after, before, test } from "node:test";
@@ -151,4 +151,18 @@ test("the technician's phone: finds work, carries sealed commands, counts a visi
   const visit = { id: "4f0f7a52-6d2b-4d43-9d2e-0d8a6a1b2c3d", pack: id, inspected: true, note: "Loose bolt", at: 1 };
   await lender("simulate", { online: true }); assert.deepEqual((await tech("/visits", visit)).json, { ok: true, again: false, cleared: true }); assert.equal((await tech("/visits", visit)).json.again, true);
   const qr = await s.app.request("/api/qr", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: `/app#room=${made.room}&pack=${id}&key=${key}` }) }); assert.match(await qr.text(), /<svg/);
+});
+
+test("public API: the same rules as the console, reasons with every answer, and a signed feed", async () => {
+  const made = (await call("/api/rooms", { body: {} })).json, v1 = (p: string, method = "GET", body?: unknown, key = made.apiKey) => s.app.request(`/api/v1${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
+  assert.equal((await v1("/machines", "GET", undefined, "x")).status, 401); assert.equal((await v1("/machines", "GET", undefined, `mohar_test_${room}_${made.apiKey.split("_").at(-1)}`)).status, 401, "a key opens its own fleet only");
+  const all = await (await v1("/machines")).json() as any; assert.equal(all.machines.length, 27); assert.doesNotMatch(JSON.stringify(all), /Ramesh|lat|token|logHead/);
+  assert.equal((await v1("/machines/DL-ER-0412/limit", "POST", {})).status, 400);
+  const yes = await v1("/machines/DL-ER-0412/limit", "POST", { type: "stop" }); assert.equal(yes.status, 200); assert.ok(((await yes.json()) as any).machine.stopAt > all.now);
+  const no = await v1("/machines/OXY-0301/limit", "POST", { type: "stop" }); assert.equal(no.status, 422); assert.equal(((await no.json()) as any).status, "refused");
+  assert.equal(((await (await v1("/machines/DL-ER-0412/limit", "DELETE")).json()) as any).machine.stopAt, null);
+  const feed = await v1("/events?after=0"), text = await feed.text(), page = JSON.parse(text), from = (h: string) => Buffer.from(feed.headers.get(h)!, "hex");
+  const key = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), from("mohar-public-key")]), format: "der", type: "spki" }); assert.equal(verify(null, Buffer.from(text), key, from("mohar-signature")), true);
+  assert.ok(page.events.some((e: any) => e.type === "request.refused" && e.machine === "OXY-0301" && e.data.failed.length)); assert.doesNotMatch(text, /"token"/);
+  await call(`/api/rooms/${made.room}/guardian/desk`, { key: made.guardianKey, body: { on: true } }); assert.equal((await v1("/machines/DL-ER-0412/limit", "POST", { type: "stop" })).status, 202);
 });

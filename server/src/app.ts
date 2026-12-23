@@ -12,13 +12,14 @@ import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
 import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
+import { apiKey, publicApi } from "./public-api.ts";
 import { selfTest } from "./selftest.ts";
 import { fleetCap, liveRules } from "./policy.ts";
 import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm", png: "image/png", webmanifest: "application/manifest+json" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
@@ -112,7 +113,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const r = attach(Room.create(id, trust));
     await r.save(db);
     // One visitor plays every part in the demo, so the visitor gets both links. In real use the lender would never see the guardian's.
-    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id) });
+    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id), apiKey: apiKey(vault, id) });
   });
   app.get("/api/rooms/:room/public", async (c) => c.json((await open(c.req.param("room"))).publicJson()));
 
@@ -243,6 +244,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post(`${G}/asks/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ agree: z.boolean(), why: z.string().trim().max(600).default("") })); return c.json(r.decideAsk(c.req.param("id"), b.agree, b.why)); });
   app.post(`${G}/appeals/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ favour: z.enum(["user", "lender"]), why: z.string().trim().min(3).max(600) })); return c.json(r.rule(c.req.param("id"), b.favour, b.why)); });
   app.get(`${G}/evidence/:pack`, async (c) => { const r = await deskRoom(c); return c.json(r.evidence(c.req.param("pack"))); });
+
+  app.route("/api/v1", publicApi({ vault, open, limit }));
 
   // ---- driver ----
   const D = "/api/rooms/:room/driver/:pack";
