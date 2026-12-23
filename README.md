@@ -2,13 +2,19 @@
 
 *Mohar (मोहर) is the Hindi word for an official seal.*
 
+**Nobody far away should be able to switch off your things all alone.**
+
+Doors, cars, pumps, meters and robots now take orders from far away: from companies, from strangers, and from AI assistants. Mohar puts the rules inside the thing itself. The thing checks who asks, whether a person was warned, and whether it is safe right now. If something is taken away from its user, somebody independent has to agree, and the user can object.
+
+It is one idea for many things (see `/things`), and we prove it in depth on one of them.
+
 In July 2026, people used a free phone app to switch off e-rickshaw batteries over Bluetooth while the vehicles were moving. The batteries obeyed anyone in range.
 
 Mohar makes a financed battery obey only sealed commands. The battery checks each seal itself, never cuts power while the vehicle is moving, and turns back on when the driver pays by UPI, even with no network.
 
 The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. If the company disappears, the battery keeps working.
 
-It started with e-rickshaw batteries, because that is where people were hurt. The same code guards a water pump, an electricity meter, an oxygen machine, and any machine a maker declares.
+The same code guards a water pump, an electricity meter, an oxygen machine, and any machine a maker declares. A second, more general guard decides about any order to any thing.
 
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
@@ -27,7 +33,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The home page is one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and the home page lists what is live and what is simulated.
+Open http://localhost:8787. The page `/things` shows the wide idea: 14 things, five kinds of orders, and your own AI assistant if you want. The home page is one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and the home page lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
