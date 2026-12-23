@@ -8,13 +8,19 @@ code, pre { font: 9pt/1.5 Menlo, monospace; } pre { background: #f5f7fb; padding
 figure { margin: 8pt 0 12pt; break-inside: avoid; } img, svg { width: 100%; } figure img { border: .6pt solid #ccd1e0; } figcaption { font-size: 9pt; color: #545b73; }
 .lead { font-size: 13pt; line-height: 1.45; margin: 10pt 0 12pt; } .pair { display: flex; gap: 14pt; break-inside: avoid; } .pair figure { width: 43%; }
 </style></head><body>
-<h1>Mohar</h1><p class="lead">A financed e-rickshaw battery that obeys only sealed commands, never cuts power while moving, and turns back on when the driver pays by UPI. Even the lender cannot stop it alone.</p>
+<h1>Mohar</h1><p class="lead">Nobody far away should be able to switch off your things all alone. Mohar puts the rules inside the thing itself: who may command it, when, with what warning, and who has to agree. We prove it in depth on a financed e-rickshaw battery.</p>
 <table><tr><th>Event</th><td>Baloon National Hackathon 2.0, Round 2. Theme: Smartify the Physical World</td></tr><tr><th>Live demo</th><td><a href="https://mohar.pallabdas.me">mohar.pallabdas.me</a></td></tr><tr><th>Source</th><td><a href="https://github.com/PDGamerSG/mohar">github.com/PDGamerSG/mohar</a></td></tr></table>
 <figure><img src="../images/story.png"><figcaption>The guided story at /story has eight steps. The drawing is an illustration; every answer beside it comes from the real battery code. All drivers, debts and vehicles are invented.</figcaption></figure>
 <h2>The problem</h2>
+<p>Doors, cars, pumps, meters and robots now take orders from far away: from companies, from strangers, and from AI assistants. The person who depends on the thing has no say at that moment. In 2025 researchers hid an order in a calendar invitation, and Google's assistant opened the windows and switched on the boiler in a test flat (<a href="https://sites.google.com/view/invitation-is-all-you-need/home">authors' page</a>). In spring 2026 nearly 1.93 lakh people in Uttar Pradesh waited more than two hours for power after they had paid for it, the state regulator found; the power company has appealed (<a href="https://knnindia.co.in/news/newsdetails/sectors/legal/uppcl-challenges-upercs-rs-718-lakh-penalty-over-power-restoration-delays-before-electricity-tribunal">KNN</a>).</p>
 <p>In July 2026, e-rickshaws in Ujjain, Bhopal and Delhi stopped mid-ride. A free phone app could connect over Bluetooth to batteries with no password or a factory password, and switch them off (<a href="https://www.businesstoday.in/india/story/why-e-rickshaws-are-suddenly-stopping-on-the-road-the-chinese-bat-bms-app-behind-it-540746-2026-07-03">Business Today</a>).</p>
 <p>Lenders also want a way to switch off a battery when rent is not paid. If that switch is as open as the Bluetooth one, every financed driver carries the same risk. Three things must hold together: only the right party can command the battery, nobody is ever stopped in traffic, and a driver who pays gets power back even without a network.</p>
 <h2>The solution</h2>
+<p>A maker lists the orders of a machine once, in a small file called a charter. Each order has one of five kinds, and the machine's own C code keeps to them, whoever holds the keys.</p>
+<table><tr><th>Safe</th><td>Makes things safer. Always works, at once, for the user too.</td></tr><tr><th>Plain</th><td>One signature, inside the limits.</td></tr><tr><th>Risky</th><td>Could hurt somebody now. A person who is there says yes on their own phone.</td></tr><tr><th>Takes away</th><td>The owner and an independent guardian sign, with a reason, two days ahead. Never while it is in use.</td></tr><tr><th>Never</th><td>Nobody, with any signature.</td></tr></table>
+<p>An AI assistant has a key of its own. It can ask. It can never confirm and never take a machine away, so a tricked assistant is only a tricked asker. The page <a href="https://mohar.pallabdas.me/things">/things</a> shows 14 simulated things, and lets a visitor connect their own assistant and try.</p>
+<figure><img src="../images/things.png"><figcaption>/things: each answer in the table comes from asking the machine's own code in the browser.</figcaption></figure>
+<h3>In depth: a battery on credit</h3>
 <p>Each battery runs a small agent that checks a digital signature on every command. The lender, the network and the driver's phone only carry the command. None of them can forge or change it.</p>
 <p>A genuine key can be stolen or misused as well. So a limit also needs a second signature from an independent guardian, and the battery itself refuses any limit without 48 hours' notice or inside time already paid for. For consumer vehicles, Nevada law already asks lenders for that notice; Mohar makes the battery enforce it, even against the lender's own key.</p>
 <svg viewBox="0 0 700 118" font-family="Helvetica Neue, Arial" font-size="11"><g fill="#f5f7fb" stroke="#4f2ca3"><rect x="1" y="20" width="118" height="62"/><rect x="146" y="20" width="118" height="62"/><rect x="291" y="20" width="118" height="62"/><rect x="436" y="20" width="118" height="62"/><rect x="581" y="20" width="118" height="62"/></g><g stroke="#4f2ca3" stroke-width="1.5"><path d="M119 51h24M264 51h24M409 51h24M554 51h24"/></g><g fill="#4f2ca3"><path d="M146 51l-7-4v8zM291 51l-7-4v8zM436 51l-7-4v8zM581 51l-7-4v8z"/></g><g text-anchor="middle" fill="#1c2030"><g font-weight="bold"><text x="60" y="44">Request</text><text x="205" y="44">Rules engine</text><text x="350" y="44">Vault + guardian</text><text x="495" y="44">Any carrier</text><text x="640" y="44">Battery agent</text></g><text x="60" y="62">lender or payment</text><text x="205" y="62">plain code decides</text><text x="350" y="62">two seals for a limit</text><text x="495" y="62">MQTT or phone</text><text x="640" y="62">checks everything</text><text x="698" y="104" fill="#4f2ca3" text-anchor="end">Power goes off only after two minutes parked</text></g></svg>
@@ -32,6 +38,9 @@ figure { margin: 8pt 0 12pt; break-inside: avoid; } img, svg { width: 100%; } fi
 <tr><th>Cash with proof</th><td>An agent's visit is announced with a code. The driver is credited when the receipt is made. Receipts and the fully paid certificate are signed, and a changed amount shows as forged.</td></tr>
 <tr><th>Simple phones</th><td>One word by text message, in Hindi or English, to pay, ask or appeal. The page /sms plays the phone; no message gateway is connected.</td></tr>
 <tr><th>Financing day</th><td>No money moves before the battery signed a fresh number, the driver agreed on their own phone, and a second person approved.</td></tr>
+<tr><th>Money stuck at a bank</th><td>The driver gives the bank's 12-digit reference. No limit can start while the bank looks for it, for at most five days. A claim credits nothing; the bank's answer does. The bank is simulated.</td></tr>
+<tr><th>Stolen machine</th><td>One case for the driver, the police, the insurer and the lender. Station scans join it, and anybody who asks the battery reads that it was reported stolen. A report stops nothing and blocks no limit.</td></tr>
+<tr><th>Complaints register</th><td>Every open case with its owner and date, read from what happened. The lender and the guardian open the same list.</td></tr>
 <tr><th>Rule simulator</th><td>Shows whom a stop rule would hit in an invented fleet: people who had paid, or were using the machine.</td></tr>
 <tr><th>Phone app</th><td>For the user and the technician. It opens without a network and keeps codes, sealed commands and appeals.</td></tr>
 <tr><th>API</th><td>A lender's own software asks for a stop and gets every reason back. The event feed is signed.</td></tr>
@@ -41,7 +50,7 @@ figure { margin: 8pt 0 12pt; break-inside: avoid; } img, svg { width: 100%; } fi
 <tr><th>Rules with notice</th><td>Every limit needs at least 48 hours' notice. On a loan, a speed cap must run for a week before any pause. At most a tenth of the fleet, or three batteries, can be limited in a day.</td></tr>
 <tr><th>Fair to the driver</th><td>An appeal lifts the limit and blocks new ones. A late or wrong limit credits ₹250 for each started hour. The lender sees only a rough place unless a removal alarm is active.</td></tr>
 <tr><th>Voice in Hindi</th><td>Notices are read aloud. A driver can say when they will pay; Claude reads the date and amount, the driver confirms, and the rules decide. Nine more languages are machine translated.</td></tr>
-<tr><th>Safe firmware rollout</th><td>One battery, then four, then the rest. A bad version is undone and the rollout stops itself.</td></tr>
+<tr><th>Safe firmware rollout</th><td>One battery, then four, then groups at most ten times bigger. A bad version is undone and the rollout stops itself.</td></tr>
 <tr><th>Heat alarm</th><td>At 60 °C, or 10 °C in a minute, the driver is warned and charging is refused.</td></tr>
 <tr><th>Machine passport</th><td>A buyer's browser asks the machine to sign a fresh random number. A copied label cannot.</td></tr>
 <tr><th>Evidence anyone can check</th><td>A lender's file is checked in the browser or offline. A changed, missing or hidden entry is found, and so is a command the lender did not show.</td></tr>
@@ -50,6 +59,7 @@ figure { margin: 8pt 0 12pt; break-inside: avoid; } img, svg { width: 100%; } fi
 <h2>How it is built</h2>
 <table><tr><th>Part</th><th>Technology</th><th>Folder</th></tr>
 <tr><td>Battery agent</td><td>C99, 1,024 bytes of state. One source for ESP32, WebAssembly and native tests</td><td><code>firmware/</code></td></tr>
+<tr><td>Charter: any order to any thing</td><td>C99, not run on a chip yet. One JSON file for each thing</td><td><code>firmware/src/mohar_charter.c</code>, <code>charters/</code></td></tr>
 <tr><td>Rules, vault, guardian, API</td><td>TypeScript on Node 24, Hono</td><td><code>server/</code></td></tr>
 <tr><td>Storage</td><td>Postgres. An embedded Postgres for local runs</td><td><code>server/src/store.ts</code></td></tr>
 <tr><td>Attack patterns</td><td>Neo4j, or the same queries in memory. The live site uses memory</td><td><code>server/src/graph.ts</code></td></tr>
@@ -76,6 +86,7 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td><code>GET /api/passport/:room/:pack</code></td><td>Signed battery record, open to all</td></tr>
 <tr><td><code>GET /api/rooms/:room/evidence/:pack</code></td><td>Evidence file</td></tr>
 <tr><td><code>GET /api/v1/machines</code>, <code>POST /api/v1/machines/:id/limit</code>, <code>GET /api/v1/events</code></td><td>Public API with a test key</td></tr>
+<tr><td><code>GET /api/things</code>, <code>/mcp/:id</code></td><td>The things and their charters, and the address for your own AI assistant</td></tr>
 <tr><td><code>POST /api/rooms/:room/machines</code></td><td>Declare a new machine type</td></tr>
 <tr><td><code>GET /api/selftest</code></td><td>Attacks the agent and reports the result</td></tr></table>
 <h2>Test results</h2>
@@ -83,8 +94,9 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td>Attack run, 15 kinds of attack</td><td>30,000 commands sent, 0 got through</td></tr>
 <tr><td>Hostile commands, native C tests</td><td>4,200 sent, 0 accepted</td></tr>
 <tr><td>Genuine commands, native C tests</td><td>1,200 sent, 1,200 accepted</td></tr>
+<tr><td>Hostile orders to a charter, native C tests</td><td>4,000 sent, 0 obeyed. 1,000 of 1,000 proper ones obeyed</td></tr>
 <tr><td>Random simulated rides with a stop due</td><td>2,000 rides, 0 cuts while moving</td></tr>
-<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>90 of 90 passed</td></tr>
+<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>100 of 100 passed</td></tr>
 </table>
 <p>We wrote these software tests ourselves. They are not a safety certificate.</p>
 <h2>What is real and what is simulated</h2>
@@ -95,11 +107,11 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td>Claude, Sarvam and Gnani on the live site</td><td>Running a new firmware image. It is checked, staged and undone, not executed</td></tr></table>
 <p>The ESP32 sketch compiles, and the battery's C test suite passes on an emulated ESP32 (QEMU) in continuous integration. The sketch, with its Bluetooth, sensor and relay, has not run on a real board yet, so the time to check a signature is unknown.</p>
 <h2>Known limits</h2>
-<ul><li>All signing keys come from one master secret in this prototype. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware key store, a separate offline root key, and a guardian run by somebody else.</li><li>A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.</li><li>Someone with tools can rewire the cells around any electronic switch. Mohar can raise an alarm, not prevent it.</li><li>Whether a lender may limit a vehicle someone lives on is not settled law. RBI's 2026 directions cover phones, tablets and laptops, not vehicles; we use them only as a benchmark.</li><li>AIS-156 Amendment 5 (18 August 2026) adds seven tests for wireless links to a battery controller. Our self-test covers five of them at message level. Discovery needs a radio. Battery data needs a login and is encrypted, but only in simulation so far. We claim no compliance.</li></ul>
+<ul><li>The charter cannot stop a maker who writes bad code into the machine, bring back a cloud service that was shut down, or replace a stop button on the machine itself. We leave out medicine doses and cameras on purpose.</li><li>Two lenders do not see each other, so both could finance the same battery. That needs a shared register of serial numbers.</li><li>All signing keys come from one master secret in this prototype. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware key store, a separate offline root key, and a guardian run by somebody else.</li><li>A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.</li><li>Someone with tools can rewire the cells around any electronic switch. Mohar can raise an alarm, not prevent it.</li><li>Whether a lender may limit a vehicle someone lives on is not settled law. RBI's 2026 directions cover phones, tablets and laptops, not vehicles; we use them only as a benchmark.</li><li>AIS-156 Amendment 5 (18 August 2026) adds seven tests for wireless links to a battery controller. Our self-test covers five of them at message level. Discovery needs a radio. Battery data needs a login and is encrypted, but only in simulation so far. We claim no compliance.</li></ul>
 <h2>Next steps</h2>
 <ul><li>Run the agent on a real board and measure how long a signature check takes.</li><li>Complete one UPI payment in Razorpay test mode and one real phone call in Hindi.</li><li>Find an outside organisation to act as guardian.</li></ul>
 <h2>Disclosures</h2>
 <p><b>Made before Round 2:</b> the concept, the Round 1 deck, and a small JavaScript model of the battery logic dated 19 December 2026. None of that code is in the repository.</p>
-<p><b>Open source:</b> Monocypher 4.0.2 (BSD-2-Clause or CC0), Hono, MQTT.js, node-postgres, node-qrcode and Zod (MIT), PGlite, the Neo4j driver and the Anthropic SDK (Apache-2.0), Arduino-ESP32 and PubSubClient for the sketch, Aedes for tests, the Anek font by Ek Type (SIL Open Font Licence).</p>
+<p><b>Open source:</b> Monocypher 4.0.2 (BSD-2-Clause or CC0), Hono, MQTT.js, node-postgres, node-qrcode and Zod (MIT), the Model Context Protocol server package, PGlite, the Neo4j driver and the Anthropic SDK (Apache-2.0), Arduino-ESP32 and PubSubClient for the sketch, Aedes for tests, the Anek font by Ek Type (SIL Open Font Licence).</p>
 <p><b>Services:</b> Claude, Sarvam, Gnani, Render, the public EMQX broker. Optional: Neo4j, Razorpay test mode.</p>
 </body></html>
