@@ -16,8 +16,8 @@ import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
-const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2" };
+const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", glb: "model/gltf-binary", webp: "image/webp" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
 export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
@@ -87,7 +87,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
   for (const [path, file] of Object.entries(PAGES))
-    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": file.endsWith("woff2") ? "public, max-age=604800" : "no-cache" }));
+    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": /\.(woff2|glb|webp)$/.test(file) ? "public, max-age=604800" : "no-cache" }));
 
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
   app.get("/api/capabilities", (c) => c.json({

@@ -1,0 +1,2 @@
+/** Makes one element. Text goes in as text, never as HTML. app.js has the same helper, but it also reloads the page when the "#" part changes, and this page uses "#" to move between chapters. */
+export const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v); e.append(...kids.flat().filter((x) => x != null && x !== false && x !== "")); return e; };
