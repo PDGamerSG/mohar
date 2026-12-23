@@ -3,6 +3,7 @@
 #include "monocypher.h"
 #include "mohar_agent.h"
 #include "mohar_login.h"
+#include "mohar_charter.h"
 
 #define SLOTS 8192
 static mohar_pack packs[SLOTS];
@@ -92,3 +93,26 @@ X("event") int w_event(int i, uint32_t seq) {
   memcpy(io, &p->events[(seq - 1) % MOHAR_EVENTS], sizeof(mohar_event));
   return 1;
 }
+
+/* Charters: the same guard for any machine and any order. A few at a time, for the page and for the assistant's gateway. */
+#define CHARTERS 256
+static mohar_charter charters[CHARTERS];
+static uint32_t read_rules(const uint8_t *b, uint32_t count, mohar_rule *r) {
+  uint32_t i, v[8];
+  if (count > MOHAR_RULES) return count;
+  for (i = 0; i < count; i++) {
+    memcpy(v, b + 32 * i, sizeof v);
+    r[i].number = (uint8_t)v[0]; r[i].kind = (uint8_t)v[1]; r[i].who = (uint8_t)v[2]; r[i].idle = v[3] != 0;
+    r[i].low = (int32_t)v[4]; r[i].high = (int32_t)v[5]; r[i].gap = v[6]; r[i].notice = v[7];
+  }
+  return count;
+}
+X("charters") int w_charters(void) { return CHARTERS; }
+/* io: rules, eight u32 each: number, kind, who, idle, low, high, gap, notice */
+X("charter_fault") int w_charter_fault(uint32_t count) { mohar_rule r[MOHAR_RULES] = {0}; count = read_rules(io, count, r); return mohar_charter_fault(r, count); }
+/* io: id[16] keys[128] device_seed[32] rules */
+X("charter_init") int w_charter_init(int i, uint32_t count, uint32_t now) { mohar_rule r[MOHAR_RULES] = {0}; count = read_rules(io + 176, count, r); return mohar_charter_init(&charters[i], io, io + 16, io + 144, r, count, now); }
+X("order") int w_order(int i, uint32_t size, uint32_t now) { return mohar_order(&charters[i], io, size, now); }
+X("charter_tick") uint32_t w_charter_tick(int i, int busy, int ok, uint32_t now) { return mohar_charter_tick(&charters[i], busy, ok, now); }
+/* io: report[94] signature[64] */
+X("charter_report") void w_charter_report(int i) { mohar_charter_report(&charters[i], io, io + MOHAR_CHARTER_REPORT); }

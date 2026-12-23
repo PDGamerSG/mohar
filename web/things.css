@@ -1,0 +1,14 @@
+.lede { max-width: 66ch; font-size: 18px; margin: 0 0 14px; }
+#shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 0 0 16px; }
+#shelf button { padding: 0 0 8px; overflow: hidden; border-color: var(--line); font-weight: 600; font-size: 15px; line-height: 1.2; display: flex; flex-direction: column; gap: 6px; } #shelf .pic { max-height: 78px; }
+#shelf [aria-pressed="true"] { border-color: var(--seal); box-shadow: 0 0 0 2px var(--seal); color: var(--seal); }
+.thing { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; } @media (max-width: 860px) { .thing { grid-template-columns: minmax(0, 1fr); } }
+#card h2 { font-size: 26px; font-weight: 750; margin: 0 0 4px; } #card .in p { margin: 0 0 6px; max-width: 60ch; }
+#ask label { display: grid; gap: 4px; font-weight: 600; margin: 0 0 10px; } #ask select, #ask input[type=number] { width: 100%; font-weight: 400; } #ask [hidden] { display: none; } #ask .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 400; } .check input { width: 22px; height: 22px; min-height: 22px; accent-color: var(--seal); margin: 0; flex: none; }
+#answer { min-height: 150px; padding-top: 6px; } #answer p { margin: 6px 0; } .stamp.bad { color: var(--bad); }
+.rules { max-height: none; } .rules td, .rules th { padding: 8px; } .rules td:first-child { font-weight: 600; min-width: 190px; } .rules td button { width: 100%; min-width: 118px; text-align: left; border-color: var(--line); font-size: 15px; line-height: 1.25; } .rules .yes { color: var(--ok); font-weight: 600; } .rules .some { color: var(--warn); font-weight: 600; } .rules .no { color: var(--soft); }
+#trick blockquote { margin: 0 0 10px; padding: 12px 16px; background: #eef1f8; border-radius: 4px; font-size: 18px; max-width: 62ch; }
+@media (max-width: 760px) { #shelf { grid-template-columns: repeat(3, minmax(0, 1fr)); } #shelf button { font-size: 14px; } }
+#answers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 14px; } #answers:empty { display: none; } #answers div { box-shadow: 0 0 0 1px var(--line); border-radius: 4px; overflow: hidden; } #answers .pic { max-height: 96px; } #answers p { margin: 0; padding: 8px 12px 10px; } #answers b { display: block; }
+/* the pictures */
+.mach .red { fill: #c22a5a; } .mach .grn { fill: var(--green); } .mach .yel { fill: var(--marigold); } .mach .glass { fill: #a9cbe6; } .mach .pole { stroke: #59617f; stroke-width: 12; fill: none; stroke-linecap: round; stroke-linejoin: round; } .mach .cable { stroke: #1c2030; stroke-width: 5; fill: none; } .mach .fire { fill: #2f8fd6; } .mach .tyre { fill: #1c2030; stroke: #8b93b5; stroke-width: 5; }

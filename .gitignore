@@ -16,3 +16,4 @@ firmware/esp32/board_test/src/
 __pycache__/
 firmware/test/minimal_host
 firmware/test/login_test
+firmware/test/charter_test
