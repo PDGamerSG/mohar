@@ -4,6 +4,7 @@ export const BATT = `<rect x="-66" y="-68" width="62" height="32" rx="4"/><path 
 export const MACHINES = {
   pump: `<path class="field" d="M-120 0q30-26 60 0 30-26 60 0 30-26 60 0 30-26 60 0v14h-240z"/><path class="panel2" d="M-104-70l70-34 22 40-70 34z"/><path class="ln" d="M-58-44v44"/><path class="metal" d="M14 0v-66h34v-14h40v18H62V0z"/><path class="water" d="M84-62q16 6 16 60"/>`,
   meter: `<path class="wall" d="M-86 0v-96L0-150l86 54V0z"/><rect class="case" x="-36" y="-92" width="72" height="76" rx="6"/><rect class="lcd" x="-26" y="-82" width="52" height="24"/><circle class="dial" cy="-36" r="11"/>`,
+  custom: `<rect class="case" x="-70" y="-110" width="140" height="110" rx="6"/><rect class="lcd" x="-54" y="-94" width="64" height="30"/><circle class="dial" cx="42" cy="-79" r="13"/><path class="ln" d="M-54-44h108M-54-26h108"/>`,
   care: `<path class="bed" d="M-110 0v-86h10v44H60v42H50v-22h-150V0z"/><path class="sheet" d="M-62-42q8-24 40-22l82 6v16z"/><circle class="skin" cx="-78" cy="-56" r="13"/><rect class="case" x="74" y="-78" width="40" height="78" rx="6"/><path class="tube" d="M74-60Q20-120-70-58"/><circle class="dial" cx="94" cy="-56" r="9"/>`,
 };
 /** A small picture of one machine in its present state. */

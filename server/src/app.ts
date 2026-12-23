@@ -7,17 +7,20 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { advisorReady, ask, readPromise } from "./advisor.ts";
 import type { Graph } from "./graph.ts";
-import type { Guardian } from "./guardian.ts";
+import { REASONS, type Guardian } from "./guardian.ts";
 import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
+import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
+import { apiKey, publicApi } from "./public-api.ts";
 import { selfTest } from "./selftest.ts";
+import { fleetCap, liveRules } from "./policy.ts";
 import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
-const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm", png: "image/png", webmanifest: "application/manifest+json" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
 export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
@@ -73,6 +76,12 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     return { room: await open(id), pack };
   };
 
+  const deskRoom = async (c: Context) => {
+    const id = c.req.param("room")!;
+    if (!guardian.checkDesk(id, c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Guardian link needed." });
+    return open(id);
+  };
+
   app.onError((e, c) => {
     if (e instanceof RoomError) return c.json({ error: e.message }, e.status as 400);
     if (e instanceof HTTPException) return c.json({ error: e.message }, e.status);
@@ -87,7 +96,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
   for (const [path, file] of Object.entries(PAGES))
-    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": file.endsWith("woff2") ? "public, max-age=604800" : "no-cache" }));
+    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".").at(-1)!]!, "Cache-Control": file.endsWith("woff2") ? "public, max-age=604800" : "no-cache" }));
 
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
   app.get("/api/capabilities", (c) => c.json({
@@ -103,7 +112,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const abc = "abcdefghijkmnpqrstuvwxyz23456789", id = [...randomBytes(10)].map((b) => abc[b % 32]).join("");
     const r = attach(Room.create(id, trust));
     await r.save(db);
-    return c.json({ room: id, consoleKey: vault.linkKey(id, "console") });
+    // One visitor plays every part in the demo, so the visitor gets both links. In real use the lender would never see the guardian's.
+    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id), apiKey: apiKey(vault, id) });
   });
   app.get("/api/rooms/:room/public", async (c) => c.json((await open(c.req.param("room"))).publicJson()));
 
@@ -145,10 +155,11 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       case "pause": return c.json(r.restrict(id, "SCHEDULE_PAUSE"));
       case "limp": return c.json(r.restrict(id, "LIMP"));
       case "lift": return c.json(r.lift(id, "Lender lifted the limit."));
-      case "close-dispute": return c.json(r.dispute(id, false, "lender", (await body(c, z.object({ driverRight: z.boolean().default(false) }))).driverRight));
+      case "answer-appeal": return c.json(r.answerAppeal(id, (await body(c, z.object({ words: z.string().trim().min(3).max(600) }))).words));
       case "clear-tamper": return c.json(r.clearTamper(id, (await body(c, z.object({ inspected: z.boolean() }))).inspected));
       case "tamper": r.tamper(id); return c.json({ ok: true });
       case "scan": { const b = await body(c, z.object({ station: z.string(), copy: z.boolean().default(false) })); return c.json(await r.scan(id, b.station, b.copy)); }
+      case "technician-link": return c.json({ key: vault.linkKey(r.id, "technician") });
       case "driver-link": return c.json({ key: vault.linkKey(r.id, `driver/${id}`) });
       case "simulate": {
         const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park", "jam"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional(), overheat: z.boolean().optional() }));
@@ -168,6 +179,16 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post("/api/rooms/:room/rollout", async (c) => { const r = await consoleRoom(c); return c.json(r.startRollout((await body(c, z.object({ kind: z.enum(["good", "crashes", "tampered"]) }))).kind)); });
   app.post("/api/rooms/:room/drill", async (c) => { const r = await consoleRoom(c); limit(`drill:${r.id}`, 6, 60_000); return c.json(r.drill()); });
   app.post("/api/rooms/:room/company-gone", async (c) => c.json((await consoleRoom(c)).companyGone()));
+  // ---- a maker's own machine: a safety profile, checked by the same C code that later enforces it ----
+  const count = z.number().int().min(0).max(0x7fff_ffff);
+  const PROFILE = z.object({ busyActivity: count, busyMa: count, rest: count, restInUse: count, open: count, close: count, notice: count, workdays: z.boolean(), mayLimit: z.boolean() }) satisfies z.ZodType<Profile>;
+  app.get("/api/rules", (c) => c.json({ ...liveRules(), brake: fleetCap(500), hours: PROFILES.battery }));
+  app.get("/api/profiles", (c) => c.json(PROFILES));
+  app.post("/api/profiles/check", async (c) => { limit(`profile:${ip(c)}`, 120, 60_000); const fault = profileFault(await body(c, PROFILE)); return c.json({ ok: !fault, why: FAULTS[fault] }); });
+  app.post("/api/rooms/:room/machines", async (c) => {
+    const r = await consoleRoom(c), b = await body(c, z.object({ title: z.string().trim().min(2).max(40), busyWord: z.string().trim().min(2).max(40), profile: PROFILE }));
+    return c.json(r.addCustom(b));
+  });
   app.post("/api/rooms/:room/devices", async (c) => {
     const r = await consoleRoom(c);
     if (!link) throw new HTTPException(503, { message: "No MQTT broker is configured on this server." });
@@ -197,18 +218,40 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     if (voiceProviders().length) paidCall(c, "say", 20, Number(process.env.SPEECH_PER_DAY ?? 600));
     return c.json({ text: n.text, lang: n.lang, speech: await say(n.text, n.lang) });
   });
-  app.get("/api/qr", async (c) => {
-    const p = c.req.query("path") ?? "/";
+  const qr = async (c: Context, p: string) => {
     if (!/^\/[\w\-/?=&#.%]*$/.test(p) || p.startsWith("//")) throw new HTTPException(400, { message: "Only links to this site." });
     const origin = process.env.PUBLIC_URL ?? process.env.RENDER_EXTERNAL_URL ?? new URL(c.req.url).origin;
     return c.body(await QRCode.toString(origin + p, { type: "svg", margin: 1 }), 200, { "Content-Type": "image/svg+xml" });
-  });
+  };
+  app.get("/api/qr", (c) => qr(c, c.req.query("path") ?? "/"));
+  // A link with a key goes in the body, so the key never lands in a server log.
+  app.post("/api/qr", async (c) => qr(c, (await body(c, z.object({ path: z.string().max(300) }))).path));
+
+  // ---- the technician's phone: finds work, carries sealed commands, and cannot limit anything ----
+  const T = "/api/rooms/:room/technician";
+  const techRoom = async (c: Context) => {
+    const id = c.req.param("room")!;
+    if (!vault.checkLink(id, "technician", c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Technician link needed." });
+    return open(id);
+  };
+  app.get(T, async (c) => c.json((await techRoom(c)).workJson()));
+  app.post(`${T}/visits`, async (c) => { const r = await techRoom(c), b = await body(c, z.object({ id: z.uuid(), pack: z.string().max(16), inspected: z.boolean(), note: z.string().trim().max(600).default(""), at: z.number().int() })); return c.json(r.visit(b)); });
+
+  // ---- the guardian's desk: its own link, which the lender's key does not open ----
+  const G = "/api/rooms/:room/guardian";
+  app.get(G, async (c) => c.json((await deskRoom(c)).deskJson()));
+  app.post(`${G}/desk`, async (c) => { const r = await deskRoom(c); r.setDesk((await body(c, z.object({ on: z.boolean() }))).on); return c.json(r.deskJson()); });
+  app.post(`${G}/asks/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ agree: z.boolean(), why: z.string().trim().max(600).default("") })); return c.json(r.decideAsk(c.req.param("id"), b.agree, b.why)); });
+  app.post(`${G}/appeals/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ favour: z.enum(["user", "lender"]), why: z.string().trim().min(3).max(600) })); return c.json(r.rule(c.req.param("id"), b.favour, b.why)); });
+  app.get(`${G}/evidence/:pack`, async (c) => { const r = await deskRoom(c); return c.json(r.evidence(c.req.param("pack"))); });
+
+  app.route("/api/v1", publicApi({ vault, open, limit }));
 
   // ---- driver ----
   const D = "/api/rooms/:room/driver/:pack";
   app.get(D, async (c) => {
     const { room, pack } = await driverRoom(c), p = room.packJson(room.get(pack));
-    const explain = room.explain(pack), tongue = c.req.query("tongue") ?? "";
+    const want = c.req.query("lang"), explain = room.explain(pack, want === "hi" || want === "en" ? want : undefined), tongue = c.req.query("tongue") ?? "";
     let spoken: string | null = null;
     if (TONGUES[tongue]) { if (!translated(explain.en, tongue)) paidCall(c, "translate", 20, Number(process.env.SPEECH_PER_DAY ?? 600)); spoken = await translate(explain.en, tongue); }
     return c.json({ now: room.now, pack: p, explain: spoken ? { ...explain, text: spoken, lang: tongue, machine: true } : explain, notices: room.notices.filter((n) => n.pack === pack && n.delivered).slice(-5).reverse(), codes: room.openCodes(pack), provider: payments.provider, razorpayKey: payments.publicKey });
@@ -239,7 +282,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
   app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
-  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); room.dispute(pack, true, "driver"); return c.json({ ok: true }); });
+  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); const b = await body(c, z.object({ reason: z.enum(REASONS).default("other"), words: z.string().trim().max(600).default("") })), a = room.appeal(pack, b.reason, b.words); return c.json({ ok: true, protects: a.protects }); });
   app.post(`${D}/medical`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.medical(pack)); });
   // The driver holds the same proof as the lender, and does not have to ask the lender for it.
   app.get(`${D}/evidence`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.evidence(pack), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${room.get(pack).id}.json"` }); });

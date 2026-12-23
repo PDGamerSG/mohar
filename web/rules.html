@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Try a rule first | Mohar</title><meta name="description" content="Replay a stop rule over an invented fleet before it touches a real person."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"><link rel="stylesheet" href="/rules.css"></head><body>
+<header class="top"><a class="home" href="/">Mohar</a><span>Rule simulator</span></header>
+<main><h1>Try a rule before it touches a person</h1>
+<p class="lede">Change the rule and see whom it would stop. The fleet is invented: 500 drivers who pay daily rent for 60 days. Use the numbers to compare rules, not to predict real payments.</p>
+<div class="sim"><form id="rule">
+<label>Stop after <output id="o-late"></output> late<input type="range" name="late" min="1" max="30" step="1"></label>
+<label>Give <output id="o-notice"></output> notice<input type="range" name="notice" min="0" max="168" step="12"></label>
+<label class="check"><input type="checkbox" name="waits"> The machine waits until nobody is using it</label>
+<label class="check"><input type="checkbox" name="day"> Only between 10 am and 5 pm</label>
+<label class="check"><input type="checkbox" name="knows"> The machine keeps its own count of paid time</label>
+<label class="check"><input type="checkbox" name="brake"> At most a tenth of the fleet in a day</label>
+<label class="check gap"><input type="checkbox" name="outage"> Add a bad week: payment records stand still for four days</label>
+<div class="row"><button type="button" id="harsh">A harsh rule</button><button type="button" id="ours">Mohar's rule</button></div></form>
+<section aria-live="polite"><p class="verdict" id="verdict"></p><div id="chart"></div><div class="scroll"><table><thead><tr><th></th><th>Your rule</th><th>Mohar's rule</th></tr></thead><tbody id="table"></tbody></table></div>
+<p class="soft">A stop is counted once, under the worst thing about it. Mohar's rule here is the one for daily rentals, read from the live rules engine. In the product a stop also needs the guardian's signature, which is not simulated.</p></section></div>
+</main><script type="module" src="/rules.js"></script></body></html>

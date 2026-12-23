@@ -42,7 +42,7 @@ test("a pause is lifted when a warning cannot reach the driver", () => {
 });
 
 test("a dispute lifts the pause and blocks a new one", () => {
-  const r = room(); r.restrict(R, "SCHEDULE_PAUSE"); r.dispute(R, true, "driver");
+  const r = room(); r.restrict(R, "SCHEDULE_PAUSE"); r.appeal(R, "paid", "I paid on Monday");
   assert.equal(r.view(r.get(R))!.pauseAt, 0);
   assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false);
 });

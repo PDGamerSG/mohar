@@ -1,7 +1,7 @@
 // Attacks a fresh battery agent on request and reports what happened. Protocol level only: no radio is involved.
 // The areas follow the press description of the wireless BMS test in AIS-156 Amendment 5. This is not a certification.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { PackAgent, RESULTS } from "./agent.ts";
+import { PackAgent, PROFILES, RESULTS } from "./agent.ts";
 import { Guardian, newBook } from "./guardian.ts";
 import { cancel, DAY, NOTICE, payment, restrict, rotate, update, type Decision, type Loan } from "./policy.ts";
 import type { Vault } from "./vault.ts";
@@ -16,7 +16,7 @@ export function selfTest(vault: Vault, rounds = 100) {
   const seal = (d: Decision, o = {}) => vault.seal(room, d, { counter: 1, issued: now, expires: now + 600, ...o });
   /** Adds the guardian's genuine second signature. For a limit it has to see a late battery first. */
   const both = (token: Buffer, who = id) => {
-    const book = newBook(); reset(now - 3 * DAY, who); guardian.enrol(book, who, pack.deviceKey(), "battery", "rental");
+    const book = newBook(); reset(now - 3 * DAY, who); guardian.enrol(book, who, pack.deviceKey(), PROFILES.battery, "rental");
     const g = guardian.cosign(room, book, token, pack.status(), now);
     if (!g.token) throw new Error(`the guardian refused a genuine command: ${g.checks.find((c) => !c.ok)?.rule}`);
     return g.token;

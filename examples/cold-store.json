@@ -1,0 +1,5 @@
+{
+  "title": "Cold store",
+  "busyWord": "goods inside",
+  "profile": { "busyActivity": 10, "busyMa": 2000, "rest": 900, "restInUse": 0, "open": 39600, "close": 57600, "notice": 259200, "workdays": true, "mayLimit": true }
+}

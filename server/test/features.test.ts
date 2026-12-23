@@ -86,11 +86,11 @@ test("a backup code typed late is not the lender's delay", () => {
   assert.equal(r.code(S, p.codes[0]!).accepted, true); assert.equal(r.get(S).compensation, 0);
 });
 
-test("a dispute the driver wins pays for the hours lost, once", () => {
-  const r = room(); r.advance(300); r.advance(5 * HOUR); r.dispute(S, true, "driver"); r.advance(DAY); r.dispute(S, true, "driver");
-  const won = r.dispute(S, false, "lender", true).compensation;
-  assert.equal(won, Math.ceil((r.now - r.get(S).offSince!) / HOUR) * COMPENSATION, "from the moment it went off until the dispute was closed");
-  assert.equal(r.dispute(S, false, "lender", true).compensation, 0);
+test("an appeal the user wins pays for the hours lost, once", () => {
+  const r = room(); r.advance(300); r.advance(5 * HOUR); const a = r.appeal(S, "paid", "Paid in cash"); r.advance(DAY); assert.equal(r.appeal(S), a, "asking again is the same appeal");
+  const won = r.rule(a.id, "user", "The receipt is genuine.").compensation;
+  assert.equal(won, Math.ceil((r.now - r.get(S).offSince!) / HOUR) * COMPENSATION, "from the moment it went off until the ruling");
+  assert.throws(() => r.rule(a.id, "user", "again"), /decided already/);
 });
 
 test("fleet brake: three in a day at most here, and freezing takes planned limits back", () => {
@@ -204,13 +204,39 @@ test("one stop, four machines: each waits for its own safe moment", () => {
   assert.equal(r.view(r.get("OXY-0301"))!.on, true);
 });
 
-test("a dispute brings power back and holds, and closing it is the lender's only way on", () => {
+test("an appeal brings power back and holds. The lender can answer, and only the guardian can decide", () => {
   const r = room(); r.setOnline(S, true); assert.equal(r.view(r.get(S))!.on, false);
-  r.dispute(S, true, "driver"); assert.equal(r.view(r.get(S))!.on, true); assert.match(r.explain(S, "en").text, /guardian protects you/);
-  assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, false); r.dispute(S, false, "lender"); assert.equal(r.view(r.get(S))!.protectedUntil, 0); assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, true);
+  const a = r.appeal(S, "amount", "I owe less"); assert.equal(r.view(r.get(S))!.on, true); assert.match(r.explain(S, "en").text, /guardian protects you/);
+  assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, false); assert.throws(() => r.rule(a.id, "lender", "fine"), /has not answered/);
+  r.answerAppeal(S, "The ledger shows eight days."); assert.throws(() => r.answerAppeal(S, "And more"), /answered this already/);
+  r.rule(a.id, "lender", "The ledger is right."); assert.equal(r.view(r.get(S))!.protectedUntil, 0); assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, true);
+  const again = r.appeal(S, "amount", "Still"); assert.equal(again.protects, false); assert.ok(r.view(r.get(S))!.pauseAt, "a second try within 30 days is heard, but does not stop the lender");
+  r.rule(again.id, "user", "New proof."); assert.equal(r.view(r.get(S))!.pauseAt, 0); assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, false, "two weeks to put the records right");
+  r.advance(14 * DAY); r.advance(HOUR); assert.equal(r.restrict(S, "SCHEDULE_PAUSE").ok, true);
+});
+
+test("with the desk open, a person agrees to every limit, and even a thief has to wait for them", () => {
+  const r = room(); r.setDesk(true);
+  const d = r.restrict(R, "SCHEDULE_PAUSE"); assert.equal(d.ok, false); assert.match(d.checks.at(-1)!.detail, /on their desk/); r.restrict(R, "SCHEDULE_PAUSE"); assert.equal(r.book.asks.length, 1);
+  assert.equal(r.view(r.get(R))!.pauseAt, 0); r.decideAsk(r.book.asks[0]!.id, false, "He is in hospital."); assert.equal(r.view(r.get(R))!.pauseAt, 0);
+  r.restrict(R, "SCHEDULE_PAUSE"); r.advance(5 * HOUR); const ok = r.decideAsk(r.book.asks[0]!.id, true, ""); assert.equal(ok.ok, true); assert.ok(r.view(r.get(R))!.pauseAt >= r.now + 2 * DAY, "the notice counts from the yes");
+  r.freeze(true, "x"); r.freeze(false, ""); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false, "one yes is good for one limit");
+  assert.equal(r.drill().planned.length, 0); const id = r.book.asks.find((a) => a.pack === R)!.id; r.appeal(R, "paid", ""); assert.throws(() => r.decideAsk(id, true, ""), /no longer/);
 });
 
 test("medical need: protected at once for 30 days, once in half a year", () => {
   const r = room(), id = "METER-0201"; r.restrict(id, "SCHEDULE_PAUSE"); r.medical(id);
   assert.equal(r.view(r.get(id))!.pauseAt, 0); assert.equal(r.restrict(id, "SCHEDULE_PAUSE").ok, false); assert.throws(() => r.medical(id), /180 days/);
+});
+
+test("a maker's own machine: declared once, then guarded like the rest", () => {
+  const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true };
+  assert.throws(() => r.addCustom({ title: "x", busyWord: "busy", profile: { ...profile, notice: HOUR } }), /at least 48 hours/);
+  const { id } = r.addCustom({ title: "Cold store", busyWord: "goods inside", profile }), p = r.get(id), d = r.restrict(id, "SCHEDULE_PAUSE");
+  assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); assert.equal(d.delivery, "accepted");
+  const at = r.view(p)!.pauseAt; assert.ok(at - r.now >= 3 * DAY); r.advance(at - r.now + 600);
+  assert.equal(r.view(p)!.on, true); assert.equal(r.packJson(p).waits, "it is in use"); p.mode = "jam"; r.advance(1800); assert.equal(r.view(p)!.on, true, "emptied, but the user has not finished");
+  p.mode = "park"; r.advance(1200); assert.equal(r.view(p)!.on, false); r.paid(id, 40000, "app", "c"); assert.equal(r.view(p)!.on, true);
+  const never = r.addCustom({ title: "Ward pump", busyWord: "running", profile: { ...profile, mayLimit: false } }); assert.equal(r.restrict(never.id, "SCHEDULE_PAUSE").ok, false);
+  assert.equal(r.drill().stoppedNow, 0); assert.equal([...r.packs.values()].every((q) => q.logOk), true);
 });

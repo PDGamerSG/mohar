@@ -1,0 +1,12 @@
+/* Machine studio: a form on the left, what it means on the right. */
+.lede { max-width: 62ch; font-size: 18px; margin: 0 0 14px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } .chips [aria-pressed="true"] { background: var(--ink); color: #fff; }
+.studio { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; } @media (max-width: 860px) { .studio { grid-template-columns: minmax(0, 1fr); } }
+#form { background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 4px; padding: 18px; } #form fieldset { border: 0; padding: 0; margin: 0 0 18px; } #form legend { font-weight: 700; font-size: 18px; padding: 0; margin: 0 0 8px; }
+#form label { display: block; margin: 0 0 10px; color: var(--soft); font-size: 15px; } #form input:not([type=checkbox]), #form select { display: block; width: 100%; margin-top: 4px; color: var(--ink); font-size: 16px; } #form input::placeholder { color: var(--soft); opacity: 1; }
+#form .check { display: flex; gap: 10px; align-items: center; min-height: 44px; color: var(--ink); font-size: 16px; margin: 0; } #form .check input { width: 22px; min-height: 22px; height: 22px; accent-color: var(--seal); margin: 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: end; } #rules[hidden] { display: none; }
+#band svg { display: block; width: 100%; height: auto; } #band .day { fill: #e4e8f2; } #band .may { fill: var(--marigold); } #band text { font-size: 13px; fill: var(--soft); text-anchor: middle; } #band .none { fill: var(--ink); font-weight: 600; }
+.plain { font-size: 18px; margin: 12px 0 0; } .show h2 { font-size: 26px; font-weight: 750; margin: 0 0 10px; }
+#testing { margin-top: 14px; } #testing select { max-width: 100%; } .verdict { font-size: 22px; font-weight: 700; margin: 14px 0 4px; min-height: 1.5em; }
+#rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 4px 36px; } #rows h3 { font-size: 16px; margin: 10px 0 4px; } #testing details { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; } #testing summary { cursor: pointer; font-weight: 600; min-height: 32px; } #testing pre { font-size: 14px; background: #eef1f8; padding: 12px; border-radius: 4px; }
