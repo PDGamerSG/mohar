@@ -32,6 +32,7 @@ export type Loan = {
   lastPromiseAt: number | null; promisesBroken: number;
   /** days that did not count, because the user could not work. The contract ends that much later */ excused?: number;
   /** paid, but less than a day's rent so far. It counts towards the next day */ carry?: number;
+  /** the lender's own number for it, if it came from the loan book */ no?: string;
 };
 /** Fleet-wide brakes, so one stolen login or one bad script cannot stop a city. */
 export type Fleet = { size: number; limitedToday: number; frozen: boolean };
