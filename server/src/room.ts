@@ -741,6 +741,8 @@ export class Room {
     return { lang: lang ?? p.lang, text: say(lang ?? p.lang), en: say("en") };
   }
   evidence(id: string) {
+    // The machine signs its newest event, so the log must hold that event too, even if it happened a second ago.
+    const q = this.get(id); if (q.agent) { this.#collect(q, q.agent.brief(), (from, last) => q.agent!.eventsAfter(from, last)); this.dirty = true; }
     const p = this.get(id), v = this.view(p), a = p.agent?.attest(), facts = { loan: p.loan, state: v };
     const report = a ? { report: a.report.toString("hex"), signature: a.signature.toString("hex"), ...this.vault.certifyDevice(this.id, id) } : p.proof ? { report: p.proof.attest[0], signature: p.proof.attest[1], ...this.vault.certifyDevice(this.id, id, p.proof.key) } : null;
     // Entries about other batteries are other people's business. They go in as digests, which keep the chain checkable.
