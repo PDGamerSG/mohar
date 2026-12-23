@@ -26,7 +26,7 @@ The same code guards a water pump, an electricity meter, an oxygen machine, and 
 
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
-![Front page: three things cross your threshold, a site name goes out, a letter and an order come in](docs/images/front.png)
+![Front page: a house in the morning, with a wire running from far away to every thing in it](docs/images/front.png)
 
 ![Guided story: an order needs two seals before the battery accepts it](docs/images/story.png)
 
@@ -43,7 +43,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The front page leads to the three questions above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
+Open http://localhost:8787. The front page is one day in one house. Scroll from the morning to the night: names leave a phone at a tea stall, a letter hides a line, a door waits for your yes, and nine machines answer “switch everything off”. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the three pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 

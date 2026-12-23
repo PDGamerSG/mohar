@@ -1,12 +1,50 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar: connected is not trusted</title><meta name="description" content="See what your phone tells a café's Wi-Fi, what a letter tells your AI behind your back, and who may give orders to your door. Then decide yourself."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"><link rel="stylesheet" href="/home.css"></head><body class="front">
-<header class="top"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/wifi">Wi-Fi</a><a href="/letter">Letters</a><a href="/things">Things</a><a href="/note">The battery</a></nav></header>
-<main><div class="lead"><h1>Connected is not trusted</h1><p>Your phone joins any Wi-Fi. Your assistant reads any letter. Your door takes orders from far away. Mohar shows you what gets out, and keeps the last yes in your hand for anything risky.</p></div>
-<ol class="cross" aria-label="What crosses your threshold">
-<li class="out"><div class="in-side"><h2>What does it learn about me?</h2><p>Your phone, in a café</p></div><a class="slip" href="/wifi"><span id="s1">netbanking.gangabank.example</span></a><div class="out-side"><p class="stamp bad" id="r1">Readable</p><p id="t1">The page is encrypted. Its name is not, and names tell a lot.</p><a href="/wifi">See what the Wi-Fi sees</a></div></li>
-<li class="into"><div class="in-side"><h2>What is my AI being told?</h2><p>Your assistant, reading your mail</p></div><a class="slip" href="/letter"><span id="s2">Dinner at ours this Friday at eight.</span></a><div class="out-side"><p class="stamp bad" id="r2">Hidden line</p><p id="t2">A stranger's letter can hold orders that you do not see.</p><a href="/letter">Look inside a letter</a></div></li>
-<li class="into"><div class="in-side"><h2>What can it make my things do?</h2><p>Your front door</p></div><a class="slip" href="/things"><span id="s3">Unlock the door</span></a><div class="out-side"><p class="stamp ok" id="r3">It waits</p><p id="t3">The assistant's key is genuine. The door still wants a yes from somebody at home.</p><a href="/things">Give orders to 14 things</a></div></li></ol>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mohar: connected is not trusted</title><meta name="description" content="See what your phone tells a café's Wi-Fi, what a letter tells your AI behind your back, and who may give orders to your door. Then decide yourself."><meta name="theme-color" content="#dbe7ef"><link rel="icon" href="data:,"><link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/home.css"></head><body class="front">
+<canvas id="world" aria-hidden="true"></canvas>
+<header class="bar"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/wifi">Wi-Fi</a><a href="/letter">Letters</a><a href="/things">Things</a><a href="/note">The battery</a></nav></header>
+<main>
+<section class="ch" data-view="hero"><div class="text">
+  <h1>Connected is not trusted</h1>
+  <p>Your phone joins any Wi-Fi. Your assistant reads any letter. Your door takes orders from far away. Mohar shows you what gets out, and keeps the last yes in your hand for anything risky.</p>
+  <p class="acts"><button class="btn main" data-go="1">Spend a day in this house</button><a class="btn" href="/things">Give orders to 14 things</a></p>
+</div></section>
+
+<section class="ch" data-view="wifi"><div class="text">
+  <h2>What does the <span class="one">Wi-Fi</span> learn about you?</h2>
+  <p>You drink tea and use the free Wi-Fi. Your pages are encrypted. Their names are not, and the stranger at the next table collects them.</p>
+  <fieldset class="switches"><legend class="unseen">What if you turn on</legend><label><input type="checkbox" role="switch" id="dns"><i></i>Encrypted DNS</label><label><input type="checkbox" role="switch" id="vpn"><i></i>A VPN</label></fieldset>
+  <p class="answer" id="a-wifi" aria-live="polite">Reading a recording of four minutes.</p><ul class="names" id="names" aria-label="Names the stranger can read"></ul>
+  <p><a class="more-link" href="/wifi">Open a recording of your own phone</a></p>
+</div></section>
+
+<section class="ch dusk" data-view="letter"><div class="text">
+  <h2>What is your AI being told?</h2>
+  <p>A dinner invitation is in the letterbox. Your assistant will read it for you. Somebody wrote a line in it that only the assistant sees. <span class="hover-only">Move your lamp across the paper.</span></p>
+  <p class="acts"><button class="btn main" id="reveal" aria-pressed="false">Read it as your AI does</button></p>
+  <p class="answer" id="a-letter" aria-live="polite"></p>
+  <p><a class="more-link" href="/letter">Check a letter of your own</a></p>
+</div></section>
+
+<section class="ch night" data-view="door"><div class="text">
+  <h2>Then it asks your front door</h2>
+  <p>The assistant believed the letter. Its key is genuine, so most doors would open now. This one carries its own rules.</p>
+  <p class="acts"><button class="btn main" id="ask">Let the assistant ask</button></p>
+  <div id="a-door" aria-live="polite"></div>
+  <p><a class="more-link" href="/things#front-door">Try to talk the door into it</a></p>
+</div></section>
+
+<section class="ch night" data-view="all"><div class="text">
+  <h2>“Switch everything off”</h2>
+  <p>You only want to save power tonight. Your assistant passes that sentence to nine machines, and one of them is helping somebody breathe. Each machine answers for itself.</p>
+  <p class="acts"><button class="btn main" id="tonight">Say it</button></p>
+  <p class="answer" id="a-all" aria-live="polite"></p>
+</div><ul class="tags" id="tags"></ul></section>
+</main>
+
+<div class="rest" id="rest">
 <p class="fine" id="live">The people and names above are invented.</p>
-<section class="proof"><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000" loading="lazy"><div><h2>Where it started, and where we went deepest</h2><p>In July 2026 people switched off e-rickshaws in the middle of a ride, with a free phone app. The batteries were connected, and they trusted anybody in range. We built a battery that checks every order itself. It never stops a moving vehicle, and not even its lender can switch it off alone.</p><div class="row"><a class="button main" href="/note">Attack the battery yourself</a><a class="button" href="/story">The story in eight steps</a></div></div></section>
-<section class="limits"><h2>What we do not stop</h2><p>Nobody can stop all hacking, and we do not claim to.</p><ul><li><b>Investment scams.</b> By far the largest losses from online fraud in India. No tool here would have caught them.</li><li><b>Fake apps and shared screens.</b> Your phone and your bank have to protect you there.</li><li><b>An order in plain words that your assistant believes.</b> We do not find it. We limit what the assistant can do next.</li><li><b>A person who says yes to a lie.</b></li></ul></section>
-<section class="more"><h2>If you build or run things</h2><ul><li><a href="/studio">Machine studio</a><span>Declare when your machine may be stopped, and test its firmware</span></li><li><a href="/rules">Rule simulator</a><span>See whom a stop rule would hit</span></li><li><a href="/ais156">Battery makers</a><span>What we can show for India's wireless battery test</span></li><li><a href="/developers">API</a><span>Ask for a stop, and get every reason back</span></li><li><a href="/verify">Check a record</a><span>Test an evidence file yourself</span></li><li><a href="/note#rest">A lender's demo fleet</a><span>Console, guardian, complaints, loans, a simple phone</span></li></ul></section></main>
-<script type="module" src="/home.js"></script></body></html>
+<section class="proof"><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000" loading="lazy"><div><h2>We went deepest on one battery</h2><p>In July 2026 people switched off e-rickshaws in the middle of a ride, with a free phone app. The batteries were connected, and they trusted anybody in range. We built a battery that checks every order itself. It never stops a moving vehicle, and not even its lender can switch it off alone.</p><p class="acts"><a class="btn main" href="/note">Attack the battery yourself</a><a class="btn" href="/story">The story in eight steps</a></p></div></section>
+<section class="limits"><h2>What we do not stop</h2><div><p>Nobody can stop all hacking, and we do not claim to.</p><ul><li><b>Investment scams.</b> By far the largest losses from online fraud in India. No tool here would have caught them.</li><li><b>Fake apps and shared screens.</b> Your phone and your bank have to protect you there.</li><li><b>An order in plain words that your assistant believes.</b> We do not find it. We limit what the assistant can do next.</li><li><b>A person who says yes to a lie.</b></li></ul></div></section>
+<section class="more"><h2>If you build or run things</h2><ul><li><a href="/studio">Machine studio</a><span>Declare when your machine may be stopped, and test its firmware</span></li><li><a href="/rules">Rule simulator</a><span>See whom a stop rule would hit</span></li><li><a href="/ais156">Battery makers</a><span>What we can show for India's wireless battery test</span></li><li><a href="/developers">API</a><span>Ask for a stop, and get every reason back</span></li><li><a href="/verify">Check a record</a><span>Test an evidence file yourself</span></li><li><a href="/note#rest">A lender's demo fleet</a><span>Console, guardian, complaints, loans, a simple phone</span></li></ul></section>
+<footer class="end"><p>Mohar is the Hindi word for an official seal. The last yes stays with the person who is there.</p><span class="word" lang="hi" aria-hidden="true">मोहर</span></footer>
+</div>
+<script type="module" src="/house.js"></script></body></html>
