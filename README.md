@@ -163,6 +163,14 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A second person with their own link decides. The desk alone cannot approve. A list from a spreadsheet can be read in, line by line, with a reason for each refused line.
 - In the demo one visitor plays everybody. The desk can also create the fitter's link, so the second person is the control that counts.
 
+**Loan book** (`/loans`, `/api/v1/loans`)
+
+- A lender brings the loans they have already: as a list from a spreadsheet, or from their own software. Good lines go in. Every other line comes back with all its reasons, and can be downloaded, repaired and sent again.
+- A loan in the book gives no power over a machine. To connect one, the machine proves itself, the driver agrees, and a second person says yes. The machine then starts with a clean clock: days that were late before do not count against the driver.
+- Sending a list again can only help the driver: the total, the instalment and the payments made cannot get worse, and a due date cannot move earlier. A column we do not know, such as a phone number, is not read and not kept.
+- Payments the lender took elsewhere are reported with a reference. The same reference counts once.
+- `npm test` loads a list of 1,000 invented loans with 12 wrong lines, and checks the reason for each.
+
 **For other software** (`/developers`, `/api/v1`)
 
 - Read machines, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.

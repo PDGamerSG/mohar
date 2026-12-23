@@ -13,14 +13,20 @@ ALTER TABLE rooms ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS audit (room text NOT NULL, seq int NOT NULL, entry text NOT NULL, hash text NOT NULL, PRIMARY KEY (room, seq));
 CREATE TABLE IF NOT EXISTS payments (
   order_id text PRIMARY KEY, provider text NOT NULL, room text NOT NULL, pack text NOT NULL, amount int NOT NULL, channel text NOT NULL,
-  payment_id text UNIQUE, status text NOT NULL DEFAULT 'created', created_at timestamptz NOT NULL DEFAULT now());`;
+  payment_id text UNIQUE, status text NOT NULL DEFAULT 'created', created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS loans (
+  room text NOT NULL, id text NOT NULL, machine text NOT NULL, driver text NOT NULL, total int NOT NULL, instalment int NOT NULL, every text NOT NULL, first_due text NOT NULL,
+  paid int NOT NULL, CHECK (paid BETWEEN 0 AND total), PRIMARY KEY (room, id));
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_loan_per_machine ON loans (room, machine) WHERE paid < total;
+CREATE TABLE IF NOT EXISTS loan_payments (room text NOT NULL, ref text NOT NULL, loan text NOT NULL, amount int NOT NULL, at int NOT NULL, PRIMARY KEY (room, ref));`;
 
 export async function openStore(url = process.env.DATABASE_URL, dir = process.env.DATA_DIR): Promise<Store> {
   if (url) {
     const { default: pg } = await import("pg");
     const pool = new pg.Pool({ connectionString: url, max: 8, ssl: /localhost|127\.0\.0\.1|sslmode=disable|\.internal/.test(url) || !/\./.test(new URL(url).hostname) ? false : { rejectUnauthorized: true } });
     pool.on("error", (e) => console.error("postgres:", e.message));
-    await pool.query(SCHEMA);
+    // Two servers can start at the same moment. One waits for the other, because Postgres can fail if both create a table.
+    await pool.query(`SELECT pg_advisory_xact_lock(6647);${SCHEMA}`);
     return { kind: "postgres", query: async (s, p) => (await pool.query(s, p as any[])).rows, close: () => pool.end() };
   }
   const { PGlite } = await import("@electric-sql/pglite");

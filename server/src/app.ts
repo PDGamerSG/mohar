@@ -9,6 +9,7 @@ import { advisorReady, ask, readPromise } from "./advisor.ts";
 import type { Graph } from "./graph.ts";
 import { REASONS, type Guardian } from "./guardian.ts";
 import { MqttLink } from "./link.ts";
+import { loanRoutes, Loans, perDay, standing } from "./loans.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
 import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
@@ -23,12 +24,12 @@ import { claimed, SMS } from "./words.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/finance": "finance.html", "/finance.js": "finance.js", "/finance.css": "finance.css", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/things": "things.html", "/things.js": "things.js", "/things.css": "things.css", "/charter.js": "charter.js", "/register": "register.html", "/register.js": "register.js", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/finance": "finance.html", "/finance.js": "finance.js", "/finance.css": "finance.css", "/loans": "loans.html", "/loans.js": "loans.js", "/loans.css": "loans.css", "/loans-example.js": "loans-example.js", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/things": "things.html", "/things.js": "things.js", "/things.css": "things.css", "/charter.js": "charter.js", "/register": "register.html", "/register.js": "register.js", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm", png: "image/png", webmanifest: "application/manifest+json", glb: "model/gltf-binary", webp: "image/webp" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
 export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
-  const { db, vault, guardian, graph } = o, trust = { vault, guardian, graph }, payments = new Payments(db, vault), app = new Hono(), rooms = new Map<string, Room>(), loading = new Map<string, Promise<Room | null>>();
+  const { db, vault, guardian, graph } = o, trust = { vault, guardian, graph }, payments = new Payments(db, vault), loans = new Loans(db), app = new Hono(), rooms = new Map<string, Room>(), loading = new Map<string, Promise<Room | null>>();
   const link = o.mqttUrl ? new MqttLink(o.mqttUrl, (r, p) => vault.packSecret(r, p)) : null;
   if (link) link.onReport = (r, p, v, e, s, proof) => rooms.get(r)?.remoteReport(p, v, e, s, proof);
 
@@ -271,19 +272,28 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     return { room: await open(id), role };
   };
   const APPLY = z.object({ pack: z.string().trim().regex(/^[A-Z0-9-]{4,16}$/, "a serial number of 4 to 16 letters, digits and dashes"), driver: z.string().trim().min(2).max(40), area: z.string().max(40), rupees: z.number().int().min(1000).max(500_000), rent: z.number().int().min(10).max(5000) });
-  const applied = (r: Room, b: z.infer<typeof APPLY>) => { const { code, ...a } = r.apply({ pack: b.pack, driver: b.driver, area: b.area, principal: b.rupees * 100, dailyRent: b.rent * 100 }); return a; };
+  const applied = async (r: Room, b: z.infer<typeof APPLY>) => { const other = await loans.on(r.id, b.pack); if (other) throw new RoomError(409, `${b.pack} already carries loan ${other} in the loan book. Connect it from there.`); const { code, ...a } = r.apply({ pack: b.pack, driver: b.driver, area: b.area, principal: b.rupees * 100, dailyRent: b.rent * 100 }); return a; };
   app.get(F, async (c) => { const { room, role } = await financeRoom(c); return c.json(room.financeJson(role)); });
-  app.post(F, async (c) => { const { room } = await financeRoom(c, "desk"); return c.json(applied(room, await body(c, APPLY))); });
+  app.post(F, async (c) => { const { room } = await financeRoom(c, "desk"); return c.json(await applied(room, await body(c, APPLY))); });
   app.post(`${F}/list`, async (c) => {
     const { room } = await financeRoom(c, "desk"), rows = (await body(c, z.object({ rows: z.array(z.unknown()).min(1).max(12) }))).rows;
-    return c.json({ rows: rows.map((x, i) => { const p = APPLY.safeParse(x); if (!p.success) return { line: i + 1, ok: false, why: p.error.issues.map((e) => (e.code === "invalid_type" ? `${e.path.join(".")} is missing or not a number.` : `${e.path.join(".")}: ${e.message}.`)).join(" ") }; try { return { line: i + 1, ok: true, why: applied(room, p.data).id }; } catch (e) { return { line: i + 1, ok: false, why: (e as Error).message }; } }) });
+    const read = async (x: unknown, i: number) => { const p = APPLY.safeParse(x); if (!p.success) return { line: i + 1, ok: false, why: p.error.issues.map((e) => (e.code === "invalid_type" ? `${e.path.join(".")} is missing or not a number.` : `${e.path.join(".")}: ${e.message}.`)).join(" ") }; try { return { line: i + 1, ok: true, why: (await applied(room, p.data)).id }; } catch (e) { return { line: i + 1, ok: false, why: (e as Error).message }; } }, out = [];
+    for (const [i, x] of rows.entries()) out.push(await read(x, i)); // one after the other, so a number that is there twice is caught
+    return c.json({ rows: out });
   });
   // The driver's phone is played by the page. In real use this code goes to the driver by text message and to nobody else.
-  app.get(`${F}/:id/driver-phone`, async (c) => { const { room } = await financeRoom(c, "field"), a = room.applications.find((x) => x.id === c.req.param("id")); if (!a) throw new HTTPException(404, { message: "No such application." }); return c.json({ text: `${a.driver}: ${a.pack}, ₹${a.principal / 100}, ₹${a.dailyRent / 100} a day. Any limit comes with 48 hours' notice, and a stop never starts while you drive. If you agree, tell the fitter ${a.code}.` }); });
+  app.get(`${F}/:id/driver-phone`, async (c) => { const { room } = await financeRoom(c, "field"), a = room.applications.find((x) => x.id === c.req.param("id")); if (!a) throw new HTTPException(404, { message: "No such application." }); return c.json({ text: `${a.driver}: ${a.pack}, ₹${a.principal / 100}, ${a.terms ?? `₹${a.dailyRent / 100} a day`}. Any limit comes with 48 hours' notice, and a stop never starts while you drive. If you agree, tell the fitter ${a.code}.` }); });
   app.post(`${F}/:id/prove`, async (c) => { const { room } = await financeRoom(c, "field"); const { code, ...a } = room.proveNew(c.req.param("id")); return c.json(a); });
   app.post(`${F}/:id/agree`, async (c) => { const { room } = await financeRoom(c, "field"); limit(`agree:${room.id}`, 30, 60_000); const { code, ...a } = room.agreeNew(c.req.param("id"), (await body(c, z.object({ code: z.string().max(8) }))).code.trim()); return c.json(a); });
   app.post(`${F}/:id/fit`, async (c) => { const { room } = await financeRoom(c, "field"); const { code, ...a } = room.fitNew(c.req.param("id"), (await body(c, z.object({ note: z.string().trim().max(300).default("") }))).note); return c.json(a); });
-  app.post(`${F}/:id/decide`, async (c) => { const { room } = await financeRoom(c, "second"), b = await body(c, z.object({ ok: z.boolean(), why: z.string().trim().max(300).default("") })); const { code, ...a } = room.decideNew(c.req.param("id"), b.ok, b.why); await room.save(db); return c.json(a); });
+  app.post(`${F}/:id/decide`, async (c) => { const { room } = await financeRoom(c, "second"), b = await body(c, z.object({ ok: z.boolean(), why: z.string().trim().max(300).default("") })); const { code, ...a } = await loans.alone(room.id, async () => {
+    const no = b.ok && room.applications.find((x) => x.id === c.req.param("id"))?.loan, l = no ? await loans.find(room.id, no) : null, next = l && standing(l, room.now).nextDue;
+    if (l && !next) throw new RoomError(409, "This loan was fully paid in the meantime. Nothing has to be connected.");
+    return room.decideNew(c.req.param("id"), b.ok, b.why, l && next ? { principal: l.total, paid: l.paid, dailyRent: perDay(l), paidUntil: Date.parse(`${next.date}T23:59:59+05:30`) / 1000 } : undefined);
+  }); await room.save(db); return c.json(a); });
+
+  // ---- the loan book: what the lender has lent already ----
+  app.route("/api/rooms/:room/loans", loanRoutes({ loans, db, limit, door: async (c) => ({ room: await consoleRoom(c), names: true }) }));
 
   // ---- the collection agent's phone: plans a visit, takes cash, gives a receipt. It cannot limit anything ----
   const K = "/api/rooms/:room/collector";
@@ -322,7 +332,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post(`${G}/area`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ area: z.string().max(40), why: z.enum(["flood", "curfew", "payments down"]), days: z.number().int().min(1).max(7) })); return c.json(r.protectArea(b.area, b.why, b.days)); });
   app.get(`${G}/evidence/:pack`, async (c) => { const r = await deskRoom(c); return c.json(r.evidence(c.req.param("pack"))); });
 
-  app.route("/api/v1", publicApi({ vault, open, limit }));
+  app.route("/api/v1", publicApi({ vault, db, loans, open, limit }));
 
   // ---- a hired driver: sees whether it is safe to drive, never what the owner owes ----
   const H = "/api/rooms/:room/hired/:pack";

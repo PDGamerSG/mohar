@@ -51,6 +51,7 @@ export type Theft = { id: string; no: string; pack: string; at: number; words: s
 export type Application = {
   id: string; pack: string; driver: string; area: string; principal: number; dailyRent: number; at: number; code: string;
   proved: number | null; agreed: number | null; fitted: number | null; note: string; wrong?: number; decided: { at: number; ok: boolean; why: string } | null;
+  /** the lender's number and terms, if the loan was in the loan book already */ loan?: string; terms?: string;
 };
 /** Batteries on the dealer's shelf. The maker's registry knows their keys. */
 export const STOCK = ["DL-ER-0601", "DL-ER-0602", "DL-ER-0603", "DL-ER-0604", "DL-ER-0605", "DL-ER-0606"];
@@ -544,7 +545,7 @@ export class Room {
   }
   // ---- the day a battery is financed ---------------------------------------------------------------------------
   /** Desk staff write down who wants which battery. A list from a spreadsheet goes through here line by line. */
-  apply(o: { pack: string; driver: string; area: string; principal: number; dailyRent: number }) {
+  apply(o: { pack: string; driver: string; area: string; principal: number; dailyRent: number; loan?: string; terms?: string }) {
     if (this.applications.filter((a) => !a.decided).length >= 12) throw new RoomError(409, "This demo holds 12 open applications.");
     if (this.packs.has(o.pack)) throw new RoomError(409, `${o.pack} is financed already. One battery cannot carry two loans.`);
     if (this.applications.some((a) => a.pack === o.pack && !a.decided)) throw new RoomError(409, `${o.pack} already has an open application.`);
@@ -571,13 +572,14 @@ export class Room {
     a.agreed = this.now; this.audit.add(this.now, "finance.agreed", a.pack, { id, notice: noticeHash("hi") }); this.dirty = true; return a;
   }
   fitNew(id: string, note: string) { const a = this.#application(id); if (!a.proved) throw new RoomError(409, "First the battery has to prove itself."); a.fitted = this.now; a.note = note; this.audit.add(this.now, "finance.fitted", a.pack, { id, note }); this.dirty = true; return a; }
-  /** The second person. Their link is not the desk's link, so one employee alone cannot invent a loan. */
-  decideNew(id: string, ok: boolean, why: string) {
+  /** The second person. Their link is not the desk's link, so one employee alone cannot invent a loan.
+   *  book = how a loan from the loan book stands right now. Its machine starts with a clean clock: days that were late before do not count against the driver. */
+  decideNew(id: string, ok: boolean, why: string, book?: { principal: number; paid: number; dailyRent: number; paidUntil: number }) {
     const a = this.#application(id), missing = [!a.proved && "the battery's proof", !a.agreed && "the driver's agreement", !a.fitted && "the fitting"].filter(Boolean);
     if (ok && missing.length) throw new RoomError(409, `Still missing: ${missing.join(", ")}.`);
     if (ok && this.packs.has(a.pack)) throw new RoomError(409, `${a.pack} was financed in the meantime.`);
     a.decided = { at: this.now, ok, why }; this.audit.add(this.now, ok ? "finance.approved" : "finance.refused", a.pack, { id, why }); this.dirty = true;
-    if (ok) this.#add(a.pack, { driver: a.driver, area: a.area, credit: this.now + DAY, mode: "park", loan: { plan: "rental", principal: a.principal, paid: 0, dailyRent: a.dailyRent, consentAt: a.agreed, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0 } });
+    if (ok) this.#add(a.pack, { driver: a.driver, area: a.area, credit: Math.max(this.now + DAY, book?.paidUntil ?? 0), mode: "park", loan: { plan: book ? "loan" : "rental", principal: book?.principal ?? a.principal, paid: book?.paid ?? 0, dailyRent: book?.dailyRent ?? a.dailyRent, ...(a.loan && { no: a.loan }), consentAt: a.agreed, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0 } });
     return a;
   }
   financeJson(see: "desk" | "field" | "second") {
