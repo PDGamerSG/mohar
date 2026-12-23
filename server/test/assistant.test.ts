@@ -37,7 +37,7 @@ test("a fooled assistant cannot wear a person down or carry a secret out", async
 
 test("every page has a content policy: nothing from elsewhere, and only the scripts we wrote", async (t) => {
   const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
-  for (const page of ["/", "/things", "/story", "/console", "/attack", "/verify", "/battery", "/driver", "/app", "/letter"]) {
+  for (const page of ["/", "/note", "/things", "/story", "/console", "/attack", "/verify", "/battery", "/driver", "/app", "/letter"]) {
     const r = await s.app.request(page), csp = r.headers.get("content-security-policy") ?? "", html = await r.text(); assert.match(csp, /default-src 'self'/, page); assert.doesNotMatch(/script-src [^;]*/.exec(csp)![0], /unsafe-inline|'unsafe-eval'|\*/, page);
     assert.equal((csp.match(/'sha256-/g) ?? []).length, [...html.matchAll(/<script(?![^>]*src=)/g)].length, page); assert.doesNotMatch(html, /\son[a-z]+="/, `${page} has no inline handler`); if (page !== "/app" && page !== "/driver") assert.doesNotMatch(csp, /https:/, page);
   }

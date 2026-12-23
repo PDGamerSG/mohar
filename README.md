@@ -2,11 +2,19 @@
 
 *Mohar (मोहर) is the Hindi word for an official seal.*
 
-**Nobody far away should be able to switch off your things all alone.**
+**Connected is not trusted.**
 
-Doors, cars, pumps, meters and robots now take orders from far away: from companies, from strangers, and from AI assistants. Mohar puts the rules inside the thing itself. The thing checks who asks, whether a person was warned, and whether it is safe right now. If something is taken away from its user, somebody independent has to agree, and the user can object.
+Your phone joins any Wi-Fi. Your AI assistant reads any letter. Your door, car and pump take orders from far away. Being connected says nothing about being honest. Mohar answers three questions:
 
-It is one idea for many things (see `/things`), and we prove it in depth on one of them.
+| Question | Page | What it does |
+| --- | --- | --- |
+| What does this network learn about me? | `/wifi` | Shows which site names and messages a stranger, the owner of the Wi-Fi or your provider could read, from a recording of your own device |
+| What is my AI being told? | `/letter` | Shows text that an assistant reads and you do not see, and what happens if the assistant believes it |
+| What can it make my things do? | `/things` | Puts the rules inside the thing. A genuine key is not enough for a risky order: somebody who is there has to say yes |
+
+It does not stop all hacking, and nothing does. It shows what gets out, and it limits what a stolen key or a fooled assistant can do. Investment scams, about 77% of the reported losses from online fraud in India in 2025 ([I4C figures, in the press](https://www.fastbull.com/brokersview/news/indians-lost-over-%E2%82%B9198-billion-to-financial-fraud-in-2025-i4c-ncrp-data-show-319040)), are outside its reach. So are fake apps and shared screens.
+
+We went deepest on one thing, a battery. Nobody far away should be able to switch off your things all alone.
 
 In July 2026, people used a free phone app to switch off e-rickshaw batteries over Bluetooth while the vehicles were moving. The batteries obeyed anyone in range.
 
@@ -17,6 +25,8 @@ The lender cannot stop it alone either. A limit needs a second signature from an
 The same code guards a water pump, an electricity meter, an oxygen machine, and any machine a maker declares. A second, more general guard decides about any order to any thing.
 
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
+
+![Front page: three things cross your threshold, a site name goes out, a letter and an order come in](docs/images/front.png)
 
 ![Guided story: an order needs two seals before the battery accepts it](docs/images/story.png)
 
@@ -33,13 +43,13 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The page `/things` shows the wide idea: 14 things, five kinds of orders, and your own AI assistant if you want. The home page is one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and the home page lists what is live and what is simulated.
+Open http://localhost:8787. The front page leads to the three questions above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
 ### Take over the fleet yourself
 
-1. Press **Lender** at the top of the home page. It opens your own demo fleet. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
+1. Open `/note` and press **Lender** at the top. It opens your own demo fleet. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
 2. Skip three days. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
 3. Open the driver page and pay. The power returns.
 4. Press **Send the same stop to all four**. A battery, a water pump, an electricity meter and an oxygen machine each answer in their own way.
@@ -233,8 +243,8 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/src` | Battery agent and its WebAssembly surface |
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
-| `web` | Home page, step-by-step story, working pages, and `checks.js`, the shared verifier |
-| `web/note` | Source of the home page. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
+| `web` | Front page, Wi-Fi, letters, things, step-by-step story, working pages, and `checks.js`, the shared verifier |
+| `web/note` | Source of the battery's page `/note`. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
 | `web/note/blender` | Python scripts that build the 3D models in Blender and export them to `web/models` |
 | `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
 | `examples` | A declared safety profile |
@@ -270,7 +280,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 90 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 89 pass and one is skipped |
+| Server tests, 24 December 2026 | 128 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 127 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
@@ -301,7 +311,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 
 **Fonts:** [Anek](https://github.com/EkType/Anek) by Ek Type and [Rozha One](https://github.com/itfoundry/rozha) by Indian Type Foundry (both SIL Open Font Licence, in `web/fonts`).
 
-**Home page libraries:** [three.js](https://threejs.org) and [Lenis](https://github.com/darkroomengineering/lenis) (MIT), [GSAP](https://gsap.com) (GSAP standard licence, free to use). The 3D models are our own.
+**Libraries on `/note`:** [three.js](https://threejs.org) and [Lenis](https://github.com/darkroomengineering/lenis) (MIT), [GSAP](https://gsap.com) (GSAP standard licence, free to use). The 3D models are our own.
 
 **Open source used:** [Monocypher](https://monocypher.org) 4.0.2 (BSD-2-Clause or CC0, copied into `firmware/vendor`), Hono, `@hono/node-server`, MQTT.js, node-postgres, node-qrcode and Zod (MIT), PGlite, the Neo4j driver and the Anthropic SDK (Apache-2.0). The ESP32 sketch uses Arduino-ESP32 and PubSubClient. Tests use Aedes.
 
