@@ -51,17 +51,32 @@ enum { MOHAR_PAYMENTS = 0, MOHAR_LENDER = 1, MOHAR_SERVICE = 2, MOHAR_ROOT = 3,
        MOHAR_ROLES = 5 };
 
 /* What kind of machine this is, fixed when it is built. No sealed command can change it, so no stolen key can weaken it. */
-enum { MOHAR_BATTERY = 0, MOHAR_PUMP = 1, MOHAR_METER = 2, MOHAR_CARE = 3, MOHAR_KINDS = 4 };
+enum { MOHAR_BATTERY = 0, MOHAR_PUMP = 1, MOHAR_METER = 2, MOHAR_CARE = 3, MOHAR_KINDS = 4,
+       MOHAR_CUSTOM = 4 }; /* a maker's own machine, with a profile that passed mohar_profile_fault */
 typedef struct {
   int32_t busy_activity;  /* speed in 0.1 km/h, or water flow, that means "working" */
   int32_t busy_ma;        /* current that means "working" */
   uint32_t hold;          /* seconds of proven rest before a limit may start */
   uint32_t hold_in_use;   /* the same while someone is still using it (key on, watering turn running). 0 = never */
   uint32_t open, close;   /* a limit may start only between these seconds of the Indian day */
+  uint32_t notice;        /* shortest notice before a limit, never under 48 h */
   uint8_t workdays;       /* 1 = and never on a Sunday */
   uint8_t may_limit;      /* 0 = this machine has no stop command at all */
+  uint8_t only_slower;    /* 1 = the milder limit is allowed, a full stop is not. Unpaid work can go on, slowly */
 } mohar_profile;
 extern const mohar_profile MOHAR_PROFILES[MOHAR_KINDS];
+
+/* The floor under every declared profile. A maker may be kinder than this, never harsher. */
+#define MOHAR_IN_USE_FLOOR 1800u        /* rest needed while the user has not finished, unless the answer is "never" */
+#define MOHAR_REST_MAX MOHAR_DAY        /* longer than this and the machine could never be limited at all */
+#define MOHAR_OPEN_FLOOR (10u * 3600u)  /* help can be reached from 10:00 */
+#define MOHAR_CLOSE_FLOOR (17u * 3600u) /* until 17:00 */
+#define MOHAR_BLIND 0x7fffffff          /* as a threshold: this machine has no such sensor */
+#define MOHAR_BLIND_HOURS (4u * 3600u)  /* a machine that cannot sense use gets a short window, on working days only */
+enum { MOHAR_FAULT_NONE = 0, MOHAR_FAULT_THRESHOLD = 1, MOHAR_FAULT_REST = 2, MOHAR_FAULT_IN_USE = 3,
+       MOHAR_FAULT_HOURS = 4, MOHAR_FAULT_NOTICE = 5, MOHAR_FAULT_BLIND = 6, MOHAR_FAULT_LATE = 7 };
+/* Which part of a declared profile breaks the floor. 0 = none. */
+int mohar_profile_fault(const mohar_profile *m);
 
 /* Why a planned limit has not started. The machine says it itself, so nobody has to guess. */
 enum { MOHAR_WAIT_NOTHING = 0, MOHAR_WAIT_NOTICE = 1, MOHAR_WAIT_BUSY = 2, MOHAR_WAIT_HOURS = 3, MOHAR_WAIT_PROTECTED = 4, MOHAR_WAIT_NEVER = 5, MOHAR_WAIT_EMERGENCY = 6 };
@@ -99,7 +114,8 @@ enum {
   MOHAR_ERR_PAID = 17,      /* the limit would start inside time the user has paid for */
   MOHAR_ERR_COSIGN = 18,    /* the guardian's signature is missing or wrong */
   MOHAR_ERR_PROTECTED = 19, /* the guardian protects this user for now */
-  MOHAR_ERR_NEVER = 20      /* a machine that may never be stopped */
+  MOHAR_ERR_NEVER = 20,     /* a machine that may never be stopped */
+  MOHAR_ERR_ONLY_SLOWER = 21 /* a machine that may be slowed, never stopped */
 };
 
 enum { /* event kinds in the pack's own log */
@@ -149,12 +165,19 @@ typedef struct {
   uint32_t warm_seconds;           /* time spent above 45 C */
   uint32_t used_mah, used_mas;     /* charge delivered over the pack's life */
   uint32_t rated_mah, heat_alarms, tampers;
-  uint8_t bad_codes, released, on, limited, moving, in_use, parked, fw_state, charge_ok, kind;
+  uint8_t bad_codes, released, on, limited, moving, in_use, parked, fw_state, charge_ok, kind, undeclared;
+  mohar_profile profile;           /* the rules this machine lives by, set once at first start */
 } mohar_pack;
 
 void mohar_init(mohar_pack *p, const uint8_t id[MOHAR_ID_SIZE],
                 const uint8_t keys[MOHAR_ROLES * 32], const uint8_t secret[32],
                 const uint8_t device_seed[32], uint32_t now, uint32_t credit_until, uint32_t grace, uint8_t kind);
+/* Declares a machine type of the maker's own. Call it once, straight after mohar_init with MOHAR_CUSTOM and before anything else.
+ * There is no command for this, so no key can change the rules later. A profile below the floor is not used:
+ * the machine is then treated as one that may never be stopped. Returns the fault. */
+int mohar_declare(mohar_pack *p, const mohar_profile *m);
+/* 32 bytes that stand for the profile. They are part of the signed status and passport. */
+void mohar_profile_hash(const mohar_profile *m, uint8_t hash[32]);
 int mohar_receive(mohar_pack *p, const uint8_t *token, uint32_t size, uint32_t now);
 int mohar_code(mohar_pack *p, uint32_t code, uint32_t now);
 int mohar_emergency(mohar_pack *p, uint32_t now);
@@ -185,13 +208,15 @@ uint32_t mohar_short_code(const uint8_t secret[32], const uint8_t id[MOHAR_ID_SI
 #define MOHAR_REPORT_SIZE (6 + MOHAR_ID_SIZE + 4 + 4 + 32)
 void mohar_attest(const mohar_pack *p, uint8_t report[MOHAR_REPORT_SIZE], uint8_t signature[64]);
 /* Battery passport, signed by the pack: "MHRPAS", id, then eleven little-endian u32: time, firmware, rated mAh,
- * mAh delivered, highest temperature (0.1 C), seconds above 45 C, heat alarms, removal alarms, released, log length, kind. */
-#define MOHAR_PASSPORT_SIZE (6 + MOHAR_ID_SIZE + 44)
+ * mAh delivered, highest temperature (0.1 C), seconds above 45 C, heat alarms, removal alarms, released, log length, kind;
+ * then the hash of its safety profile. */
+#define MOHAR_PASSPORT_SIZE (6 + MOHAR_ID_SIZE + 44 + 32)
 void mohar_passport(const mohar_pack *p, uint8_t report[MOHAR_PASSPORT_SIZE], uint8_t signature[64]);
 /* Proves this is the genuine pack: signs "MHRWHO", id and the asker's fresh random number. A copied label cannot. */
 void mohar_prove(const mohar_pack *p, const uint8_t nonce[32], uint8_t signature[64]);
 /* The machine's own account of where it stands, for the guardian: "MHRSTA", id, then ten little-endian u32: time, paid until,
- * planned stop, planned cap, protected until, released, limited, kind, log length, on. The lender cannot forge it. */
-#define MOHAR_STATUS_SIZE (6 + MOHAR_ID_SIZE + 40)
+ * planned stop, planned cap, protected until, released, limited, kind, log length, on; then the hash of its safety profile.
+ * The lender cannot forge it. */
+#define MOHAR_STATUS_SIZE (6 + MOHAR_ID_SIZE + 40 + 32)
 void mohar_status(const mohar_pack *p, uint8_t report[MOHAR_STATUS_SIZE], uint8_t signature[64]);
 #endif

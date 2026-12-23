@@ -1,45 +1,49 @@
-<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>मेरी बैटरी | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
-<header class="top"><strong>Mohar</strong><span id="who"></span></header>
+<!doctype html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>मेरी बैटरी | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"></head><body>
+<header class="top"><a class="home" href="/">Mohar</a><span id="who"></span></header>
 <main class="narrow">
-<section><label class="soft">भाषा · Language <select id="tongue"><option value="">हिंदी</option></select></label><p class="big" id="status"></p><div class="row"><button id="hear">सुनें · Listen</button><button id="mic">बोलकर पूछें · Ask by voice</button></div><p id="heard" class="soft"></p><p id="mt" class="soft" hidden>Translated by Sarvam. Amounts and days are checked against the original. The Hindi text counts.</p></section>
-<section><h2>किराया दें · Pay rent</h2><div class="row"><select id="days" aria-label="Days"><option value="1">1 दिन · 1 day</option><option value="2">2 दिन · 2 days</option><option value="7">7 दिन · 7 days</option></select><button class="main" id="pay">UPI से दें · Pay by UPI</button></div><p class="soft" id="prov"></p><p class="say big" id="say" role="status"></p><div id="relay"></div></section>
-<section><h2>बिना नेटवर्क · No network</h2><p>Pay for one day and get a 9-digit code by phone call or SMS. Type it on the battery's keypad.</p><div class="row"><button id="getcode">कोड लें · Get a code</button></div><p class="code" id="code"></p><form class="row" id="keypad"><input name="c" inputmode="numeric" maxlength="9" placeholder="9 अंक" aria-label="9-digit code"><button>कोड डालें · Enter code</button></form></section>
-<section><h2>बाद में दूँगा · I will pay later</h2><p>Say or write when you can pay. If the rules accept the date, no new limit is set until then.</p>
-<form class="row" id="words"><input name="w" size="30" maxlength="400" placeholder="परसों 700 रुपये दे दूँगा" aria-label="When can you pay"><button>पढ़ें · Read it</button><button type="button" id="wmic">बोलें · Speak</button></form>
-<form class="row" id="promise"><label>तारीख़ · Date <input type="date" name="d" required></label><label>₹ <input name="a" inputmode="numeric" size="6" required></label><button class="main">वादा करें · Promise</button></form><p class="say" id="psay" role="status"></p></section>
-<section><h2>मदद · Help</h2><div class="row"><button id="sos">4 घंटे आपातकालीन अनलॉक · Emergency unlock</button><button id="dispute">शिकायत दर्ज करें · Raise a dispute</button><button id="medical" hidden>घर में मरीज़ है · Someone needs this to live</button></div><p class="soft">A dispute is held by an independent guardian, not by the lender. While it is open, nobody can stop your machine.</p></section>
-<section><h2>सूचनाएँ · Notices</h2><ul class="log" id="notices"></ul></section>
-<section><h2>मेरी जानकारी · My data</h2><ul class="log" id="privacy"></ul><div class="row"><button id="mine">सब डाउनलोड करें · Download everything</button><button id="proof">सबूत डाउनलोड करें · Download proof</button><a class="button" id="pass" target="_blank">बैटरी पासपोर्ट · Battery passport</a></div><p class="say" id="dsay" role="status"></p></section>
+<section class="show"><div id="pic"></div><div class="in"><p class="hi" id="status"></p><div class="two"><button id="hear">सुनें<small>Listen</small></button><button id="mic">बोलकर पूछें<small>Ask by voice</small></button></div><p id="heard" class="soft"></p><p id="mt" class="soft" hidden>Translated by Sarvam. Amounts and days are checked against the original. The Hindi text counts.</p><label class="soft">भाषा, Language <select id="tongue"><option value="">हिंदी</option></select></label></div></section>
+<section><h2>किराया दें<small>Pay rent</small></h2><div class="row"><select class="full" id="days" aria-label="Days"><option value="1">1 दिन (1 day)</option><option value="2">2 दिन (2 days)</option><option value="7">7 दिन (7 days)</option></select><button class="main full" id="pay">UPI से दें<small>Pay by UPI</small></button></div><p class="soft" id="prov"></p><p class="say big" id="say" role="status"></p><div id="relay"></div></section>
+<details class="card"><summary><span>बिना नेटवर्क चालू करें<small>No network at the battery</small></span></summary><div class="in"><p>Pay for one day and get a 9-digit code by phone call or SMS. Type it on the battery's keypad.</p><button id="getcode">कोड लें<small>Get a code</small></button><p class="code" id="code"></p><form class="row" id="keypad"><input name="c" inputmode="numeric" maxlength="9" placeholder="9 अंक" aria-label="9-digit code"><button>कोड डालें<small>Enter code</small></button></form></div></details>
+<details class="card"><summary><span>बाद में दूँगा<small>I will pay later</small></span></summary><div class="in"><p>Say or write when you can pay. If the rules accept the date, no new limit is set until then.</p>
+<form class="row" id="words"><input name="w" size="30" maxlength="400" placeholder="परसों 700 रुपये दे दूँगा" aria-label="When can you pay"><button>पढ़ें<small>Read it</small></button><button type="button" id="wmic">बोलें<small>Speak</small></button></form>
+<form class="row" id="promise"><label>तारीख़, Date <input type="date" name="d" required></label><label>₹ <input name="a" inputmode="numeric" size="6" required></label><button class="main">वादा करें<small>Promise</small></button></form><p class="say" id="psay" role="status"></p></div></details>
+<details class="card"><summary><span>मदद चाहिए<small>Emergency or appeal</small></span></summary><div class="in"><button class="full" id="sos">4 घंटे आपातकालीन अनलॉक<small>Emergency unlock for 4 hours</small></button><div class="row"></div><p id="astate" class="big" role="status"></p><form id="appeal"><label>क्या गलत है?<small class="soft"> What is wrong?</small><select class="full" name="reason"><option value="paid">मैंने पैसे दे दिए हैं / I have already paid</option><option value="amount">रक़म गलत है / The amount is wrong</option><option value="agreed">ज़्यादा समय तय हुआ था / We agreed on more time</option><option value="broken">मशीन काम नहीं करती / The machine does not work</option><option value="other">कुछ और / Something else</option></select></label><label>अपने शब्दों में<small class="soft"> In your own words</small><input class="full" name="words" maxlength="600"></label><button class="full" id="dispute">रक्षक से अपील करें<small>Appeal to the guardian</small></button></form><div class="row"></div><button class="full" id="medical" hidden>घर में मरीज़ है<small>Someone needs this to live</small></button><p class="soft">An independent guardian decides your appeal, not the lender. While it is open, nobody can stop your machine.</p></div></details>
+<details class="card" open><summary><span>सूचनाएँ<small>Notices</small></span></summary><div class="in"><ul class="log" id="notices"></ul></div></details>
+<details class="card"><summary><span>मेरी जानकारी<small>My data</small></span></summary><div class="in"><ul class="log" id="privacy"></ul><div class="row"><button id="mine">सब डाउनलोड करें<small>Download everything</small></button><button id="proof">सबूत डाउनलोड करें<small>Download proof</small></button><a class="button" id="pass" target="_blank">बैटरी पासपोर्ट<small>Battery passport</small></a></div><p class="say" id="dsay" role="status"></p></div></details>
 </main>
 <script type="module">
 import { h, $, show, api, guard, room, pack, key, time, rupees, speak } from "/app.js";
+import { picture } from "/art.js";
+import { payRent } from "/pay.js";
+const two = (hi, en) => [hi, h("small", {}, en)]; let drawn = "";
 if (!room || !pack || !key) location.replace("/");
 const D = `/api/rooms/${room}/driver/${pack}`; let s;
-const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say big ${c}`; };
+const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say big ${c}`; const r = $("#say").getBoundingClientRect(); if (t && (r.top < 0 || r.bottom > innerHeight)) $("#say").scrollIntoView({ block: "center" }); };
 async function refresh() {
-  s = await api(`${D}?tongue=${$("#tongue").value}`); $("#who").textContent = `${s.pack.driver}, ${s.pack.id}, ${time(s.now)}`; $("#status").textContent = s.explain.text; $("#status").lang = s.explain.lang; $("#mt").hidden = !s.explain.machine;
+  s = await api(`${D}?tongue=${$("#tongue").value}`); $("#who").textContent = `${s.pack.driver}, ${s.pack.id}, ${time(s.now)}`; $("#status").textContent = s.explain.text;
+  const look = { on: s.pack.on, moving: s.pack.on && s.pack.speed > 0, sealed: true, label: `Power ${s.pack.on ? "on" : "off"}` }, sig = JSON.stringify(look); if (sig !== drawn) { drawn = sig; show("#pic", picture(s.pack.machine, look)); }
+  appealState(s.pack.appeal); price(); $("#status").lang = s.explain.lang; $("#mt").hidden = !s.explain.machine;
   $("#prov").textContent = s.provider === "simulated" ? "Simulated UPI. No money moves." : "Razorpay test mode. No money moves.";
   $("#code").textContent = s.codes.map((c) => c.replace(/(...)(...)(...)/, "$1 $2 $3")).join("\n"); $("#medical").hidden = s.pack.machine === "battery" || s.pack.machine === "care";
-  show("#notices", s.notices.length ? s.notices.map((n) => h("li", { lang: n.lang }, `${time(n.at)}: ${n.text}`)) : h("li", {}, "कोई नहीं · None"));
-  const wait = s.pack.pending; show("#relay", wait.length ? h("div", {}, h("p", {}, `No network there. Your phone is holding ${wait.length} sealed command(s) for it.`), h("button", { class: "main", onclick: guard("#say", async () => { let r; for (const t of wait) r = await api(`/api/rooms/${room}/radio/${pack}`, { token: t.token, device: "driver phone" }); say(r.accepted ? "मान लिया गया · Accepted" : `Refused: ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); }) }, "ब्लूटूथ से भेजें · Send over Bluetooth (simulated)")) : null);
+  show("#notices", s.notices.length ? s.notices.map((n) => h("li", { lang: n.lang }, `${time(n.at)}: ${n.text}`)) : h("li", {}, "कोई नहीं / None"));
+  const wait = s.pack.pending; show("#relay", wait.length ? h("div", {}, h("p", {}, `No network there. Your phone is holding ${wait.length} sealed command(s) for it.`), h("button", { class: "main full", onclick: guard("#say", async () => { let r; for (const t of wait) r = await api(`/api/rooms/${room}/radio/${pack}`, { token: t.token, device: "driver phone" }); say(r.accepted ? "मान लिया गया / Accepted" : `Refused: ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); }) }, two("ब्लूटूथ से भेजें", "Send over Bluetooth (simulated)"))) : null);
 }
-const checkout = (o) => new Promise((ok, no) => {
-  const go = () => new Razorpay({ key: s.razorpayKey, order_id: o.orderId, amount: o.amount, currency: "INR", name: "Mohar", description: `Battery rent ${pack}`, handler: (r) => ok({ paymentId: r.razorpay_payment_id, signature: r.razorpay_signature }), modal: { ondismiss: () => no(new Error("Payment was closed.")) } }).open();
-  if (window.Razorpay) go(); else document.head.append(h("script", { src: "https://checkout.razorpay.com/v1/checkout.js", onload: go, onerror: () => no(new Error("Could not load Razorpay.")) }));
-});
+const price = () => s && show("#pay", two(`${rupees(s.pack.loan.dailyRent * Number($("#days").value))} UPI से दें`, "Pay by UPI")); $("#days").onchange = price;
 async function pay(days, channel) {
-  const o = await api(`${D}/order`, { days, channel }); say(`${rupees(o.amount)}…`);
-  const proof = o.provider === "simulated" ? await api(`${D}/simulate-upi`, { orderId: o.orderId }) : await checkout(o);
-  const r = await api(`${D}/confirm`, { orderId: o.orderId, ...proof });
+  const r = await payRent(D, { days, channel, razorpayKey: s.razorpayKey, pack, onOrder: (o) => say(`${rupees(o.amount)}…`) });
   if (r.already) { say("This payment was already counted."); return r; }
   say(r.receipt, "ok"); $("#say").lang = r.lang; await refresh(); return r;
 }
 $("#pay").onclick = guard("#say", () => pay(Number($("#days").value), "app"));
 $("#getcode").onclick = guard("#say", () => pay(1, "code"));
-$("#keypad").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { const r = await api(`${D}/code`, { code: new FormData(e.target).get("c").replace(/\s/g, "") }); say(r.accepted ? "कोड सही है · Code accepted" : `कोड नहीं चला · ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); })(); };
-$("#sos").onclick = guard("#say", async () => { const r = await api(`${D}/emergency`, {}); say(r.accepted ? "4 घंटे के लिए चालू · On for 4 hours" : `नहीं हो सका · ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); });
-$("#dispute").onclick = guard("#say", async () => { await api(`${D}/dispute`, {}); await refresh(); say(s.pack.pending.some((t) => t.action === "PROTECT") ? "शिकायत दर्ज हो गई। नेटवर्क नहीं है, इसलिए नीचे ब्लूटूथ से भेजें। · Dispute raised. There is no network: send it over Bluetooth below." : "शिकायत दर्ज हो गई। अब कोई रोक नहीं लग सकती। · Dispute raised. No limit can apply now.", "ok"); });
-$("#medical").onclick = guard("#say", async () => { const r = await api(`${D}/medical`, {}); await refresh(); say(`${r.text} · ${r.en}`, "ok"); });
+$("#keypad").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { const r = await api(`${D}/code`, { code: new FormData(e.target).get("c").replace(/\s/g, "") }); say(r.accepted ? "कोड सही है / Code accepted" : `कोड नहीं चला / ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); })(); };
+$("#sos").onclick = guard("#say", async () => { const r = await api(`${D}/emergency`, {}); say(r.accepted ? "4 घंटे के लिए चालू / On for 4 hours" : `नहीं हो सका / ${r.result}`, r.accepted ? "ok" : "bad"); await refresh(); });
+$("#appeal").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => {
+  const d = new FormData(e.target), r = await api(`${D}/dispute`, { reason: d.get("reason"), words: d.get("words") }); e.target.reset(); await refresh();
+  say(!r.protects ? "अपील दर्ज हो गई। पिछली अपील हाल ही में नामंज़ूर हुई थी, इसलिए रोक अभी लग सकती है। / Appeal sent. You lost one recently, so a limit can still apply." : s.pack.pending.some((t) => t.action === "PROTECT") ? "अपील दर्ज हो गई। नेटवर्क नहीं है, इसलिए नीचे ब्लूटूथ से भेजें। / Appeal sent. There is no network: send it over Bluetooth below." : "अपील दर्ज हो गई। अब कोई रोक नहीं लग सकती। / Appeal sent. No limit can apply now.", "ok");
+})(); };
+const appealState = (a) => { $("#appeal").hidden = !!a && !a.ruling; $("#astate").textContent = !a ? "" : a.ruling ? `${a.ruling.favour === "user" ? "रक्षक ने आपके पक्ष में फ़ैसला दिया। / The guardian decided for you." : "रक्षक ने कंपनी के पक्ष में फ़ैसला दिया। / The guardian decided for the lender."} “${a.ruling.why}”` : a.answer ? "कंपनी ने जवाब दिया है। अब रक्षक फ़ैसला करेगा। / The lender answered. The guardian decides next." : "आपकी अपील रक्षक के पास है। / Your appeal is with the guardian."; };
+$("#medical").onclick = guard("#say", async () => { const r = await api(`${D}/medical`, {}); await refresh(); say(`${r.text} / ${r.en}`, "ok"); });
 const answer = async (body) => { const a = await api(`${D}/ask?tongue=${$("#tongue").value}`, body); if (a.heard) $("#heard").textContent = `“${a.heard}”`; $("#status").textContent = a.text; say(await speak(a.text, a.lang, a.speech)); };
 $("#hear").onclick = guard("#say", () => answer({}));
 let rec; const talk = (button, label, done) => async () => {
@@ -50,24 +54,24 @@ let rec; const talk = (button, label, done) => async () => {
   }
   try {
     const st = await navigator.mediaDevices.getUserMedia({ audio: true }), parts = []; rec = new MediaRecorder(st); rec.ondataavailable = (e) => parts.push(e.data);
-    rec.onstop = () => { st.getTracks().forEach((t) => t.stop()); const f = new FormData(); f.append("audio", new Blob(parts, { type: rec.mimeType.split(";")[0] }), "q"); rec = null; $(button).textContent = label; done(f); };
-    rec.start(); $(button).textContent = "रुकें · Stop"; setTimeout(() => rec?.stop(), 12000);
+    rec.onstop = () => { st.getTracks().forEach((t) => t.stop()); const f = new FormData(); f.append("audio", new Blob(parts, { type: rec.mimeType.split(";")[0] }), "q"); rec = null; show(button, label); done(f); };
+    rec.start(); show(button, two("रुकें", "Stop")); setTimeout(() => rec?.stop(), 12000);
   } catch { say("Microphone not available. Type, or use Listen."); }
 };
-$("#mic").onclick = talk("#mic", "बोलकर पूछें · Ask by voice", (f) => guard("#say", () => answer(f))());
+$("#mic").onclick = talk("#mic", two("बोलकर पूछें", "Ask by voice"), (f) => guard("#say", () => answer(f))());
 const psay = (t, c = "") => { $("#psay").textContent = t; $("#psay").className = `say ${c}`; };
 const read = async (body) => {
-  psay("पढ़ रहे हैं… · Reading…"); const r = await api(`${D}/promise/read`, body), f = $("#promise").elements;
+  psay("पढ़ रहे हैं… / Reading…"); const r = await api(`${D}/promise/read`, body), f = $("#promise").elements;
   if (r.read?.date) f.d.value = r.read.date;
   f.a.value = r.read?.amountRupees ?? Math.max(s.pack.due, s.pack.loan.dailyRent) / 100;
-  psay(`“${r.heard}” ${r.read?.date ? "क्या यह सही है? · Is this right? Then press Promise." : "तारीख़ चुनें · Please pick a date."}`);
+  psay(`“${r.heard}” ${r.read?.date ? "क्या यह सही है? / Is this right? Then press Promise." : "तारीख़ चुनें / Please pick a date."}`);
 };
-$("#wmic").onclick = talk("#wmic", "बोलें · Speak", (f) => guard("#psay", () => read(f))());
+$("#wmic").onclick = talk("#wmic", two("बोलें", "Speak"), (f) => guard("#psay", () => read(f))());
 $("#words").onsubmit = (e) => { e.preventDefault(); const w = e.target.elements.w.value; guard("#psay", () => read({ words: w }))(); };
-$("#promise").onsubmit = (e) => { e.preventDefault(); const f = e.target.elements; guard("#psay", async () => { const r = await api(`${D}/promise`, { amountRupees: Number(f.a.value), date: f.d.value }); psay(r.ok ? r.text : `नहीं हो सका · Not accepted. ${r.checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join(" ")}`, r.ok ? "ok" : "bad"); await refresh(); })(); };
+$("#promise").onsubmit = (e) => { e.preventDefault(); const f = e.target.elements; guard("#psay", async () => { const r = await api(`${D}/promise`, { amountRupees: Number(f.a.value), date: f.d.value }); psay(r.ok ? r.text : `नहीं हो सका / Not accepted. ${r.checks.filter((c) => !c.ok).map((c) => `${c.rule}: ${c.detail}`).join(" ")}`, r.ok ? "ok" : "bad"); await refresh(); })(); };
 async function privacy() {
   const p = await api(`${D}/privacy`);
-  show("#privacy", p.notice.map((n, i) => h("li", {}, h("b", {}, `${n.what} · ${p.noticeEn[i].what}`), h("br"), n.why, " ", h("span", { class: "soft" }, `${p.noticeEn[i].why} Kept: ${p.noticeEn[i].kept}.`), " ", n.choice && h("button", { onclick: guard("#dsay", async () => { await api(`${D}/consent`, { item: n.item, on: !p.given[n.item] }); $("#dsay").textContent = p.given[n.item] ? "सहमति वापस ली गई · Consent taken back." : "सहमति दी गई · Consent given."; await privacy(); await refresh(); }) }, p.given[n.item] ? "सहमति वापस लें · Take back" : "सहमति दें · Agree"))));
+  show("#privacy", p.notice.map((n, i) => h("li", {}, h("b", {}, `${n.what} (${p.noticeEn[i].what})`), h("br"), n.why, " ", h("span", { class: "soft" }, `${p.noticeEn[i].why} Kept: ${p.noticeEn[i].kept}.`), " ", n.choice && h("button", { onclick: guard("#dsay", async () => { await api(`${D}/consent`, { item: n.item, on: !p.given[n.item] }); $("#dsay").textContent = p.given[n.item] ? "सहमति वापस ली गई / Consent taken back." : "सहमति दी गई / Consent given."; await privacy(); await refresh(); }) }, p.given[n.item] ? two("सहमति वापस लें", "Take back") : two("सहमति दें", "Agree")))));
 }
 $("#mine").onclick = guard("#dsay", async () => { const d = await api(`${D}/my-data`); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)])), download: `my-data-${pack}.json` }).click(); });
 $("#proof").onclick = guard("#dsay", async () => { const e = await api(`${D}/evidence`); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(e, null, 1)])), download: `mohar-evidence-${pack}.json` }).click(); show("#dsay", "Anyone can check it: ", h("a", { href: "/verify", target: "_blank" }, "open the checker")); });

@@ -1,18 +1,27 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Check evidence | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head><body>
-<header class="top"><strong>Mohar</strong><span>Check evidence</span></header>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Check evidence | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"></head><body>
+<header class="top"><a class="home" href="/">Mohar</a><span>Check evidence</span></header>
 <main class="narrow"><h1>Check a lender's evidence yourself</h1><p>Open the evidence file a lender gave you. It is checked inside this page and is not uploaded.</p>
-<section><label>Evidence file<br><input type="file" id="file" accept="application/json,.json"></label><p class="big" id="say" role="status"></p><ul class="log" id="checks"></ul>
-<div class="row"><button id="forge" disabled>Backdate one warning and check again</button><button id="hide" disabled>Hide one entry and check again</button></div></section></main>
+<section><label class="drop" id="drop">Drop the evidence file here, or choose it<br><input type="file" id="file" accept="application/json,.json"></label><div class="row"><button id="sample">Use a sample file</button><span class="soft">Made now by a new demo fleet.</span></div><div id="say" role="status"></div><ul class="checks" id="checks"></ul>
+<div id="cheat" hidden><h2>Now cheat, as a lender might</h2><div class="row"><button id="forge" disabled>Backdate one warning and check again</button><button id="hide" disabled>Hide one entry and check again</button><button id="clean">Check the original again</button></div></div></section></main>
 <script type="module">
 import { h, $, show, guard } from "/app.js";
 import { checkEvidence } from "/checks.js";
 let text = "";
 async function check(t) {
-  $("#say").textContent = "Checking…"; const r = await checkEvidence(JSON.parse(t));
-  $("#say").textContent = r.ok ? "The file holds together." : "Do not rely on this file."; $("#say").className = `big ${r.ok ? "ok" : "bad"}`;
-  show("#checks", r.checks.map((c) => h("li", {}, h("span", { class: c.ok === null ? "warn" : c.ok ? "ok" : "bad" }, c.ok === null ? "Your turn. " : c.ok ? "Yes. " : "No. "), c.what, ". ", h("span", { class: "soft" }, c.detail))));
+  $("#say").className = ""; show("#say", "Checking…"); const r = await checkEvidence(JSON.parse(t));
+  show("#say", h("p", { class: `stamp new ${r.ok ? "ok" : "bad"}` }, r.ok ? "The file holds together" : "Do not rely on this file"));
+  show("#checks", r.checks.toSorted((a, b) => (a.ok === false ? 0 : 1) - (b.ok === false ? 0 : 1)).map((c) => h("li", { class: c.ok === null ? "maybe" : c.ok ? "yes" : "no" }, h("b", {}, c.ok === null ? "Your turn: " : "", c.what, ". "), h("span", { class: "soft" }, c.detail))));
 }
-$("#file").onchange = guard("#say", async () => { text = await $("#file").files[0].text(); await check(text); $("#forge").disabled = $("#hide").disabled = false; });
+const load = async (t) => { text = t; await check(text); $("#cheat").hidden = $("#forge").disabled = $("#hide").disabled = false; };
+$("#file").onchange = guard("#say", async () => load(await $("#file").files[0].text()));
+$("#clean").onclick = guard("#say", () => check(text));
+const drop = $("#drop"); for (const [n, on] of [["dragover", true], ["dragleave", false], ["drop", false]]) drop.addEventListener(n, (e) => { e.preventDefault(); drop.classList.toggle("over", on); }); drop.addEventListener("drop", (e) => guard("#say", async () => load(await e.dataTransfer.files[0].text()))());
+// The sample is a real file from a new demo fleet: a stop is asked for, sealed and announced.
+$("#sample").onclick = guard("#say", async () => {
+  show("#say", "Making a file…"); const send = async (path, key, body) => { const r = await fetch(path, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(key && { "x-mohar-key": key }) }, body: body && JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw new Error(j.error ?? "Request failed"); return j; };
+  const f = await send("/api/rooms", null, {}), R = `/api/rooms/${f.room}`; await send(`${R}/packs/DL-ER-0412/pause`, f.consoleKey, {}); await send(`${R}/clock`, f.consoleKey, { skipMinutes: 1500 });
+  await load(JSON.stringify(await send(`${R}/evidence/DL-ER-0412`, f.consoleKey)));
+});
 // What a lender might try: pass an inconvenient entry off as "about somebody else".
 $("#hide").onclick = guard("#say", async () => { const e = JSON.parse(text), i = e.audit.rows.findLastIndex((r) => r.entry && JSON.parse(r.entry).pack === e.pack), d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e.audit.rows[i].entry)); e.audit.rows[i] = { digest: [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("") }; return check(JSON.stringify(e)); });
 $("#forge").onclick = guard("#say", () => {

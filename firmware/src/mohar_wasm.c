@@ -16,6 +16,24 @@ X("init") void w_init(int i, uint32_t now, uint32_t credit, uint32_t grace, uint
   mohar_init(&packs[i], io, io + 16, io + 176, io + 208, now, credit, grace, (uint8_t)kind);
   packs[i].rated_mah = rated;
 }
+/* io: ten little-endian u32: activity, current, rest, rest in use, from, to, notice, workdays, may be limited, only slower */
+static mohar_profile read_profile(void) {
+  uint32_t v[10];
+  mohar_profile m;
+  memcpy(v, io, sizeof v);
+  m.busy_activity = (int32_t)v[0]; m.busy_ma = (int32_t)v[1]; m.hold = v[2]; m.hold_in_use = v[3]; m.open = v[4]; m.close = v[5]; m.notice = v[6];
+  m.workdays = v[7] != 0; m.may_limit = v[8] != 0; m.only_slower = v[9] != 0;
+  return m;
+}
+X("declare") int w_declare(int i) { mohar_profile m = read_profile(); return mohar_declare(&packs[i], &m); }
+X("profile_fault") int w_profile_fault(void) { mohar_profile m = read_profile(); return mohar_profile_fault(&m); }
+/* Writes the machine's own profile into io, in the same order, then its 32-byte hash. */
+X("profile") void w_profile(int i) {
+  const mohar_profile *m = &packs[i].profile;
+  uint32_t v[10] = {(uint32_t)m->busy_activity, (uint32_t)m->busy_ma, m->hold, m->hold_in_use, m->open, m->close, m->notice, m->workdays, m->may_limit, m->only_slower};
+  memcpy(io, v, sizeof v);
+  mohar_profile_hash(m, io + sizeof v);
+}
 X("receive") int w_receive(int i, uint32_t size, uint32_t now) { return mohar_receive(&packs[i], io, size, now); }
 X("code") int w_code(int i, uint32_t code, uint32_t now) { return mohar_code(&packs[i], code, now); }
 X("emergency") int w_emergency(int i, uint32_t now) { return mohar_emergency(&packs[i], now); }

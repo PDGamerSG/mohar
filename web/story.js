@@ -1,6 +1,7 @@
 // The guided story on the home page. The drawing is an illustration; every answer shown next to it comes from a real demo fleet on the server.
 import { h, $, show, guard, time, rupees } from "/app.js";
 import { checkEvidence } from "/checks.js";
+import { RICK, BATT, MACHINES } from "/art.js";
 
 const NS = "http://www.w3.org/2000/svg", s = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
 const still = matchMedia("(prefers-reduced-motion: reduce)"), scene = $("#scene");
@@ -18,7 +19,7 @@ async function call(path, body, key = fleet?.key) {
   return j;
 }
 let opening = null;
-const open = () => (opening ??= call("/api/rooms", {}).then((r) => (fleet = { room: r.room, key: r.consoleKey })).catch((e) => { opening = null; throw e; }));
+const open = () => (opening ??= call("/api/rooms", {}).then((r) => (fleet = { room: r.room, key: r.consoleKey, guardian: r.guardianKey })).catch((e) => { opening = null; throw e; }));
 const R = (p) => `/api/rooms/${fleet.room}${p}`;
 const sim = (id, b) => call(R(`/packs/${id}/simulate`), b);
 const skip = (minutes) => call(R("/clock"), { skipMinutes: Math.max(1, Math.ceil(minutes)) });
@@ -26,6 +27,7 @@ const state = async () => { const x = await call(R("/state")); $("#clock").textC
 const one = async (id) => { const x = await state(); return { now: x.now, ...x.packs.find((p) => p.id === id) }; };
 
 // ---- the drawing ----
+$("#rick").innerHTML = RICK; scene.querySelector("g.batt").innerHTML = BATT;
 let pose = {};
 function set(p) {
   pose = { ...pose, ...p };
@@ -43,12 +45,8 @@ async function land(ok) { $("#cross").classList.toggle("on", !ok); await wait(ok
 /** Night falls and lifts again once or twice, so a skipped day reads as time passing. */
 const nights = async (n = 2) => { if (quiet || still.matches) return; await shown($(".night").animate([{ opacity: 0 }, { opacity: 0.72 }, { opacity: 0 }], { duration: 750, iterations: n })); };
 function machine([x, kind, name, on, note]) {
-  const art = {
-    pump: [s("path", { class: "field", d: "M-120 0q30-26 60 0 30-26 60 0 30-26 60 0 30-26 60 0v14h-240z" }), s("path", { class: "panel2", d: "M-104-70l70-34 22 40-70 34z" }), s("path", { class: "ln", d: "M-58-44v44" }), s("path", { class: "metal", d: "M14 0v-66h34v-14h40v18H62V0z" }), s("path", { class: "water", d: "M84-62q16 6 16 60" })],
-    meter: [s("path", { class: "wall", d: "M-86 0v-96L0-150l86 54V0z" }), s("rect", { class: "case", x: -36, y: -92, width: 72, height: 76, rx: 6 }), s("rect", { class: "lcd", x: -26, y: -82, width: 52, height: 24 }), s("circle", { class: "dial", cx: 0, cy: -36, r: 11 })],
-    care: [s("path", { class: "bed", d: "M-110 0v-86h10v44H60v42H50v-22h-150V0z" }), s("path", { class: "sheet", d: "M-62-42q8-24 40-22l82 6v16z" }), s("circle", { class: "skin", cx: -78, cy: -56, r: 13 }), s("rect", { class: "case", x: 74, y: -78, width: 40, height: 78, rx: 6 }), s("path", { class: "tube", d: "M74-60Q20-120-70-58" }), s("circle", { class: "dial", cx: 94, cy: -56, r: 9 })],
-  }[kind];
-  return s("g", { class: `mach ${kind} ${on ? "on" : ""}`, transform: `translate(${x} 330)` }, s("g", {}, ...art), s("text", { y: 32, class: "mname" }, name), s("text", { y: 54, class: "mnote" }, note));
+  const art = s("g"); art.innerHTML = MACHINES[kind];
+  return s("g", { class: `mach ${kind} ${on ? "on" : ""}`, transform: `translate(${x} 330)` }, art, s("text", { y: 32, class: "mname" }, name), s("text", { y: 54, class: "mnote" }, note));
 }
 const drawFleet = ({ hit, planned }) => Array.from({ length: 24 }, (_, i) => { const g = s("g", { transform: `translate(${412 + (i % 8) * 88} ${132 + Math.floor(i / 8) * 88})`, class: `small ${hit ? "hit" : ""} ${hit && i < planned ? "plan" : ""}`, style: `--i:${i}` }, s("use", { href: "#rick", transform: "scale(.3)" }), s("g", { class: "mark", transform: "translate(0 -58)" }, s("circle", { r: 14 }), s("path", { d: i < planned ? "M0-8V0H6" : "M-6-6L6 6M6-6L-6 6" }))); return g; });
 const drawChain = ({ n, broken }) => Array.from({ length: n }, (_, i) => s("g", { transform: `translate(${720 + (i - (n - 1) / 2) * 62} 92)`, class: broken && i >= n - 3 ? "link gone" : "link" }, i ? s("path", { d: "M-40 0h18" }) : "", s("rect", { x: -22, y: -28, width: 44, height: 56, rx: 2 }), s("path", { d: broken && i === n - 3 ? "M-10-8L10 12M10-8L-10 12" : "M-13-14h26M-13-4h26M-13 6h16" })));
@@ -220,19 +218,19 @@ $("#play").onclick = async () => {
 addEventListener("keydown", (e) => { if (e.target.closest?.("input, select, textarea, details") || e.altKey || e.metaKey || e.ctrlKey || scrollY > 400) return; if (e.key === "ArrowRight" && at + 1 < steps.length) enter(at + 1, true); if (e.key === "ArrowLeft" && at) enter(at - 1, true); });
 
 // ---- everything we built, in the order an order travels ----
-const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
+const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}&guardian=${fleet.guardian}` : path === "/guardian" ? `/guardian#${f}&key=${fleet.guardian}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
 const PLACES = [
   ["At the lender", ["/console", null, "Open the lender console"], [["Rules decide, not AI", "Rent must be 2 days late. On a loan, 30 days for a speed limit and 60 for a stop."], ["A daily limit and a brake", "At most three machines, or a tenth of the fleet, in 24 hours. One button takes every planned stop back."], ["Careful updates", "New battery software goes to one battery, then four, then the rest. A bad version undoes itself."], ["Privacy", "The lender sees a place to about 1 km, unless someone pulls the battery out."]]],
-  ["At the guardian", [2, "Watch it sign"], [["The second key", "It signs only when the machine's own signed report shows that the user is late."], ["Protection", "A dispute, a promise to pay or a sick person at home blocks new stops."], ["If the company disappears", "It frees every machine for good. Silence alone never stops one."]]],
+  ["At the guardian", ["/guardian", null, "Open the guardian's desk"], [["The second key", "It signs only when the machine's own signed report shows that the user is late."], ["Appeals", "The user objects from a phone, and the machine is protected at once. The lender can answer, but only the guardian decides."], ["Protection", "A promise to pay or a sick person at home blocks new stops too."], ["If the company disappears", "It frees every machine for good. Silence alone never stops one."]]],
   ["In the battery", [3, "Watch it wait"], [["Checks every order itself", "Both seals, the battery's number, the expiry date, and that the order was not used before."], ["Refuses unfair stops", "Not while moving, not without 48 hours' notice, not inside time already paid for."], ["Works without a network", "Sealed orders by phone, nine-digit codes, and a free four-hour emergency unlock every 30 days."], ["Heat alarm", "At 60 °C it warns the driver and refuses to charge."]]],
   ["With the driver", ["/driver", ME, "Open the driver page"], [["Speaks Hindi", "It reads warnings aloud and explains why the battery is off. Nine more languages are machine translated."], ["“I will pay the day after tomorrow”", "Claude turns the driver's words into a date and an amount. The driver confirms, and the rules decide."], ["Money back", "₹250 for each hour the power came back late or a stop was wrong."]]],
   ["For anyone who doubts us", ["/attack", null, "Open the attack page"], [["Evidence file", "Shows changed, missing or hidden entries, and orders the lender did not mention."], ["Machine passport", "Tells a buyer whether a used battery is genuine. A copied label fails."], ["Our own attack test", "15 kinds of attack, 30,000 orders sent, none got through. We wrote this test ourselves. It is not a certificate."]]],
-  ["Not finished yet", null, [["A real circuit board", "The battery code has run on computers, not yet on an ESP32 board."], ["A real UPI payment and phone call", "Both are simulated on this site."], ["An outside guardian", "Here it has its own key but runs on our server. It must be somebody the lender does not pay."]]],
+  ["Not finished yet", null, [["A real circuit board", "The battery code passes its tests on an emulated ESP32 chip. It has not run on a real board yet."], ["A real UPI payment and phone call", "Both are simulated on this site."], ["An outside guardian", "Here it has its own key but runs on our server. It must be somebody the lender does not pay."]]],
 ];
 show("#map", PLACES.map(([name, link, items]) => h("section", { class: link ? "" : "later" }, h("div", {}, h("h3", {}, name), link && h("button", { onclick: typeof link[0] === "number" ? () => { enter(link[0], true); scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" }); } : visit(link[0], link[1]) }, link.at(-1))), h("dl", {}, items.flatMap(([a, b]) => [h("dt", {}, a), h("dd", {}, b)])))));
 
 // ---- tests ----
-$("#start").onclick = guard("#ssay", async () => { $("#ssay").textContent = "Starting…"; const r = await call("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}`; });
+$("#start").onclick = guard("#ssay", async () => { $("#ssay").textContent = "Starting…"; const r = await call("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}&guardian=${r.guardianKey}`; });
 $("#test").onclick = guard("#tsay", async () => {
   $("#tsay").textContent = "Running…"; const r = await call("/api/selftest");
   $("#tsay").textContent = r.passed ? "Passed" : "Failed"; $("#tsay").className = `say ${r.passed ? "ok" : "bad"}`;

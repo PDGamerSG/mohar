@@ -8,9 +8,13 @@ Mohar makes a financed battery obey only sealed commands. The battery checks eac
 
 The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. If the company disappears, the battery keeps working.
 
+It started with e-rickshaw batteries, because that is where people were hurt. The same code guards a water pump, an electricity meter, an oxygen machine, and any machine a maker declares.
+
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Guided story: an order needs two seals before the battery accepts it](docs/images/story.png)
+
+![Lender console: a stop is due, but the pump keeps running because it is watering](docs/images/console.png)
 
 ## Try it
 
@@ -60,12 +64,31 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 | Water pump | Ten minutes idle, never during a watering turn, 10 am to 5 pm |
 | Electricity meter | 10 am to 2 pm, never on Sunday |
 | Care machine, such as an oxygen concentrator | Never. It accepts no limit at all, and an unknown machine type is treated this way |
+| A machine you declare | When its own safety profile allows it. A maker can also declare "slower, never off": no signature can then stop it completely |
+
+**Your own machine type.** A maker declares when the machine is in use, how long it must rest, the hours, and the notice. The C code holds a floor under every profile: at least 48 hours' notice, two minutes' rest, and only between 10 am and 5 pm. A machine that cannot sense use gets a window of at most four hours, on working days. A profile below the floor is not used, and the machine is then never stopped. The profile is set once, at first start. No command can change it. Its hash is part of the machine's signed status, so the guardian refuses a machine that swapped its rules. A profile is still the maker's word: the code cannot know whether "in use" was measured honestly.
+
+**Machine studio** (`/studio`)
+
+- Fill in a form, and see in plain words when your machine may be stopped. The real C code says at once if a rule is too harsh.
+- Test firmware against the declared rules. The test treats firmware as a closed box: up to 18 checks on who sent the stop, whether it is fair and whether it is safe now. Two faulty examples are included, and they fail.
+- Makers start with [docs/MAKERS.md](docs/MAKERS.md) and a small example host in C.
+- Test your own firmware on your own computer. Nothing is uploaded: `npm run conform -- examples/cold-store.json -- ./my-firmware`. The protocol is three questions in JSON lines, described at the top of `scripts/conform.mjs`.
+- A pass is a self-test report, not a certificate. It can be saved as one readable page.
+
+**Rule simulator** (`/rules`)
+
+- Change a stop rule and see whom it would hit before anyone uses it: people who had already paid, who were using the machine, or who were stopped at night. A switch adds four days in which payment records stand still.
+- The fleet is invented, from a fixed seed. It compares rules with each other and does not predict real payments. Mohar's own column reads its limits from the live rules engine.
 
 **The guardian** (`server/src/guardian.ts`)
 
 - Holds its own key. It signs a limit only against a fresh report signed by the machine itself, and only if that report shows enough unpaid days.
 - Keeps its own count: at most a tenth of the fleet, or three machines, in 24 hours.
-- On its own it can only help a driver: protect during a dispute, a promise to pay or a medical need, and free every machine if the company disappears.
+- On its own it can only help a driver: protect during an appeal, a promise to pay or a medical need, and free every machine if the company disappears.
+- Has a desk of its own (`/guardian`). Its link key comes from the guardian's secret, so the lender's server cannot make one. In the demo you get both links, because one visitor plays every part.
+- Hears appeals. The user objects from the phone, and the machine is protected at once. The lender may answer but cannot close the appeal. The guardian reads both sides and the machine's own report, then decides with a written reason. Without an answer from the lender it can only decide for the user. A user who was right gets two weeks of protection and money back for lost hours. A second appeal within 30 days of a lost one is heard, but does not block the lender meanwhile.
+- Can require a person to agree to every stop. The notice then counts from that yes.
 
 **In the cloud** (`server/`, TypeScript)
 
@@ -83,6 +106,19 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Pay, listen, ask by voice, raise a dispute, in Hindi and English. Nine more languages are machine translated, and a translation that changes a number is thrown away.
 - "परसों सात सौ रुपये दे दूँगा": Claude reads the date and amount and fills in a form. The driver confirms, and the rules decide.
 - See, download and take back consent for each use of personal data.
+
+**Phone app** (`/app`)
+
+- Installs on a phone from the browser, in Hindi and English. One phone can hold several machines.
+- Opens without a network. It shows what it last knew and says how old that is. It holds paid codes and sealed commands, and keeps appeals and visit notes until the network returns.
+- The technician has a work list: machines with waiting messages, removed batteries, heat, broken sensors. A technician sees no debt and no exact place, and has no way to limit a machine.
+- Paying and the simulated Bluetooth link need a network in this demo, because our server plays the radio.
+
+**For other software** (`/developers`, `/api/v1`)
+
+- Read machines, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.
+- It goes through the same rules, guardian and machine as the console. A refusal lists every rule and why.
+- The event feed is signed page by page. There are no webhooks, on purpose: the server never calls an address somebody typed in.
 
 **For everyone else**
 
@@ -117,7 +153,8 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `web` | Home page, step-by-step story, working pages, and `checks.js`, the shared verifier |
 | `web/note` | Source of the home page. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
 | `web/note/blender` | Python scripts that build the 3D models in Blender and export them to `web/models` |
-| `scripts` | Attack run, benchmark, separate device, evidence check |
+| `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
+| `examples` | A declared safety profile |
 
 Postgres holds rooms, payments and the log. Without a server, an embedded Postgres is used. Neo4j groups refused commands into attack campaigns and traces removed batteries; without it, the same questions are answered in memory.
 
@@ -130,7 +167,7 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
 
-The first version of the ESP32 sketch compiled (995,925 bytes of flash, 75%). The current version has been checked for syntax only, not compiled with the ESP32 tools. Neither has been run on a board or in Wokwi, so the signature-check time is unknown. Firmware updates are not wired up on the ESP32.
+The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch itself, with its Bluetooth, sensor and relay, has not run on a real board. Firmware updates are not wired up on the ESP32.
 
 ## Tests
 
@@ -150,7 +187,8 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 60 passed on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 59 pass and one is skipped |
+| Server tests | 74 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 73 pass and one is skipped |
+| Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
 These are software tests we wrote ourselves. They are not a certificate.
@@ -165,7 +203,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 - Anyone near the keypad can lock it for an hour with five wrong codes. Payment over the network still works during that time.
 - The battery's clock never runs backwards, but a forged time source could push it forward. Time messages carry a code made with the battery's secret for this reason.
 - Whether a lender may limit a vehicle someone lives on is not settled law. Mohar's rules are a floor we chose.
-- The idea of a notice before a cut is not ours. Nevada law already asks lenders for 48 hours' notice and no cut while driving ([NRS 598.9715](https://nevada.public.law/statutes/nrs_598.9715)). Mohar makes the battery enforce it.
+- The idea of a notice before a cut is not ours. For consumer vehicles, Nevada law already asks lenders to wait 30 days, to give 48 hours' notice, and never to cut a vehicle in use ([NRS 598.9715](https://nevada.public.law/statutes/nrs_598.9715)). Its 30 days are stricter than our rental plan. Mohar makes the battery enforce it.
 
 ## Rules we looked at
 

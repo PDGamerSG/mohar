@@ -1,15 +1,15 @@
 // Small helpers shared by the pages. Text always goes in as text, never as HTML, because strangers name their own devices.
 export const h = (tag, props = {}, ...kids) => {
-  const svg = ["svg", "circle", "text", "g"].includes(tag), e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
+  const svg = ["svg", "circle", "text", "g", "path", "rect", "line"].includes(tag), e = svg ? document.createElementNS("http://www.w3.org/2000/svg", tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
     if (v === false || v == null) continue;
     if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
   }
-  e.append(...kids.flat().filter((x) => x != null && x !== false));
+  e.append(...kids.flat(Infinity).filter((x) => x != null && x !== false && x !== ""));
   return e;
 };
 export const $ = (s) => document.querySelector(s);
-export const show = (sel, ...kids) => $(sel).replaceChildren(...kids.flat().filter(Boolean));
+export const show = (sel, ...kids) => $(sel).replaceChildren(...kids.flat(Infinity).filter(Boolean));
 const frag = new URLSearchParams(location.hash.slice(1)); // keys stay after the #, so they never reach a server log
 export const room = frag.get("room"), pack = frag.get("pack"), key = frag.get("key");
 export async function api(path, body) {

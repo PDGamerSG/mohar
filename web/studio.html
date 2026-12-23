@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Machine studio | Mohar</title><meta name="description" content="Declare when your machine may be stopped, then test that its firmware keeps to it."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"><link rel="stylesheet" href="/studio.css"></head><body>
+<header class="top"><a class="home" href="/">Mohar</a><span>Machine studio</span></header>
+<main>
+<h1>When may your machine be stopped?</h1>
+<p class="lede">Declare it once. The machine then refuses every stop outside those rules, whoever signs it. Start from an example or change anything.</p>
+<div class="chips" id="presets" role="group" aria-label="Examples"></div>
+<div class="studio">
+<form id="form" autocomplete="off">
+<fieldset><legend>The machine</legend>
+<label>Name<input name="title" maxlength="40" required></label>
+<label>What do you call it when it is in use?<input name="busyWord" maxlength="40" required></label>
+<label>For unpaid rent it may be<select name="limit"><option value="stop">stopped</option><option value="slow">slowed down, never stopped</option><option value="never">neither slowed nor stopped</option></select></label></fieldset>
+<div id="rules">
+<fieldset><legend>It is in use when</legend>
+<div class="pair"><label>its sensor reads at least<input name="activity" inputmode="decimal" placeholder="no sensor"></label><label>or it draws at least (amps)<input name="amps" inputmode="decimal" placeholder="not measured"></label></div>
+<p class="soft">Leave a field empty if the machine has no such sensor.</p></fieldset>
+<fieldset><legend id="start">A stop may start</legend>
+<div class="pair"><label>after resting (minutes)<input name="rest" inputmode="numeric" required></label><label>if the user has not finished<select name="inUse"><option value="0">never</option><option value="30">after 30 minutes' rest</option><option value="60">after 1 hour's rest</option><option value="240">after 4 hours' rest</option></select></label></div>
+<div class="pair"><label>from<input type="time" name="open" step="1800" required></label><label>until<input type="time" name="close" step="1800" required></label></div>
+<div class="pair"><label>with this much notice (hours)<input name="notice" inputmode="numeric" required></label><label class="check"><input type="checkbox" name="workdays"> never on a Sunday</label></div></fieldset>
+</div></form>
+<section class="show" aria-live="polite"><div id="pic"></div><div class="in"><h2 id="name"></h2><div id="band"></div><p id="plain" class="plain"></p><p id="fault" class="say"></p>
+<div class="row"><button class="main" id="add">Add it to a demo fleet</button><button id="save">Download the profile</button></div><p class="say" id="asay" role="status"></p></div></section>
+</div>
+<section id="testing"><h2>Does the firmware keep to it?</h2>
+<p>The test treats firmware as a closed box: it sends stops, lets days pass, and looks only at the power. It runs in this page, so nothing is uploaded.</p>
+<div class="row"><label for="fw">Firmware</label><select id="fw"><option value="ours">Mohar agent</option><option value="careless">The same agent with a bug: it never looks whether the machine is in use</option><option value="anyone">A remote lock that obeys any message</option></select><button class="main" id="run">Run the test</button></div>
+<p class="verdict" id="verdict" role="status"></p><div id="rows"></div><button id="report" hidden>Save the report</button>
+<details><summary>Test your own firmware</summary><p>Start with the maker's guide in the repository, <code>docs/MAKERS.md</code>, and the small C example next to it.</p><p>Write a small program that answers three questions, one JSON line each: <code>start</code>, <code>receive</code> and <code>live</code>. Then run this on your own computer:</p><pre>node scripts/conform.mjs profile.json -- ./my-firmware</pre><p class="soft">The protocol is described at the top of that file, and <code>scripts/firmware-example.mjs</code> is a working example. A pass is a self-test report, not a certificate. The test cannot know whether your sensor tells the truth.</p></details></section>
+</main><script type="module" src="/studio.js"></script></body></html>

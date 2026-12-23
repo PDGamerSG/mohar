@@ -2,10 +2,10 @@
 // Vehicles and radio are simulated. Seals, rules, the battery agent and the logs are the real thing.
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { chain, EVENTS, KINDS, PackAgent, RESULTS, UPDATE_STEP, WAITS, ZERO_HEAD, type Kind, type PackEvent, type View } from "./agent.ts";
-import { ACTION, backupCode, cancel, clearTamper, compensation, DAY, daytime, FOREVER, fleetCap, GRACE, HOUR, NOTICE, payment, promise, release, restrict, rotate, TWO_KEYS, update, warningsDue, type Action, type Check, type Decision, type Loan, type Refusal, type Role } from "./policy.ts";
+import { BLIND, chain, EVENTS, FAULTS, KINDS, PackAgent, profileFault, PROFILES, RESULTS, UPDATE_STEP, WAITS, ZERO_HEAD, type Kind, type PackEvent, type Profile, type View } from "./agent.ts";
+import { ACTION, backupCode, cancel, clearTamper, compensation, DAY, daytime, FOREVER, fleetCap, GRACE, HOUR, payment, promise, release, restrict, rotate, TWO_KEYS, update, warningsDue, type Action, type Check, type Decision, type Loan, type Refusal, type Role } from "./policy.ts";
 import { findCampaigns, type Attempt, type Campaign, type Graph } from "./graph.ts";
-import { newBook, type Book, type Guardian, type Shield, type Signed } from "./guardian.ts";
+import { newBook, RULING, type Appeal, type Book, type Guardian, type Shield, type Signed } from "./guardian.ts";
 import type { Proof } from "./link.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
 import { dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, status, warning, type Lang } from "./words.ts";
@@ -13,7 +13,7 @@ import type { Vault } from "./vault.ts";
 
 /** Everything a room trusts. The guardian has its own keys; nothing in this file can reach them. */
 export type Trust = { vault: Vault; guardian: Guardian; graph: Graph };
-const STEP = 5, LAYOUT = 3, ROLES = ["payments", "lender", "service", "root"] as const;
+const STEP = 5, LAYOUT = 6, ROLES = ["payments", "lender", "service", "root"] as const;
 export const AREAS: Record<string, [number, number]> = {
   "Laxmi Nagar": [28.6304, 77.2773], "Karol Bagh": [28.6514, 77.1907], "Chandni Chowk": [28.6506, 77.2303],
   "Najafgarh": [28.6090, 77.012], "Dwarka": [28.5921, 77.046], "Rohini": [28.7495, 77.0565], "Okhla": [28.5355, 77.2756],
@@ -24,8 +24,10 @@ const NAMES = ["Ramesh", "Sunita", "Imran", "Gurpreet", "Lakshmi", "Bablu", "Far
 /** drive = working (riding, watering). park = resting. jam = standing still with the key on. */
 type Mode = "auto" | "drive" | "park" | "jam";
 type Pending = { token: string; action: string; at: number; until: number };
+/** What a maker declared: the safety profile, and what to call things on screen. */
+export type Custom = { title: string; busyWord: string; profile: Profile };
 type PackData = {
-  id: string; kind: "mohar" | "legacy" | "remote"; machine: Kind; driver: string; lang: Lang; area: string; lat: number; lng: number; heading: number;
+  id: string; kind: "mohar" | "legacy" | "remote"; machine: Kind; /** only for a maker's own machine */ custom: Custom | null; driver: string; lang: Lang; area: string; lat: number; lng: number; heading: number;
   mode: Mode; speed: number; leg: number; online: boolean; reachable: boolean; sensorsOk: boolean; removed: boolean; loan: Loan;
   counters: number[]; generations: number[]; codesIssued: number; pending: Pending[]; logHead: string; logSeq: number; logOk: boolean;
   legacyOn: boolean; strandedAt: number | null; paidWhileOff: number | null; paidByCode: boolean; remoteView: View | null; remoteSeen: number;
@@ -54,7 +56,7 @@ export class Room {
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
-  book: Book = newBook(); gone = false;
+  book: Book = newBook(); gone = false; visits: string[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
     this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
@@ -92,7 +94,7 @@ export class Room {
   #add(id: string, o: Partial<PackData> & { loan: Loan; driver: string; area: string; credit?: number }) {
     const [lat, lng] = AREAS[o.area] ?? [28.61, 77.21], { credit = this.now + DAY, ...rest } = o;
     const p: Pack = {
-      id, kind: "mohar", machine: "battery", lang: "hi", lat: lat + (this.#rnd() - 0.5) / 60, lng: lng + (this.#rnd() - 0.5) / 60, heading: this.#rnd() * 6.28,
+      id, kind: "mohar", machine: "battery", custom: null, lang: "hi", lat: lat + (this.#rnd() - 0.5) / 60, lng: lng + (this.#rnd() - 0.5) / 60, heading: this.#rnd() * 6.28,
       mode: "auto", speed: 0, leg: 0, online: true, reachable: true, sensorsOk: true, removed: false, counters: [0, 0, 0, 0], generations: [0, 0, 0, 0],
       codesIssued: 0, pending: [], logHead: ZERO_HEAD, logSeq: 0, logOk: true, legacyOn: true, strandedAt: null, paidWhileOff: null, paidByCode: false, remoteView: null, remoteSeen: 0,
       temp: 24, soc: 55 + this.#rnd() * 40, charging: false, overheat: false, badFirmware: false, offSince: null, disputedSeconds: 0, compensation: 0, heatSeen: 0, exactSeen: 0, medicalAt: null, proof: null,
@@ -101,8 +103,8 @@ export class Room {
     };
     this.packs.set(id, p);
     if (p.kind === "mohar") {
-      p.agent = new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: this.vault.simulatedDeviceSeed(this.id, id), now: this.now, creditUntil: credit, grace: GRACE[p.loan.plan], kind: p.machine });
-      this.guardian.enrol(this.book, id, p.agent.deviceKey(), p.machine, p.loan.plan);
+      p.agent = new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: this.vault.simulatedDeviceSeed(this.id, id), now: this.now, creditUntil: credit, grace: GRACE[p.loan.plan], kind: p.machine, ...(p.custom && { profile: p.custom.profile }) });
+      this.guardian.enrol(this.book, id, p.agent.deviceKey(), profileOf(p), p.loan.plan);
       if (p.loan.consentAt === null) this.#shield(p, "consent", FOREVER);
     }
     return p;
@@ -130,6 +132,13 @@ export class Room {
   }
   #move(p: Pack) {
     const on = p.agent ? p.agent.powered : p.legacyOn, hour = ((this.now + 19800) % DAY) / HOUR;
+    if (p.custom) {
+      // "jam" = the work is done but the user has not finished: goods are out of the cold store, the booking still runs.
+      const m = p.custom.profile, works = p.mode === "drive", level = m.busyActivity === BLIND ? 0 : (m.busyActivity * 3) / 10;
+      p.speed = works ? level || 1 : 0;
+      p.agent!.tick(on && works ? level : 0, on && works && m.busyMa !== BLIND ? m.busyMa * 2 : 0, works || p.mode === "jam", p.sensorsOk, this.now);
+      return;
+    }
     if (p.machine !== "battery") {
       // A pump waters from nine to one unless told otherwise. A meter and an oxygen machine always run.
       p.speed = p.machine !== "pump" ? 0 : p.mode === "drive" || (p.mode === "auto" && hour >= 9 && hour < 13) ? 5 : 0;
@@ -344,8 +353,9 @@ export class Room {
   }
   restrict(id: string, action: "SCHEDULE_PAUSE" | "LIMP") {
     const p = this.get(id);
-    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now, waiting: this.#waiting(p), offline: !p.online, kind: p.machine }));
+    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now, waiting: this.#waiting(p), offline: !p.online, profile: profileOf(p) }));
     if (r.ok) this.limits.push({ pack: id, at: this.now });
+    this.tally.asked++; if (!r.ok) this.tally.refused++;
     return r;
   }
   /** Other batteries limited in the last day. Asking twice for the same battery does not use the budget up. */
@@ -388,26 +398,94 @@ export class Room {
   /** Everything held about one driver, in one file. */
   myData(id: string) {
     const p = this.get(id), { agent, pending, remoteView, ...held } = p;
-    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
+    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
   }
   lift(id: string, why: string) { const p = this.get(id); this.#need(p); return this.#act(p, cancel(id, why)); }
-  dispute(id: string, open: boolean, by: string, driverRight = false) {
-    const p = this.get(id), v = this.view(p);
-    if (p.offSince !== null && (open || p.loan.disputeOpen)) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
-    const closing = !open && p.loan.disputeOpen;
-    p.loan.disputeOpen = open;
-    this.audit.add(this.now, open ? "dispute.opened" : "dispute.closed", id, { by, ...(!open && { driverRight }) });
-    const paidBack = closing && driverRight && p.disputedSeconds ? this.#compensate(p, p.disputedSeconds, true) : 0;
-    if (closing) p.disputedSeconds = 0;
-    if (v && (open || closing)) this.#shield(p, "dispute", open ? FOREVER : 0);
+  // ---- appeals: the user objects, the lender answers, and only the guardian decides -----------------------------
+  appeal(id: string, reason: Appeal["reason"] = "other", words = "") {
+    const p = this.get(id), v = this.view(p), { appeal, fresh } = this.guardian.appeal(this.book, id, reason, words, this.now);
+    if (!fresh) return appeal;
+    if (p.offSince !== null) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
+    p.loan.disputeOpen = appeal.protects;
+    this.audit.add(this.now, "appeal.opened", id, { reason, words, protects: appeal.protects });
+    if (v && appeal.protects) this.#shield(p, "dispute", FOREVER);
+    this.dirty = true;
+    return appeal;
+  }
+  answerAppeal(id: string, words: string) {
+    const a = this.book.appeals.find((x) => x.pack === id && !x.ruling);
+    if (!a) throw new RoomError(409, "There is no open appeal for this machine.");
+    if (a.answer) throw new RoomError(409, "You answered this already. The guardian decides now.");
+    a.answer = { at: this.now, words }; this.audit.add(this.now, "appeal.answered", id, { words }); this.dirty = true;
+    return a;
+  }
+  rule(appealId: string, favour: "user" | "lender", why: string) {
+    const a = this.book.appeals.find((x) => x.id === appealId);
+    if (!a) throw new RoomError(404, "No such appeal.");
+    if (a.ruling) throw new RoomError(409, "This was decided already.");
+    if (favour === "lender" && !a.answer) throw new RoomError(409, "The lender has not answered yet. Without an answer you can only decide for the user.");
+    const p = this.get(a.pack);
+    if (p.loan.disputeOpen && p.offSince !== null) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
+    a.ruling = { at: this.now, favour, why }; p.loan.disputeOpen = false;
+    this.audit.add(this.now, "appeal.ruled", a.pack, { favour, why });
+    const paidBack = favour === "user" && p.disputedSeconds ? this.#compensate(p, p.disputedSeconds, true) : 0;
+    if (paidBack) this.tally.wrong++;
+    p.disputedSeconds = 0;
+    if (this.view(p)) { if (favour === "user") this.#shield(p, "ruling", this.now + RULING); this.#shield(p, "dispute", 0); }
     this.dirty = true;
     return { compensation: paidBack };
+  }
+  /** Turns the desk on or off. While it is on, a person agrees to every limit. The checks stay the same. */
+  setDesk(on: boolean) {
+    this.book.desk = on; if (!on) { this.book.asks = []; this.book.agreed = {}; }
+    this.audit.add(this.now, on ? "desk.opened" : "desk.closed", null, {}); this.dirty = true;
+  }
+  decideAsk(id: string, yes: boolean, why: string) {
+    const a = this.guardian.decide(this.book, id, yes);
+    if (!a) throw new RoomError(404, "This request is no longer on the desk.");
+    this.audit.add(this.now, yes ? "desk.agreed" : "desk.refused", a.pack, { action: a.action, why }); this.dirty = true;
+    if (!yes) return { ok: true, delivery: null, checks: [] };
+    // Everything is checked again now, and the notice counts from now, not from when the lender asked.
+    const r = this.restrict(a.pack, a.action); delete this.book.agreed[a.pack];
+    return r;
+  }
+  deskJson() {
+    const about = (id: string) => {
+      const p = this.packs.get(id), v = p && this.view(p); if (!p || !v) return null;
+      return { id, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
+        warned: this.notices.filter((n) => n.pack === id && n.what !== "heat").slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
+        payments: this.audit.rows.filter((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(`"pack":"${id}"`)).slice(-3).map((r) => { const e = JSON.parse(r.entry); return { at: e.at, amount: e.data.amount }; }) };
+    };
+    const b = this.book;
+    return { room: this.id, now: this.now, desk: b.desk, asks: b.asks.map((a) => ({ ...a, machine: about(a.pack) })), appeals: b.appeals.slice(-30).reverse().map((a) => ({ ...a, machine: about(a.pack) })),
+      signedToday: new Set(b.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(b.machines).length), registryKey: this.vault.auditPublic(this.id).toString("hex") };
   }
   clearTamper(id: string, inspected: boolean) {
     const p = this.get(id); this.#need(p);
     const r = this.#act(p, clearTamper(id, inspected));
     if (r.ok) p.removed = false;
     return r;
+  }
+  // ---- the technician's phone ----------------------------------------------------------------------------------
+  /** Work that needs somebody next to the machine. No debt and no exact place: a technician needs neither. */
+  workJson() {
+    const jobs: { pack: string; what: "carry" | "removed" | "hot" | "sensor" | "log"; machine: Kind; title: string | null; user: string; area: string; on: boolean; tokens: string[] }[] = [];
+    for (const p of this.packs.values()) {
+      const v = p.agent && this.view(p); if (!v) continue;
+      const what = v.tamperedAt ? "removed" : p.pending.length && !p.online ? "carry" : v.hotAt ? "hot" : !p.sensorsOk ? "sensor" : !p.logOk ? "log" : null;
+      if (what) jobs.push({ pack: p.id, what, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, on: v.on, tokens: p.online ? [] : p.pending.map((t) => t.token) });
+    }
+    return { now: this.now, jobs };
+  }
+  /** A visit written down on a phone, perhaps without network. The same visit sent twice counts once. */
+  visit(o: { id: string; pack: string; inspected: boolean; note: string; at: number }) {
+    const p = this.get(o.pack);
+    if (this.visits.includes(o.id)) return { ok: true, again: true, cleared: false };
+    this.visits.push(o.id); if (this.visits.length > 500) this.visits.shift();
+    this.audit.add(this.now, "technician.visit", o.pack, { inspected: o.inspected, note: o.note, writtenAt: o.at });
+    const cleared = o.inspected && !!this.view(p)?.tamperedAt && this.clearTamper(o.pack, true).ok;
+    this.dirty = true;
+    return { ok: true, again: false, cleared };
   }
   /** Replaces a leaked issuer key on every pack in the fleet. */
   rotateKey(role: "payments" | "lender" | "service") {
@@ -488,7 +566,7 @@ export class Room {
     const onBefore = machines.filter((p) => p.agent!.powered).length;
     this.audit.add(this.now, "drill.started", null, { what: "stolen lender server" });
     for (const p of machines) {
-      const steal = () => this.vault.sealAsThief(this.id, p.id, "SCHEDULE_PAUSE", daytime(this.now + NOTICE + HOUR, p.machine), { counter: ++p.counters[1]!, issued: this.now, expires: this.now + DAY, generation: p.generations[1]! });
+      const steal = () => this.vault.sealAsThief(this.id, p.id, "SCHEDULE_PAUSE", daytime(this.now + profileOf(p).notice + HOUR, profileOf(p)), { counter: ++p.counters[1]!, issued: this.now, expires: this.now + DAY, generation: p.generations[1]! });
       add(alone, RESULTS[p.agent!.receive(steal(), this.now)]!);
       const t = steal(), g = this.guardian.cosign(this.id, this.book, t, this.#status(p), this.now);
       this.audit.add(this.now, g.ok ? "guardian.signed" : "guardian.refused", p.id, { action: "SCHEDULE_PAUSE", drill: true, checks: g.checks });
@@ -561,7 +639,7 @@ export class Room {
   passport(id: string, nonce: Uint8Array, copy = false) {
     const p = this.get(id);
     if (!p.agent) throw new RoomError(409, "This battery cannot prove who it is.");
-    const fake = copy ? new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: randomBytes(32), now: this.now, creditUntil: this.now, grace: 0, kind: p.machine }) : null, a = fake ?? p.agent;
+    const fake = copy ? new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: randomBytes(32), now: this.now, creditUntil: this.now, grace: 0, kind: p.machine, ...(p.custom && { profile: p.custom.profile }) }) : null, a = fake ?? p.agent;
     try {
       const { report, signature } = a.passport(), proof = a.prove(nonce);
       return { room: this.id, pack: id, ...this.vault.certifyDevice(this.id, id), registryKey: this.vault.auditPublic(this.id).toString("hex"), report: report.toString("hex"), signature: signature.toString("hex"), nonce: Buffer.from(nonce).toString("hex"), proof: proof.toString("hex") };
@@ -589,6 +667,19 @@ export class Room {
     return { genuine: true, stolen };
   }
 
+  // ---- a maker's own machine -----------------------------------------------------------------------------------
+  /** Builds one simulated machine from a declared profile. The C code decides whether the profile is acceptable. */
+  addCustom(c: Custom, late = 3) {
+    if ([...this.packs.values()].filter((p) => p.custom).length >= 6) throw new RoomError(409, "This demo fleet already has 6 declared machines.");
+    const fault = profileFault(c.profile);
+    if (fault) throw new RoomError(422, FAULTS[fault]!);
+    const id = `NEW-${sha256(randomUUID()).slice(0, 6).toUpperCase()}`;
+    const p = this.#add(id, { machine: "custom", custom: c, driver: NAMES[(this.packs.size * 7) % NAMES.length]!, area: "Okhla", mode: "drive", credit: this.now - late * DAY, loan: { plan: "rental", principal: 2_00_000_00, paid: 20_000_00, dailyRent: 400_00, consentAt: this.now - 60 * DAY, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0 } });
+    this.audit.add(this.now, "machine.declared", id, { title: c.title, profile: c.profile, hash: p.agent!.profile().hash });
+    this.#minute(); this.dirty = true;
+    return { id };
+  }
+
   // ---- separate devices over MQTT ----------------------------------------------------------------------------
   addRemote(driver: string) {
     if ([...this.packs.values()].filter((p) => p.kind === "remote").length >= 3) throw new RoomError(409, "This room already has 3 separate devices.");
@@ -604,7 +695,7 @@ export class Room {
     const p = this.packs.get(id);
     if (p?.kind !== "remote" || v.clock < (p.remoteView?.clock ?? 0) || v.logSeq < p.logSeq) return;
     // The device makes its own key. The first one it shows is the one it is held to.
-    if (proof && this.guardian.enrol(this.book, id, Buffer.from(proof.key, "hex"), KINDS[v.kind] ?? "care", p.loan.plan)) p.proof = proof;
+    if (proof && this.guardian.enrol(this.book, id, Buffer.from(proof.key, "hex"), PROFILES[KINDS[v.kind] as keyof typeof PROFILES] ?? PROFILES.care, p.loan.plan)) p.proof = proof;
     else if (proof && p.proof) { p.proof = null; this.#alert("copy", `${id} answered with another key than before. It may have been swapped for a copy.`, [id]); }
     p.remoteView = v; p.remoteSeen = Date.now(); p.speed = v.on ? speed : 0;
     this.#collect(p, v, () => events.filter((e) => e.seq > p.logSeq));
@@ -620,22 +711,29 @@ export class Room {
     if (v?.tamperedAt && p.exactSeen !== v.tamperedAt) { p.exactSeen = v.tamperedAt; this.audit.add(this.now, "location.exact", p.id, { why: "removal alarm" }); }
     const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
-      id: p.id, kind: p.kind, machine: p.machine, waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => w), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
-      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, loan: p.loan, pending: p.pending,
+      id: p.id, kind: p.kind, machine: p.machine, custom: p.custom, profile: profileOf(p), waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => (w === "dispute" ? "appeal" : w)), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
+      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, asked: this.book.asks.some((a) => a.pack === p.id), loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }
   publicJson() {
-    return { room: this.id, now: this.now, registryKey: this.vault.auditPublic(this.id).toString("hex"), packs: [...this.packs.values()].filter((p) => p.kind !== "remote").map((p) => ({ id: p.id, kind: p.kind, machine: p.machine, area: p.area, on: this.#power(p), moving: p.speed > 0 && this.#power(p) })) };
+    return { room: this.id, now: this.now, registryKey: this.vault.auditPublic(this.id).toString("hex"), packs: [...this.packs.values()].filter((p) => p.kind !== "remote").map((p) => ({ id: p.id, kind: p.kind, machine: p.machine, title: p.custom?.title ?? null, area: p.area, on: this.#power(p), moving: p.speed > 0 && this.#power(p) })) };
   }
   stateJson() {
     return {
       room: this.id, now: this.now, speed: this.speed, packs: [...this.packs.values()].map((p) => this.packJson(p)),
       attempts: this.attempts.slice(-60).reverse().map((a) => ({ ...a, resultText: RESULTS[a.result] })), alerts: this.alerts.slice(-20).reverse(), notices: this.notices.slice(-30).reverse(),
       restores: this.restores.slice(-20), audit: { entries: this.audit.rows.length, head: this.audit.head }, stations: STATIONS,
+      numbers: this.#numbers(),
       brake: { ...this.fleet(), most: fleetCap(this.packs.size), why: this.frozen?.why ?? null }, rollout: this.rollout,
-      guardian: { key: this.guardian.publicKey(this.id).toString("hex"), signedToday: new Set(this.book.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(this.book.machines).length), protecting: [...this.packs.keys()].filter((id) => this.guardian.shieldUntil(this.book, id) > this.now).length, companyGone: this.gone },
+      guardian: { key: this.guardian.publicKey(this.id).toString("hex"), signedToday: new Set(this.book.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(this.book.machines).length), protecting: [...this.packs.keys()].filter((id) => this.guardian.shieldUntil(this.book, id) > this.now).length, companyGone: this.gone, desk: this.book.desk, waiting: this.book.asks.length, appeals: this.book.appeals.filter((a) => !a.ruling).length },
     };
+  }
+  /** The few numbers a lender should be judged by. restore = the middle value of the last 200 waits between a payment and power. */
+  #numbers() {
+    const late = [...this.packs.values()].filter((p) => { const v = this.view(p); return v && !v.released && this.now - v.creditUntil >= 2 * DAY; }).length;
+    const waits = this.restores.slice(-200).map((r) => r.seconds).sort((a, b) => a - b);
+    return { late, ...this.tally, restore: waits.length ? waits[Math.floor(waits.length / 2)]! : null };
   }
   explain(id: string, lang?: Lang) {
     const p = this.get(id);
@@ -661,7 +759,7 @@ export class Room {
     if (!this.dirty) return;
     this.dirty = false;
     const snap = JSON.stringify({
-      layout: LAYOUT, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      layout: LAYOUT, visits: this.visits, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
       limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
@@ -675,12 +773,13 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: s.book, gone: s.gone, dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], tally: s.tally ?? r.tally, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;
   }
   dispose() { for (const p of this.packs.values()) p.agent?.dispose(); this.packs.clear(); }
 }
+const profileOf = (p: PackData): Profile => p.custom?.profile ?? PROFILES[p.machine as keyof typeof PROFILES];
 const attackText = (c: Campaign) => `${c.devices.length} unknown device(s) tried ${c.packs.length} batteries in ${c.areas.join(" and ")} within ${Math.max(1, Math.ceil((c.to - c.from) / 60))} min. All refused by sealed batteries.`;
 export class RoomError extends Error { status: number; constructor(status: number, m: string) { super(m); this.status = status; } }

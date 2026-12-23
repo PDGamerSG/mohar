@@ -18,7 +18,8 @@
     "attack": "node scripts/attack.ts",
     "bench": "node scripts/bench.ts",
     "device": "node scripts/device.ts",
-    "verify": "node scripts/verify-evidence.mjs"
+    "verify": "node scripts/verify-evidence.mjs",
+    "conform": "node scripts/conform.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",

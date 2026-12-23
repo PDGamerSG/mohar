@@ -1,6 +1,6 @@
 // The rules engine. Plain code, no model, no I/O. Every "yes" it gives is a Decision object,
 // and the vault refuses to seal anything that is not one.
-import type { Kind } from "./agent.ts";
+import { PROFILES, type Profile } from "./agent.ts";
 export const DAY = 86400, HOUR = 3600, NOTICE = 2 * DAY;
 export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEASE: 4, CLEAR_TAMPER: 5, LIMP: 6, ROTATE_KEY: 7, UPDATE: 8, PROTECT: 9 } as const;
 /** These can take something away from the user, so the machine also wants the guardian's signature. */
@@ -37,6 +37,8 @@ function decide(pack: string, role: Role, action: Action, value: number, checks:
 
 export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // unpaid time after which the machine starts the milder limit by itself. It never stops by itself
 export const GATES = { rental: { LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
+/** The numbers the simulator compares a draft rule with. */
+export const liveRules = () => ({ daysLate: GATES.rental.SCHEDULE_PAUSE, noticeHours: PROFILES.battery.notice / HOUR });
 export const daysOverdue = (creditUntil: number, now: number) => Math.max(0, Math.floor((now - creditUntil) / DAY));
 
 const STEP_DOWN = 7 * DAY;
@@ -44,29 +46,30 @@ const STEP_DOWN = 7 * DAY;
 export const fleetCap = (size: number) => Math.max(3, Math.floor(size / 10));
 
 /** First moment at or after t when help can be reached in India: 10:00 to 17:00, and for an electricity meter 10:00 to 14:00, never on a Sunday.
- *  The machine checks its own hours again. */
-export function daytime(t: number, kind: Kind = "battery") {
-  const IST = 19800, open = 10 * HOUR, close = (kind === "meter" ? 14 : 17) * HOUR, s = (t + IST) % DAY;
+ *  The hours come from the machine's own profile, and the machine checks them again. */
+export function daytime(t: number, { open, close, workdays }: Profile = PROFILES.battery) {
+  const IST = 19800, s = (t + IST) % DAY;
   let at = s < open ? t + open - s : s < close ? t : t + DAY - s + open;
-  if (kind === "meter" && (Math.floor((at + IST) / DAY) + 4) % 7 === 0) at += DAY - ((at + IST) % DAY) + open;
+  if (workdays && (Math.floor((at + IST) / DAY) + 4) % 7 === 0) at += DAY - ((at + IST) % DAY) + open;
   return at;
 }
 
-export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; fleet: Fleet; now: number; waiting?: boolean; offline?: boolean; kind?: Kind }) {
-  const kind = o.kind ?? "battery", { facts, loan, fleet, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
-  const at = daytime(now + NOTICE + HOUR, kind), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
+export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; facts: PackFacts; loan: Loan; fleet: Fleet; now: number; waiting?: boolean; offline?: boolean; profile?: Profile }) {
+  const profile = o.profile ?? PROFILES.battery, { facts, loan, fleet, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
+  const at = daytime(now + profile.notice + HOUR, profile), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
   return decide(o.pack, "lender", o.action, at, [
-    { rule: "A machine that may be limited", ok: kind !== "care", detail: kind === "care" ? "Someone's health depends on it. No stop command exists for it." : "Yes." },
+    { rule: "A machine that may be limited", ok: profile.mayLimit, detail: !profile.mayLimit ? "Someone's health depends on it. No stop command exists for it." : "Yes." },
+    ...(profile.onlySlower ? [{ rule: "Slower, never off", ok: o.action === "LIMP", detail: o.action === "LIMP" ? "The milder limit is allowed." : "This machine may be slowed but never stopped. Its user can keep working." }] : []),
     { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this machine." },
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },
-    { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The driver has disputed this. A person must close the dispute first." : "None." },
+    { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The user has appealed. The guardian must decide first." : "None." },
     { rule: "No payment on its way", ok: !o.waiting, detail: o.waiting ? "Paid already. The machine is offline and has not heard yet." : "None." },
     { rule: "No promise to pay running", ok: !loan.promise, detail: loan.promise ? "The driver gave a payment date that has not passed yet." : "None." },
     ...(loan.plan === "loan" && o.action === "SCHEDULE_PAUSE" ? [{ rule: "Speed cap tried first for 7 days", ok: capped, detail: capped ? "The milder step did not work." : "On a loan the milder step comes first. It lets the driver keep earning." }] : []),
     { rule: "The machine can answer now", ok: !o.offline, detail: o.offline ? "It is offline. The guardian signs only against a fresh report from the machine itself." : "Yes." },
     { rule: "Fleet brake", ok: !fleet.frozen && fleet.limitedToday < most, detail: fleet.frozen ? "All limits are frozen for this fleet." : `${fleet.limitedToday} of at most ${most} batteries limited in 24 hours.` },
-    { rule: "48 hours' notice, daytime only", ok: true, detail: "Starts only while it is not in use. The machine checks the notice and the hours again itself." },
+    { rule: `${profile.notice / HOUR} hours' notice, daytime only`, ok: true, detail: "Starts only while it is not in use. The machine checks the notice and the hours again itself." },
   ]);
 }
 

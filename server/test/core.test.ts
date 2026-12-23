@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chain, PackAgent, RESULTS, ZERO_HEAD } from "../src/agent.ts";
+import { BLIND, chain, FAULTS, PackAgent, profileFault, profileHash, PROFILES, RESULTS, ZERO_HEAD, type Profile } from "../src/agent.ts";
 import { cancel, DAY, daytime, HOUR, isDecision, payment, restrict, warningsDue, type Decision, type Loan } from "../src/policy.ts";
 import { selfTest } from "../src/selftest.ts";
 import { Guardian, newBook } from "../src/guardian.ts";
@@ -91,7 +91,7 @@ test("audit log: an edit, a gap or a swap is found", () => {
 
 test("the guardian: believes the machine, keeps its own count, and never limits anyone alone", () => {
   const g = new Guardian("test-guardian-key-test-guardian-0"), keys = [...(["payments", "lender", "service", "root"] as const).map((r) => vault.issuerPublic("g", r)), g.publicKey("g")], book = newBook(), at = daytime(now + 49 * HOUR);
-  const make = (i: number, late: number) => { const p = new PackAgent().init({ id: `G-${i}`, keys, secret: Buffer.alloc(32), deviceSeed: Buffer.alloc(32, i + 1), now, creditUntil: now - late * DAY, grace: 0 }); g.enrol(book, `G-${i}`, p.deviceKey(), "battery", "rental"); return p; };
+  const make = (i: number, late: number) => { const p = new PackAgent().init({ id: `G-${i}`, keys, secret: Buffer.alloc(32), deviceSeed: Buffer.alloc(32, i + 1), now, creditUntil: now - late * DAY, grace: 0 }); g.enrol(book, `G-${i}`, p.deviceKey(), PROFILES.battery, "rental"); return p; };
   const packs = Array.from({ length: 6 }, (_, i) => make(i, i === 5 ? 0 : 3)), thief = (i: number, value = at, issued = now) => vault.sealAsThief("g", `G-${i}`, "SCHEDULE_PAUSE", value, { counter: 1, issued, expires: now + DAY });
   const why = (r: { checks: { rule: string; ok: boolean }[] }) => r.checks.filter((c) => !c.ok).map((c) => c.rule);
   assert.deepEqual(why(g.cosign("g", book, thief(5), packs[5]!.status(), now)), ["The machine itself says 2 days unpaid"]);
@@ -103,8 +103,32 @@ test("the guardian: believes the machine, keeps its own count, and never limits 
   const signed = g.cosign("g", book, thief(0), packs[0]!.status(), now).token!; assert.equal(RESULTS[packs[0]!.receive(signed, now)], "accepted");
   assert.throws(() => g.help("g", book, "nobody", "RELEASE", 0, now), /does not know/);
   assert.equal(RESULTS[packs[0]!.receive(g.help("g", book, "G-0", "PROTECT", now + DAY, now), now)], "accepted"); assert.equal(packs[0]!.view().pauseAt, 0);
-  assert.equal(g.enrol(book, "G-0", Buffer.alloc(32), "battery", "rental"), false, "a second key for the same number is refused");
+  assert.equal(g.enrol(book, "G-0", Buffer.alloc(32), PROFILES.battery, "rental"), false, "a second key for the same number is refused");
   for (const p of packs) p.dispose();
+});
+
+const cold: Profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true, onlySlower: false };
+
+test("a declared profile: the C floor holds, and the hash is the same in C and here", () => {
+  for (const p of Object.values(PROFILES)) assert.equal(profileFault(p), 0);
+  assert.equal(profileFault(cold), 0);
+  const bad: [Partial<Profile>, RegExp][] = [[{ busyActivity: 0 }, /more than zero/], [{ rest: 30 }, /at least 2 minutes/], [{ restInUse: 600 }, /at least 30 minutes/], [{ open: 0, close: DAY }, /between 10:00 and 17:00/], [{ notice: HOUR }, /at least 48 hours/], [{ busyActivity: BLIND, busyMa: BLIND }, /cannot sense use/]];
+  for (const [o, why] of bad) assert.match(FAULTS[profileFault({ ...cold, ...o })]!, why);
+  assert.equal(profileFault({ ...cold, notice: HOUR, mayLimit: false }), 0, "a machine that is never stopped needs no floor");
+  const make = (kind: "custom" | "care", profile: Profile) => new PackAgent().init({ id: "C-1", keys: Array(5).fill(Buffer.alloc(32)), secret: Buffer.alloc(32), deviceSeed: Buffer.alloc(32, 9), now, creditUntil: now, grace: 0, kind, profile });
+  const a = make("custom", cold);
+  assert.deepEqual(a.profile(), { profile: cold, hash: profileHash(cold) }); assert.equal(a.status().report.toString("hex", 62), profileHash(cold)); assert.equal(a.passport().report.toString("hex", 66), profileHash(cold));
+  a.dispose();
+  assert.throws(() => make("care", cold), /already lives by other rules/);
+});
+
+test("the guardian signs nothing for a machine that swapped its safety profile", () => {
+  const g = new Guardian("test-guardian-key-test-guardian-0"), book = newBook(), keys = [...(["payments", "lender", "service", "root"] as const).map((r) => vault.issuerPublic("g", r)), g.publicKey("g")];
+  const a = new PackAgent().init({ id: "C-2", keys, secret: Buffer.alloc(32), deviceSeed: Buffer.alloc(32, 9), now, creditUntil: now - 9 * DAY, grace: 0, kind: "custom", profile: { ...cold, rest: 120 } });
+  g.enrol(book, "C-2", a.deviceKey(), cold, "rental");
+  const t = vault.sealAsThief("g", "C-2", "SCHEDULE_PAUSE", daytime(now + 73 * HOUR, cold), { counter: 1, issued: now, expires: now + DAY });
+  assert.deepEqual(g.cosign("g", book, t, a.status(), now).checks.filter((c) => !c.ok).map((c) => c.rule), ["It still runs the safety profile it was built with"]);
+  a.dispose();
 });
 
 test("live self-test passes and does not leak slots", () => {

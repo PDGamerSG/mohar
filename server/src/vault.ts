@@ -54,6 +54,8 @@ export class Vault {
   /** count = how many entries concern this machine, facts = digest of the summary shown with them. Both are signed, so neither can be trimmed later. */
   signAudit(room: string, head: string, pack: string, count: number, facts: string) { return sign(null, Buffer.from(`MOHAR-AUDIT:${room}:${head}:${pack}:${count}:${facts}`), this.#key(`${room}/audit`)); }
 
+  signFeed(room: string, text: string) { return sign(null, Buffer.from(text), this.#key(`${room}/audit`)); }
+
   /** The registry's word that this public key belongs to this battery. Made once, when the battery is built. */
   certifyDevice(room: string, pack: string, own?: string) {
     const key = own ?? this.simulatedDevicePublic(room, pack).toString("hex");
