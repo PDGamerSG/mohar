@@ -22,7 +22,7 @@ The code is C99, with no memory allocation and no operating system calls. Copy `
 
 ## Four steps
 
-1. **Declare your machine** in the [studio](https://mohar-pg4v.onrender.com/studio). It tells you at once if a rule is too harsh, and gives you a profile file.
+1. **Declare your machine** in the [studio](https://mohar.pallabdas.me/studio). It tells you at once if a rule is too harsh, and gives you a profile file.
 2. **Copy [`examples/minimal_host.c`](../examples/minimal_host.c)** and replace the five functions marked HARDWARE. That file is compiled and run in our tests.
 3. **Test your firmware** on your own computer: `npm run conform -- profile.json -- ./my-firmware`. Your program answers three questions in JSON lines. [`scripts/firmware-example.mjs`](../scripts/firmware-example.mjs) shows how.
 4. **Save the report** and keep it with the firmware version you tested.

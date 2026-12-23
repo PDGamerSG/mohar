@@ -18,7 +18,7 @@ Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ## Try it
 
-**Live demo:** https://mohar-pg4v.onrender.com
+**Live demo:** https://mohar.pallabdas.me
 
 To run it yourself, you need Node 24 or newer.
 
