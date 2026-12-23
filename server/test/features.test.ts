@@ -311,3 +311,18 @@ test("papers: a closing certificate only when all is paid, a record with facts, 
   const r = room(), p = r.get(R); assert.throws(() => r.closing(R), /not fully paid/); const rec = JSON.parse(Buffer.from(r.record(R).split("d=")[1]!.split("&")[0]!, "base64url").toString()); assert.equal(rec.kind, "record"); assert.equal(rec.until - rec.issued, 30 * DAY);
   r.paid(R, p.loan.principal - p.loan.paid, "app", "last"); assert.equal(r.view(p)!.released, true); assert.match(r.closing(R), /^\/paper#d=/); assert.ok(r.packJson(p).closedAt); r.papersGiven(R); assert.ok(r.packJson(p).papersAt); assert.throws(() => r.takeCash({ id: "z", pack: R, amount: 100 }), /fully paid/);
 });
+
+test("money stuck at a bank: believed at once, counted once, and the bank's answer decides", async () => {
+  const r = room(), p = r.get(R), paid = p.loan.paid, U = "512345678901"; r.restrict(R, "SCHEDULE_PAUSE"); assert.ok(r.view(p)!.pauseAt);
+  const x = r.claimPaid(R, U, 35000); assert.equal(x.protects, true); assert.equal(r.view(p)!.pauseAt, 0, "the planned stop is gone"); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(p.loan.paid, paid, "a claim is not a payment");
+  assert.equal(r.claimPaid(R, U, 35000), x, "sent twice, kept once"); assert.throws(() => r.claimPaid(IMRAN, U, 35000), /another machine/);
+  assert.equal(r.bankAnswer(x.id, true).days, 1); assert.equal(p.loan.paid, paid + 35000); assert.ok(r.view(p)!.creditUntil > r.now); assert.equal(r.view(p)!.protectedUntil <= r.now, true); assert.throws(() => r.bankAnswer(x.id, true), /already/); assert.equal(r.claimPaid(R, U, 35000).state, "arrived"); assert.equal(p.loan.paid, paid + 35000);
+  const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
+});
+
+test("money stuck at a bank: sent back, never found, and no endless protection", () => {
+  const r = room(), p = r.get(R), a = r.claimPaid(R, "512345678901", 35000); r.bankAnswer(a.id, false); assert.match(r.notices.at(-1)!.en, /sent the money back/); assert.throws(() => r.claimPaid(R, "512345678901", 35000), /pay again/);
+  assert.equal(r.restrict(R, "NO_CHARGE").ok, true, "the lender may go on"); const b = r.claimPaid(R, "512345678902", 35000); assert.equal(b.protects, true); assert.equal(r.view(p)!.chargeAt, 0);
+  r.advance(5 * DAY + HOUR); assert.equal(b.state, "silent"); assert.match(r.notices.findLast((n) => n.what === "bank")!.en, /did not answer/); assert.ok(r.view(p)!.protectedUntil <= r.now);
+  const c = r.claimPaid(R, "512345678903", 35000); assert.equal(c.protects, false, "third in a month"); assert.equal(r.restrict(R, "NO_CHARGE").ok, true); const paid = p.loan.paid; r.bankAnswer(b.id, true); assert.equal(p.loan.paid, paid + 35000, "late money still counts");
+});

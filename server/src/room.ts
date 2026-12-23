@@ -9,7 +9,7 @@ import { CANNOT_WORK, newBook, RULING, type Appeal, type Book, type Guardian, ty
 import type { Proof } from "./link.ts";
 import type { readSms } from "./sms.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
-import { dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, SMS, status, visiting, warning, type Lang } from "./words.ts";
+import { bankSaid, claimed, dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, SMS, status, visiting, warning, type Lang } from "./words.ts";
 import type { Vault } from "./vault.ts";
 
 /** Everything a room trusts. The guardian has its own keys; nothing in this file can reach them. */
@@ -40,6 +40,10 @@ type PackData = {
 };
 /** Cash taken by a collection agent. settledAt = when the agent handed it over. The driver is credited at `at`, whatever happens later. */
 export type Cash = { id: string; no: string; pack: string; agent: string; amount: number; at: number; settledAt: number | null; planned: boolean; late: boolean };
+/** Money that left the user's bank and has not reached us. until = the day by which the bank should have answered. */
+export type Stuck = { id: string; pack: string; ref: string; amount: number; at: number; until: number; protects: boolean; state: "waiting" | "arrived" | "returned" | "silent"; endedAt: number | null };
+/** RBI, 20 September 2019: an unconfirmed payment to a merchant is settled within five days. */
+export const BANK_DAYS = 5;
 /** A battery somebody wants to finance. No money moves before all four proofs are there and a second person agreed. */
 export type Application = {
   id: string; pack: string; driver: string; area: string; principal: number; dailyRent: number; at: number; code: string;
@@ -54,7 +58,7 @@ const IMAGE = readFileSync(new URL("../../firmware/mohar_agent.wasm", import.met
 const imageFor = (version: number) => Buffer.concat([IMAGE, Buffer.from(`MOHAR-FW ${version}`)]);
 const DEVICE_SPKI = Buffer.from("302a300506032b6570032100", "hex");
 export const noticeHash = (lang: Lang) => sha256(NOTICE_VERSION + JSON.stringify(dataNotice(lang)));
-export type Notice = { id: string; pack: string; at: number; hours: number; what: "pause" | "limp" | "charge" | "credit" | "heat" | "visit" | "cash"; for: number; text: string; en: string; lang: Lang; delivered: boolean };
+export type Notice = { id: string; pack: string; at: number; hours: number; what: "pause" | "limp" | "charge" | "credit" | "heat" | "visit" | "cash" | "bank"; for: number; text: string; en: string; lang: Lang; delivered: boolean };
 export type Alert = { id: string; at: number; kind: "attack" | "tamper" | "stolen-seen" | "undelivered" | "log" | "heat" | "update" | "copy"; text: string; packs: string[] };
 type Pack = PackData & { agent: PackAgent | null };
 export type Link = { send(room: string, pack: string, token: Buffer): boolean };
@@ -67,7 +71,7 @@ export class Room {
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
-  book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
+  book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; stuck: Stuck[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
     this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
@@ -204,6 +208,7 @@ export class Room {
       if (v.hotAt && v.hotAt !== p.heatSeen) this.#hot(p, v.hotAt);
       this.#warn(p, v);
     }
+    for (const x of this.stuck) if (x.state === "waiting" && this.now >= x.until) this.#bankEnds(x, "silent");
     this.#rollOn();
   }
   #hot(p: Pack, hotAt: number) {
@@ -414,6 +419,7 @@ export class Room {
       case "balance": return both((x) => SMS.balance(x, { on: v.on, owed: !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, until: v.creditUntil, limitAt: v.on ? v.pauseAt || v.chargeAt || (v.limited ? 0 : v.limpAt) : 0, released: v.released }));
       case "code": return both((x) => SMS.codes(x, this.openCodes(id)));
       case "who": return both((x) => SMS.who(x, p.visit && p.visit.until > this.now ? p.visit : null));
+      case "sent": { if (!c.ref || !c.rupees) return both((x) => SMS.sentHow(x)); const x = this.claimPaid(id, c.ref, c.rupees * 100); return both((y) => claimed(y, x)); }
       case "wrong": case "broken": case "ill": { const a = this.appeal(id, ({ wrong: "other", broken: "fault", ill: "ill" } as const)[c.do], "By text message", c.n && c.n <= 31 ? c.n : null); return both((x) => (a.protects ? SMS.asked(x) : SMS.noted(x))); }
       case "later": { const ok = !!c.date && !!c.rupees && this.promise(id, c.rupees * 100, Date.parse(`${c.date}T20:00:00+05:30`) / 1000).ok; return both((x) => SMS.later(x, ok)); }
       case "unlock": { const r = this.emergency(id); return both((x) => SMS.unlock(x, r.accepted)); }
@@ -437,7 +443,7 @@ export class Room {
   /** Everything held about one driver, in one file. */
   myData(id: string) {
     const p = this.get(id), { agent, pending, remoteView, ...held } = p;
-    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
+    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), stuckPayments: this.stuck.filter((x) => x.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
   }
   lift(id: string, why: string) { const p = this.get(id); this.#need(p); return this.#act(p, cancel(id, why)); }
   // ---- appeals: the user objects, the lender answers, and only the guardian decides -----------------------------
@@ -511,7 +517,7 @@ export class Room {
       const p = this.packs.get(id), v = p && this.view(p); if (!p || !v) return null;
       const broke = p.faultAt ?? null, fixed = p.repairedAt ?? null;
       return { id, broken: broke ? { since: broke, repaired: fixed, days: Math.max(1, Math.min(31, Math.ceil(((fixed ?? this.now) - broke) / DAY))) } : null, excused: p.loan.excused ?? 0, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, noCharge: v.noCharge, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
-        warned: this.notices.filter((n) => n.pack === id && !["heat", "visit", "cash"].includes(n.what)).slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
+        warned: this.notices.filter((n) => n.pack === id && !["heat", "visit", "cash", "bank"].includes(n.what)).slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
         payments: this.audit.rows.filter((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(`"pack":"${id}"`)).slice(-3).map((r) => { const e = JSON.parse(r.entry); return { at: e.at, amount: e.data.amount }; }) };
     };
     const b = this.book;
@@ -588,6 +594,35 @@ export class Room {
     const r = this.paid(o.pack, o.amount, "app", `cash:${o.id}`), text = cashTaken(p.lang, { amount: o.amount, no: c.no, agent: c.agent, days: r.days });
     this.notices.push({ id: randomUUID(), pack: o.pack, at: this.now, hours: 0, what: "cash", for: this.now, lang: p.lang, delivered: p.reachable, text, en: cashTaken("en", { amount: o.amount, no: c.no, agent: c.agent, days: r.days }) });
     return { again: false, paper: this.receiptFor(c), days: r.days, receipt: r.receipt };
+  }
+  // ---- money that is stuck at a bank ----------------------------------------------------------------------------
+  /** "It left my account." The user is believed at once, for as long as the bank may take. Twice in 30 days, and not again
+   *  after a reference nobody ever found. The bank's answer decides whether it counts, not the lender and not the user. */
+  claimPaid(id: string, ref: string, amount: number) {
+    const p = this.get(id), v = this.#need(p), known = this.stuck.find((x) => x.ref === ref);
+    if (v.released) throw new RoomError(409, "This machine is fully paid.");
+    if (known && known.pack === id && known.state !== "returned") return known;
+    if (known) { this.audit.add(this.now, "bank.claim-refused", id, { ref, why: known.pack === id ? "returned" : "used for another machine" }); this.dirty = true; throw new RoomError(409, known.pack === id ? "The bank sent this money back to you. Please pay again." : "This reference was already given for another machine. Appeal if that is wrong."); }
+    const lately = this.stuck.filter((x) => x.pack === id && this.now - x.at < 30 * DAY), protects = lately.length < 2 && !lately.some((x) => x.state === "silent");
+    const x: Stuck = { id: randomUUID(), pack: id, ref, amount, at: this.now, until: this.now + BANK_DAYS * DAY, protects, state: "waiting", endedAt: null };
+    this.stuck.push(x); this.audit.add(this.now, "bank.claimed", id, { ref, amount, protects, until: x.until });
+    if (protects) this.#shield(p, "payment", x.until);
+    this.dirty = true;
+    return x;
+  }
+  /** What the bank or the payment provider said. Money that turns up late still counts. */
+  bankAnswer(claim: string, arrived: boolean) {
+    const x = this.stuck.find((s) => s.id === claim); if (!x) throw new RoomError(404, "No such payment.");
+    if (x.state === "arrived" || x.state === "returned") throw new RoomError(409, "The bank answered this already.");
+    this.#bankEnds(x, arrived ? "arrived" : "returned");
+    return { state: x.state, days: arrived ? this.paid(x.pack, x.amount, "app", `bank:${x.ref}`).days : 0 };
+  }
+  #bankEnds(x: Stuck, state: "arrived" | "returned" | "silent") {
+    const p = this.get(x.pack); x.state = state; x.endedAt = this.now;
+    this.audit.add(this.now, `bank.${state}`, x.pack, { ref: x.ref, amount: x.amount });
+    this.#shield(p, "payment", Math.max(0, ...this.stuck.filter((s) => s.pack === x.pack && s.state === "waiting" && s.protects).map((s) => s.until)));
+    this.notices.push({ id: randomUUID(), pack: x.pack, at: this.now, hours: 0, what: "bank", for: this.now, lang: p.lang, delivered: p.reachable, text: bankSaid(p.lang, x), en: bankSaid("en", x) });
+    this.dirty = true;
   }
   settleCash(agent: string) {
     const open = this.cash.filter((c) => c.agent === agent && !c.settledAt), sum = open.reduce((n, c) => n + c.amount, 0); if (!open.length) throw new RoomError(409, "This agent holds no cash.");
@@ -884,7 +919,7 @@ export class Room {
     const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
       id: p.id, kind: p.kind, machine: p.machine, custom: p.custom, profile: profileOf(p), waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => (w === "dispute" ? "appeal" : w)), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
-      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, visit: p.visit && p.visit.until > this.now ? p.visit : null, closedAt: p.closedAt ?? null, papersAt: p.papersAt ?? null, asked: this.book.asks.some((a) => a.pack === p.id), loan: p.loan, pending: p.pending,
+      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, visit: p.visit && p.visit.until > this.now ? p.visit : null, closedAt: p.closedAt ?? null, papersAt: p.papersAt ?? null, asked: this.book.asks.some((a) => a.pack === p.id), stuck: this.stuck.findLast((x) => x.pack === p.id) ?? null, loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }
@@ -896,7 +931,7 @@ export class Room {
       room: this.id, now: this.now, speed: this.speed, packs: [...this.packs.values()].map((p) => this.packJson(p)),
       attempts: this.attempts.slice(-60).reverse().map((a) => ({ ...a, resultText: RESULTS[a.result] })), alerts: this.alerts.slice(-20).reverse(), notices: this.notices.slice(-30).reverse(),
       restores: this.restores.slice(-20), audit: { entries: this.audit.rows.length, head: this.audit.head }, stations: STATIONS,
-      numbers: this.#numbers(), cash: { held: this.cash.filter((c) => !c.settledAt).reduce((n, c) => n + c.amount, 0), agent: AGENT, receipts: this.cash.slice(-12).reverse() },
+      numbers: this.#numbers(), cash: { held: this.cash.filter((c) => !c.settledAt).reduce((n, c) => n + c.amount, 0), agent: AGENT, receipts: this.cash.slice(-12).reverse() }, bank: this.stuck.slice(-12).reverse(),
       brake: { ...this.fleet(), most: fleetCap(this.packs.size), why: this.frozen?.why ?? null }, rollout: this.rollout,
       guardian: { key: this.guardian.publicKey(this.id).toString("hex"), signedToday: new Set(this.book.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(this.book.machines).length), protecting: [...this.packs.keys()].filter((id) => this.guardian.shieldUntil(this.book, id) > this.now).length, companyGone: this.gone, desk: this.book.desk, waiting: this.book.asks.length, appeals: this.book.appeals.filter((a) => !a.ruling).length },
     };
@@ -933,7 +968,7 @@ export class Room {
     if (!this.dirty) return;
     this.dirty = false;
     const snap = JSON.stringify({
-      layout: LAYOUT, visits: this.visits, cash: this.cash, applications: this.applications, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      layout: LAYOUT, visits: this.visits, cash: this.cash, stuck: this.stuck, applications: this.applications, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
       limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
@@ -947,7 +982,7 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], applications: s.applications ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], stuck: s.stuck ?? [], applications: s.applications ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

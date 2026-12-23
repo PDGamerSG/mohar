@@ -122,6 +122,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 - A collection agent announces a visit a day ahead. The driver gets a code that the visitor must know. The driver is credited when the receipt is made, not when the agent hands the money in.
 - Receipts, the fully paid certificate and a payment record for the next lender are signed. Anybody can check them, and a changed amount shows as forged. Part payments are saved towards the next day.
+- **Money that left the bank and never arrived.** The driver types the 12-digit bank reference, in the app or by text message. No limit can start while the bank looks for it, for at most five days, the time [RBI's 2019 circular](https://www.rbi.org.in/scripts/NotificationUser.aspx?Id=11693) gives banks for an unconfirmed payment to a merchant. The claim itself credits nothing. The bank's answer does, and late money still counts. A third claim in 30 days, or one after a reference nobody found, is looked up but does not protect. In this demo two buttons in the console play the bank.
 - One word by text message is enough to see the balance, pay, get a code, report a fault or appeal. The page `/sms` plays the phone. No message gateway is connected.
 - A hired driver sees whether it is safe to drive, and never what the owner owes.
 - When a phone is lost, the lender locks the old one out: its links stop, and the battery no longer accepts its login.

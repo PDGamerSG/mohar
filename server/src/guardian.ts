@@ -8,7 +8,7 @@ import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type
 import { bodyOf, privateKey, publicKey } from "./vault.ts";
 
 export type Signed = { report: Uint8Array; signature: Uint8Array };
-export type Shield = "dispute" | "promise" | "consent" | "medical" | "ruling" | "area" | "company gone";
+export type Shield = "dispute" | "promise" | "consent" | "medical" | "ruling" | "area" | "payment" | "company gone";
 /** Why a user objects. Fixed choices, so a phone in any language can offer them. */
 export const REASONS = ["paid", "amount", "agreed", "broken", "other", "fault", "seized", "ill", "family"] as const;
 /** "I cannot work": these ask for days that do not count, not for a judgement on who is right. */
