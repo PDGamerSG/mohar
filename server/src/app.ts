@@ -17,8 +17,8 @@ import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
-const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
+const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
 export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; graph: Graph; mqttUrl?: string; ip?: (c: Context) => string }) {
@@ -88,7 +88,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
   for (const [path, file] of Object.entries(PAGES))
-    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".")[1]!]!, "Cache-Control": file.endsWith("woff2") ? "public, max-age=604800" : "no-cache" }));
+    app.get(path, async (c) => c.body(await readFile(new URL(`../../web/${file}`, import.meta.url)), 200, { "Content-Type": TYPES[file.split(".").at(-1)!]!, "Cache-Control": file.endsWith("woff2") ? "public, max-age=604800" : "no-cache" }));
 
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
   app.get("/api/capabilities", (c) => c.json({

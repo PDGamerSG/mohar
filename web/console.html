@@ -27,7 +27,7 @@
 import { h, $, show, api, time, rupees, guard, room, key, speak } from "/app.js";
 import { picture } from "/art.js";
 if (!room || !key) location.replace("/");
-const R = `/api/rooms/${room}`; let picked = "DL-ER-0412", s, lastOne = "";
+const R = `/api/rooms/${room}`; let picked = new URLSearchParams(location.hash.slice(1)).get("pick") ?? "DL-ER-0412", s, lastOne = "";
 const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
 const act = (path, body = {}) => guard("#say", async () => { const r = await api(`${R}/packs/${picked}/${path}`, body); if ("checks" in r) { const no = r.checks.filter((c) => !c.ok); say(r.ok ? `Allowed by the rules and sealed. Battery: ${r.delivery}.` : `Refused by the rules. ${no.map((c) => `${c.rule}: ${c.detail}`).join(" ")}`, r.ok ? "ok" : "bad"); } else say("genuine" in r ? (!r.genuine ? "The station refused it: right label, wrong key. It is a copy." : r.stolen ? "Genuine, and reported removed. Alert raised." : "Genuine battery.") : r.compensation ? `Done. ${rupees(r.compensation)} was taken off what the driver owes.` : "Done.", r.genuine === false ? "bad" : ""); lastOne = ""; await refresh(); });
 /** What a declared machine is doing, in its maker's own word for "in use". */
