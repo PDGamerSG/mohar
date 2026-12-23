@@ -8,6 +8,8 @@ services:
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
+    domains:
+      - mohar.pallabdas.me
     envVars:
       - { key: NODE_VERSION, value: "24" }
       - { key: NODE_ENV, value: production }
