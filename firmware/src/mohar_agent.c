@@ -107,7 +107,7 @@ static int open_now(const mohar_pack *p, uint32_t now) {
 int mohar_waits(const mohar_pack *p) {
   uint32_t now = p->clock;
   if (!p->profile.may_limit) return MOHAR_WAIT_NEVER;
-  if (!p->on || p->released || !(p->pause_at || (p->limp_at && !p->limited))) return MOHAR_WAIT_NOTHING;
+  if (!p->on || p->released || !(p->pause_at || (p->limp_at && !p->limited) || (p->charge_at && !p->no_charge))) return MOHAR_WAIT_NOTHING;
   if (p->protected_until > now) return MOHAR_WAIT_PROTECTED;
   if (now < p->emergency_until) return MOHAR_WAIT_EMERGENCY;
   if (!wants_off(p, now) && (p->limited || !wants_limp(p, now))) return MOHAR_WAIT_NOTICE;

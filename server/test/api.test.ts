@@ -156,6 +156,7 @@ test("the technician's phone: finds work, carries sealed commands, counts a visi
 test("public API: the same rules as the console, reasons with every answer, and a signed feed", async () => {
   const made = (await call("/api/rooms", { body: {} })).json, v1 = (p: string, method = "GET", body?: unknown, key = made.apiKey) => s.app.request(`/api/v1${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
   assert.equal((await v1("/machines", "GET", undefined, "x")).status, 401); assert.equal((await v1("/machines", "GET", undefined, `mohar_test_${room}_${made.apiKey.split("_").at(-1)}`)).status, 401, "a key opens its own fleet only");
+  assert.equal((await v1("/events", "GET", undefined, made.eventsKey)).status, 200); assert.equal((await v1("/cases", "GET", undefined, made.eventsKey)).status, 200); for (const [m, b] of [["POST", { type: "stop" }], ["DELETE", undefined]] as const) assert.equal((await v1("/machines/DL-ER-0412/limit", m, b, made.eventsKey)).status, 403, "a reading key never asks for a stop");
   const all = await (await v1("/machines")).json() as any; assert.equal(all.machines.length, 27); assert.doesNotMatch(JSON.stringify(all), /Ramesh|lat|token|logHead/);
   assert.equal((await v1("/machines/DL-ER-0412/limit", "POST", {})).status, 400);
   const yes = await v1("/machines/DL-ER-0412/limit", "POST", { type: "stop" }); assert.equal(yes.status, 200); assert.ok(((await yes.json()) as any).machine.stopAt > all.now);

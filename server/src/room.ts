@@ -66,6 +66,9 @@ export type Alert = { id: string; at: number; kind: "attack" | "tamper" | "stole
 type Pack = PackData & { agent: PackAgent | null };
 export type Link = { send(room: string, pack: string, token: Buffer): boolean };
 
+/** What a fleet remembers, besides its machines and its log. One list for saving and loading, so nothing new is forgotten on a restart. */
+const KEPT = ["now", "speed", "seed", "attempts", "notices", "alerts", "restores", "limits", "frozen", "rollout", "book", "gone", "visits", "cash", "stuck", "thefts", "applications", "areas", "tally"] as const satisfies readonly (keyof Room)[];
+
 export class Room {
   now: number; speed = 1; seed: number; touched = Date.now(); dirty = true;
   packs = new Map<string, Pack>();
@@ -73,6 +76,10 @@ export class Room {
   limits: { pack: string; at: number }[] = []; frozen: { at: number; why: string } | null = null; rollout: Rollout | null = null;
   audit = new AuditLog();
   #lastMinute = 0;
+  /** Warnings already sent for one limit, so a big fleet does not search all old notices every minute. */
+  #told = new Map<string, number[]>();
+  /** Counts saves. If somebody else saved this fleet in between, ours is old and must not overwrite it. */
+  #version = 0; #saving: Promise<void> = Promise.resolve(); stale = false;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
   book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; stuck: Stuck[] = []; thefts: Theft[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
@@ -236,8 +243,9 @@ export class Room {
     if (this.rollout?.state === "running") throw new RoomError(409, "A rollout is already running.");
     // A machine somebody breathes with is updated by a technician who stands next to it, never from here.
     const packs = [...this.packs.values()].filter((p) => p.agent && p.online && p.machine !== "care" && !p.agent.view().fwState).sort((a, b) => Number(a.mode === "drive") - Number(b.mode === "drive")).map((p) => p.id);
-    const version = Math.max(...packs.map((id) => this.get(id).agent!.view().fwVersion)) + 1;
-    this.rollout = { version, kind, stage: 0, waves: [packs.slice(0, 1), packs.slice(1, 5), packs.slice(5)].filter((w) => w.length), state: "running", note: "", startedAt: this.now };
+    const version = packs.reduce((v, id) => Math.max(v, this.get(id).agent!.view().fwVersion), 0) + 1, waves = [packs.slice(0, 1)];
+    for (let done = 1, size = 4; done < packs.length; done += size, size *= 10) waves.push(packs.slice(done, done + size)); // each group is at most ten times the last one
+    this.rollout = { version, kind, stage: 0, waves: waves.filter((w) => w.length), state: "running", note: "", startedAt: this.now };
     this.audit.add(this.now, "rollout.started", null, { version, waves: this.rollout.waves.map((w) => w.length) });
     this.#offer(); this.#minute(); this.dirty = true;
     return this.rollout;
@@ -292,7 +300,7 @@ export class Room {
     const limits: ["pause" | "limp" | "charge" | "credit", number][] = [["pause", v.pauseAt], ["limp", v.limpAt], ["charge", v.chargeAt], ["credit", v.pauseAt || v.chargeAt || v.limpAt || v.limited || v.protectedUntil > this.now ? 0 : v.capAt]];
     for (const [what, at] of limits) {
       if (!at) continue;
-      const sent = this.notices.filter((n) => n.pack === p.id && n.for === at && n.what === what).map((n) => n.hours);
+      const told = `${p.id}/${what}/${at}`, sent = this.#told.get(told) ?? [];
       // After a long gap only the most urgent warning is worth sending.
       const hours = warningsDue(at, this.now, sent).at(-1);
       if (hours === undefined) continue;
@@ -304,7 +312,7 @@ export class Room {
       // Already paid: tell the driver the step that is left, not to pay again.
       const paid = this.#waiting(p) ? this.explain(p.id) : null;
       n.text = paid?.text ?? warning(p.lang, said); n.en = paid?.en ?? warning("en", said);
-      this.notices.push(n);
+      this.notices.push(n); this.#told.set(told, [...sent, hours]);
       this.audit.add(this.now, "notice", p.id, { hours, what, takesEffect: at, delivered: n.delivered, text: n.text });
       if (!n.delivered && what !== "credit") {
         const r = this.#act(p, cancel(p.id, "A warning could not be delivered."));
@@ -447,7 +455,7 @@ export class Room {
   /** Everything held about one driver, in one file. */
   myData(id: string) {
     const p = this.get(id), { agent, pending, remoteView, ...held } = p;
-    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), stuckPayments: this.stuck.filter((x) => x.pack === id), thefts: this.thefts.filter((x) => x.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
+    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), stuckPayments: this.stuck.filter((x) => x.pack === id), thefts: this.thefts.filter((x) => x.pack === id), log: this.audit.entries(id).filter((e) => e.kind !== "sealed") };
   }
   lift(id: string, why: string) { const p = this.get(id); this.#need(p); return this.#act(p, cancel(id, why)); }
   // ---- appeals: the user objects, the lender answers, and only the guardian decides -----------------------------
@@ -522,7 +530,7 @@ export class Room {
       const broke = p.faultAt ?? null, fixed = p.repairedAt ?? null;
       return { id, broken: broke ? { since: broke, repaired: fixed, days: Math.max(1, Math.min(31, Math.ceil(((fixed ?? this.now) - broke) / DAY))) } : null, stolen: this.thefts.findLast((x) => x.pack === id) ?? null, excused: p.loan.excused ?? 0, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, noCharge: v.noCharge, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
         warned: this.notices.filter((n) => n.pack === id && !["heat", "visit", "cash", "bank"].includes(n.what)).slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
-        payments: this.audit.rows.filter((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(`"pack":"${id}"`)).slice(-3).map((r) => { const e = JSON.parse(r.entry); return { at: e.at, amount: e.data.amount }; }) };
+        payments: this.audit.latest(id, "payment.captured", 3).map((e) => ({ at: e.at, amount: (e.data as { amount: number }).amount })) };
     };
     const b = this.book;
     return { room: this.id, now: this.now, areas: this.areas.filter((a) => a.until > this.now), places: Object.keys(AREAS), desk: b.desk, asks: b.asks.map((a) => ({ ...a, machine: about(a.pack) })), appeals: b.appeals.slice(-30).reverse().map((a) => ({ ...a, machine: about(a.pack) })),
@@ -689,7 +697,7 @@ export class Room {
   /** What the driver can show to the next lender. It belongs to the driver, who decides whom to give it to. Valid for 30 days. */
   record(id: string) {
     const p = this.get(id); this.#need(p);
-    const mine = this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id), pays = mine.filter((e) => e.kind === "payment.captured"), offs = mine.filter((e) => e.kind === "pack.event" && e.data.event === "power off").length;
+    const mine = this.audit.entries(id), pays = mine.filter((e) => e.kind === "payment.captured"), offs = mine.filter((e) => e.kind === "pack.event" && (e.data as { event: string }).event === "power off").length;
     return this.#paper({ kind: "record", pack: id, user: p.driver, issued: this.now, until: this.now + 30 * DAY, paid: p.loan.paid, of: p.loan.principal, payments: pays.length, since: p.loan.consentAt, excused: p.loan.excused ?? 0, brokenPromises: p.loan.promisesBroken, stops: offs, appealsWon: this.book.appeals.filter((a) => a.pack === id && a.ruling?.favour === "user" && !a.ruling.days).length });
   }
   papersGiven(id: string) { const p = this.get(id); if (!p.closedAt) throw new RoomError(409, "This contract is still open."); p.papersAt = this.now; this.audit.add(this.now, "papers.given", id, { daysAfterClosing: Math.floor((this.now - p.closedAt) / DAY) }); this.dirty = true; return { ok: true }; }
@@ -757,7 +765,7 @@ export class Room {
     return { days, codes, released, results, receipt: receipt(p.lang, { amount, days, released, left: codes.length ? "code" : this.#waiting(p) ? "phone" : "none", kind: p.machine }), lang: p.lang };
   }
   /** A payment is counted once, however often the provider or the driver's phone tells us about it. */
-  hasPayment(ref: string) { return this.audit.rows.some((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(JSON.stringify(ref))); }
+  hasPayment(ref: string) { return this.audit.paid(ref); }
   /** Paid codes the driver has not used yet, so a closed page does not lose them. */
   openCodes(id: string) {
     const p = this.get(id), used = this.view(p)?.codeIndex ?? 0;
@@ -1004,25 +1012,30 @@ export class Room {
   }
 
   // ---- saving -----------------------------------------------------------------------------------------------
-  async save(db: Store) {
+  /** Saves run one after the other. Two servers can hold the same fleet for a moment during a deployment; the later one loses and says so. */
+  save(db: Store) { return (this.#saving = this.#saving.catch(() => {}).then(() => this.#write(db))); }
+  async #write(db: Store) {
     if (!this.dirty) return;
     this.dirty = false;
-    const snap = JSON.stringify({
-      layout: LAYOUT, visits: this.visits, cash: this.cash, stuck: this.stuck, thefts: this.thefts, applications: this.applications, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
-      limits: this.limits, frozen: this.frozen, rollout: this.rollout,
-      packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
-    });
+    const kept = Object.fromEntries(KEPT.map((k) => [k, this[k]]));
+    const snap = JSON.stringify({ layout: LAYOUT, ...kept, attempts: this.attempts.slice(-500), packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })) });
     try {
+      const mine = this.#version ? await db.query(`UPDATE rooms SET version = version + 1 WHERE id = $1 AND version = $2 RETURNING version`, [this.id, this.#version]) : await db.query(`INSERT INTO rooms (id, snapshot, version) VALUES ($1, $2, 1) ON CONFLICT (id) DO NOTHING RETURNING version`, [this.id, snap]);
+      if (!mine[0]) { this.stale = true; throw new RoomError(409, "This fleet was changed on another server. Please try again."); }
+      this.#version = mine[0].version;
       await this.audit.flush(db, this.id);
-      await db.query(`INSERT INTO rooms (id, snapshot) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET snapshot = $2, updated_at = now()`, [this.id, snap]);
+      await db.query(`UPDATE rooms SET snapshot = $2, updated_at = now() WHERE id = $1`, [this.id, snap]);
     } catch (e) { this.dirty = true; throw e; }
   }
   static async load(db: Store, id: string, trust: Trust) {
-    const row = (await db.query(`SELECT snapshot FROM rooms WHERE id = $1`, [id]))[0];
+    const row = (await db.query(`SELECT snapshot, version FROM rooms WHERE id = $1`, [id]))[0];
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], stuck: s.stuck ?? [], thefts: s.thefts ?? [], applications: s.applications ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
+    // A field that an older save does not have keeps its fresh value.
+    Object.assign(r, Object.fromEntries(KEPT.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])), { book: { ...newBook(), ...s.book }, dirty: false });
+    r.#version = row.version || (await db.query(`UPDATE rooms SET version = 1 WHERE id = $1 AND version = 0 RETURNING version`, [id]))[0]?.version || 1;
+    for (const n of r.notices) { const k = `${n.pack}/${n.what}/${n.for}`; r.#told.set(k, [...(r.#told.get(k) ?? []), n.hours]); }
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

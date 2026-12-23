@@ -130,3 +130,12 @@ test("two weeks of fleet time stay quick and the battery logs add up", () => {
   assert.ok(ms > 10 && ms < 6000, `${ms} ms`); console.log(`14 days: ${Math.round(ms)} ms of CPU`);
   assert.ok([...r.packs.values()].every((p) => p.logOk));
 });
+
+test("two servers hold the same fleet: the one with the old copy cannot overwrite the new one", async () => {
+  const db = await openStore("", ""), first = Room.create("roomroom33", trust(), NOW); await Promise.all([first.save(db), first.save(db)]);
+  const second = (await Room.load(db, "roomroom33", trust()))!; second.claimPaid("DL-ER-0412", "512345678901", 35000); await second.save(db);
+  first.freeze(true, "old copy"); await assert.rejects(first.save(db), /another server/); assert.equal(first.stale, true);
+  const now = (await Room.load(db, "roomroom33", trust()))!; assert.equal(now.stuck.length, 1, "kept over a restart"); assert.equal(now.frozen, null); assert.equal(now.audit.verify().ok, true);
+  now.reportStolen("DL-ER-0412", ""); await now.save(db); const again = (await Room.load(db, "roomroom33", trust()))!; assert.equal(again.thefts.length, 1); assert.equal(again.registerJson().cases.length, 2);
+  for (const r of [first, second, now, again]) r.dispose(); await db.close();
+});

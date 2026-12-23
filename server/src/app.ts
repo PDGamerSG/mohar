@@ -13,7 +13,7 @@ import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
 import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
 import { THINGS } from "./charters.ts";
-import { apiKey, publicApi } from "./public-api.ts";
+import { apiKey, eventsKey, publicApi } from "./public-api.ts";
 import { selfTest } from "./selftest.ts";
 import { COMMANDS, fleetCap, liveRules } from "./policy.ts";
 import { readSms, smsParts } from "./sms.ts";
@@ -44,6 +44,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   const credit = (r: Room, p: { pack: string; amount: number; channel: "app" | "code" }, ref: string) => (r.hasPayment(ref) ? null : r.paid(p.pack, p.amount, p.channel, ref));
   async function open(id: string) {
     let r: Room | null | undefined = rooms.get(id);
+    if (r?.stale) { rooms.delete(id); r.dispose(); r = null; } // another server saved it since: read it again
     if (!r && /^[a-z2-9]{10}$/.test(id)) {
       if (!loading.has(id)) loading.set(id, Room.load(db, id, trust).then(async (x) => { if (x) { attach(x); await settle(x); } return x; }).finally(() => loading.delete(id)));
       r = await loading.get(id);
@@ -118,7 +119,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const r = attach(Room.create(id, trust));
     await r.save(db);
     // One visitor plays every part in the demo, so the visitor gets both links. In real use the lender would never see the guardian's.
-    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id), apiKey: apiKey(vault, id), secondKey: vault.linkKey(id, "second") });
+    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id), apiKey: apiKey(vault, id), eventsKey: eventsKey(vault, id), secondKey: vault.linkKey(id, "second") });
   });
   app.get("/api/rooms/:room/public", async (c) => c.json((await open(c.req.param("room"))).publicJson()));
 
@@ -446,6 +447,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   async function saveAll() {
     for (const [id, r] of rooms) {
       try {
+        if (r.stale) continue;
         await r.save(db);
         if (Date.now() - r.touched > IDLE && !r.dirty) { rooms.delete(id); r.dispose(); }
       } catch (e) { console.error("save:", (e as Error).message); }

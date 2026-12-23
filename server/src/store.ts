@@ -9,6 +9,7 @@ export interface Store {
 }
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS rooms (id text PRIMARY KEY, updated_at timestamptz NOT NULL DEFAULT now(), snapshot text NOT NULL);
+ALTER TABLE rooms ADD COLUMN IF NOT EXISTS version int NOT NULL DEFAULT 0;
 CREATE TABLE IF NOT EXISTS audit (room text NOT NULL, seq int NOT NULL, entry text NOT NULL, hash text NOT NULL, PRIMARY KEY (room, seq));
 CREATE TABLE IF NOT EXISTS payments (
   order_id text PRIMARY KEY, provider text NOT NULL, room text NOT NULL, pack text NOT NULL, amount int NOT NULL, channel text NOT NULL,
@@ -39,13 +40,22 @@ export class AuditLog {
   rows: AuditRow[] = [];
   #unsaved = 0;
   #about = new Map<string, number>();
+  /** Where to find one machine's entries, and which payments were counted, so nobody has to read the whole log for it. */
+  #of = new Map<string, number[]>(); #paid = new Set<string>();
+  #index(e: AuditEntry, row: number) { if (e.pack) { const l = this.#of.get(e.pack); if (l) l.push(row); else this.#of.set(e.pack, [row]); } if (e.kind === "payment.captured") this.#paid.add((e.data as { ref: string }).ref); }
+  /** Everything about one machine, oldest first. */
+  entries(pack: string): AuditEntry[] { return (this.#of.get(pack) ?? []).map((i) => JSON.parse(this.rows[i]!.entry)); }
+  /** The newest entries of one kind about one machine, oldest first. */
+  latest(pack: string, kind: string, most: number): AuditEntry[] { const out: AuditEntry[] = [], l = this.#of.get(pack) ?? []; for (let i = l.length - 1; i >= 0 && out.length < most; i--) { const { entry } = this.rows[l[i]!]!; if (entry.includes(`"kind":"${kind}"`)) { const e = JSON.parse(entry) as AuditEntry; if (e.kind === kind) out.unshift(e); } } return out; }
+  paid(ref: string) { return this.#paid.has(ref); }
   /** How many entries concern this machine. They are numbered, so leaving one out shows. */
   about(pack: string) { return this.#about.get(pack) ?? 0; }
   get head() { return this.rows.at(-1)?.hash ?? "0".repeat(64); }
   add(at: number, kind: string, pack: string | null, data: unknown) {
     const n = pack ? this.about(pack) + 1 : undefined;
     if (pack) this.#about.set(pack, n!);
-    const entry = JSON.stringify({ seq: this.rows.length + 1, at, kind, pack, n, data, salt: randomBytes(8).toString("hex") } satisfies AuditEntry);
+    const e: AuditEntry = { seq: this.rows.length + 1, at, kind, pack, n, data, salt: randomBytes(8).toString("hex") }, entry = JSON.stringify(e);
+    this.#index(e, this.rows.length);
     this.rows.push({ entry, hash: link(this.head, entry) });
   }
   verify() { return verifyChain(this.rows); }
@@ -61,7 +71,7 @@ export class AuditLog {
     const log = new AuditLog();
     log.rows = (await db.query(`SELECT entry, hash FROM audit WHERE room = $1 ORDER BY seq`, [room])) as AuditRow[];
     log.#unsaved = log.rows.length;
-    for (const r of log.rows) { const e = JSON.parse(r.entry) as AuditEntry; if (e.pack && e.n) log.#about.set(e.pack, e.n); }
+    for (const [i, r] of log.rows.entries()) { const e = JSON.parse(r.entry) as AuditEntry; log.#index(e, i); if (e.pack && e.n) log.#about.set(e.pack, e.n); }
     return log;
   }
 }

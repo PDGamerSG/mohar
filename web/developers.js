@@ -11,7 +11,7 @@ const CALLS = [
   ["Follow what happens", "GET", "/api/v1/events?after=0", null, "The page is signed. Your browser checks the signature when you press Send."],
 ];
 const curl = (m, p, b) => `curl ${m === "GET" ? "" : `-X ${m} `}"${location.origin}${p}" \\\n  -H "Authorization: Bearer ${key}"${b ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(b)}'` : ""}`;
-const f = await api("/api/rooms", {}); key = f.apiKey; $("#key").textContent = key;
+const f = await api("/api/rooms", {}); key = f.apiKey; $("#key").textContent = key; $("#read").textContent = f.eventsKey;
 show("#calls", CALLS.map(([name, method, path, body, why], i) => h("section", { class: "call" }, h("h2", {}, name), h("div", {}, h("p", {}, why), h("pre", {}, curl(method, path, body)), h("button", { class: "main", onclick: guard(`#s${i}`, async () => {
   const r = await fetch(path, { method, headers: { authorization: `Bearer ${key}`, ...(body && { "content-type": "application/json" }) }, ...(body && { body: JSON.stringify(body) }) }), raw = await r.text(), sig = r.headers.get("mohar-signature");
   const ok = sig && await signed(bytes(r.headers.get("mohar-public-key")), new TextEncoder().encode(raw), bytes(sig));
