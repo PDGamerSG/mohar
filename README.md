@@ -158,7 +158,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 **Financing day** (`/finance`)
 
-- No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that this lender has financed already is refused. Two lenders do not see each other yet: that needs a shared register of serial numbers, which is not built.
+- No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that this lender has financed already is refused. If the lender is in a shared register, a battery that another lender finances is refused too.
 - The driver gets the terms on their own phone and tells the fitter a code from it. The desk never sees that code.
 - A second person with their own link decides. The desk alone cannot approve. A list from a spreadsheet can be read in, line by line, with a reason for each refused line.
 - In the demo one visitor plays everybody. The desk can also create the fitter's link, so the second person is the control that counts.
@@ -171,6 +171,14 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Payments the lender took elsewhere are reported with a reference. The same reference counts once.
 - Late loans are grouped by days, as lenders report them: 1 to 30, 31 to 60, 61 to 90, and more than 90. Each group shows its loans, the overdue money, and everything still to pay on them. The list of a group can be downloaded and put next to the lender's own sheet. A group stops no machine, and it does not replace the lender's official classification.
 - `npm test` works out the groups a second time from the list itself, with separate code, and compares every total. It also loads a list of 1,000 invented loans with 12 wrong lines, and checks the reason for each.
+
+**Shared register** (`/shared`)
+
+- Lenders invite each other. An invitation lets in one lender, once, within a day.
+- If a battery proved itself to one lender, every other lender in the register is refused until that loan is paid. If two approve at the same moment, exactly one gets through.
+- A loan that is only written in a loan book is weaker, because anybody can write down a number. Its lender gets a question. "Still open" refuses the second loan. "Not open", or two days without an answer, lets it go on.
+- The other lender's name, the driver and the money stay private. Both lenders see which machines in their own book are financed twice.
+- It cannot know who is right if a lender answers wrongly, and it only covers lenders who joined. It does not replace CERSAI, the official registry for secured loans in India.
 
 **For other software** (`/developers`, `/api/v1`)
 

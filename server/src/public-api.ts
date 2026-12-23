@@ -24,7 +24,7 @@ export const apiKey = (vault: Vault, room: string) => `mohar_test_${room}_${vaul
 /** For an insurer, an auditor or a dashboard: it can read and can never ask for a stop. */
 export const eventsKey = (vault: Vault, room: string) => `mohar_read_${room}_${vault.linkKey(room, "events")}`;
 
-export function publicApi(o: { vault: Vault; db: Store; loans: Loans; open: (room: string) => Promise<Room>; limit: (key: string, max: number, ms: number) => void }) {
+export function publicApi(o: { vault: Vault; db: Store; loans: Loans; before: (r: Room, machine: string) => Promise<void>; open: (room: string) => Promise<Room>; limit: (key: string, max: number, ms: number) => void }) {
   const api = new Hono();
   const room = async (c: Context) => {
     const m = /^Bearer mohar_(test|read)_([a-z2-9]{10})_([\w-]{24})$/.exec(c.req.header("authorization") ?? "");
@@ -34,7 +34,7 @@ export function publicApi(o: { vault: Vault; db: Store; loans: Loans; open: (roo
     return o.open(m[2]!);
   };
   // A key that can only read sees the loans without the drivers' names.
-  api.route("/loans", loanRoutes({ loans: o.loans, db: o.db, limit: o.limit, door: async (c) => ({ room: await room(c), names: !c.req.header("authorization")!.startsWith("Bearer mohar_read_") }) }));
+  api.route("/loans", loanRoutes({ loans: o.loans, before: o.before, db: o.db, limit: o.limit, door: async (c) => ({ room: await room(c), names: !c.req.header("authorization")!.startsWith("Bearer mohar_read_") }) }));
   const machine = (r: Room, id: string) => {
     const p = r.packJson(r.get(id)), a = p.agent;
     return { id: p.id, type: p.machine, title: p.custom?.title ?? null, online: p.online, power: p.on ? (a?.limited ? "reduced" : "on") : "off", paidUntil: a?.creditUntil ?? null, due: p.due, stopAt: a?.pauseAt || null, reduceAt: a?.limpAt || null, chargingBlocked: a?.noCharge ?? false, blockChargingAt: a?.chargeAt || null, waitingBecause: p.waits || null, protected: p.protectedFor, profile: p.kind === "legacy" ? null : p.profile };

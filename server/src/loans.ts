@@ -207,7 +207,7 @@ export class Loans {
 }
 
 /** The same routes behind two doors: the lender's page with its link, and the public API with a key. names = this key may see who the drivers are. */
-export function loanRoutes(o: { loans: Loans; db: Store; door: (c: Context) => Promise<{ room: Room; names: boolean }>; limit: (key: string, max: number, ms: number) => void }) {
+export function loanRoutes(o: { loans: Loans; /** throws if another lender's loan stands in the way */ before: (r: Room, machine: string) => Promise<void>; db: Store; door: (c: Context) => Promise<{ room: Room; names: boolean }>; limit: (key: string, max: number, ms: number) => void }) {
   const { loans } = o, api = new Hono(), read = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => { const b = s.safeParse(await c.req.json().catch(() => ({}))); if (!b.success) throw new HTTPException(400, { message: b.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") }); return b.data; };
   // In number order, so that software can read the book page by page. ?late=1 gives the late ones, the longest first, and ?late=31-60 only that group.
   api.get("/", async (c) => {
@@ -237,6 +237,7 @@ export function loanRoutes(o: { loans: Loans; db: Store; door: (c: Context) => P
     const { room } = await o.door(c), b = await read(c, z.object({ area: z.string().max(40) })), l = await loans.find(room.id, c.req.param("id")), { mine } = loans.live(room, l);
     if (mine) throw new RoomError(409, `${l.machine} is connected already.`);
     if (l.paid >= l.total) throw new RoomError(409, "This loan is fully paid. No machine needs to be connected.");
+    await o.before(room, l.machine);
     const { code, ...a } = room.apply({ pack: l.machine, driver: l.driver, area: b.area, principal: l.total, dailyRent: perDay(l), loan: l.id, terms: terms(l) }); await room.save(o.db);
     return c.json({ application: a.id, machine: a.pack, missing: ["the battery's proof", "the driver's agreement", "the fitting", "a second person's yes"] }, 202);
   });
