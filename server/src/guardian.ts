@@ -10,9 +10,9 @@ import { bodyOf, privateKey, publicKey } from "./vault.ts";
 export type Signed = { report: Uint8Array; signature: Uint8Array };
 export type Shield = "dispute" | "promise" | "consent" | "medical" | "ruling" | "area" | "payment" | "company gone";
 /** Why a user objects. Fixed choices, so a phone in any language can offer them. */
-export const REASONS = ["paid", "amount", "agreed", "broken", "other", "fault", "seized", "ill", "family"] as const;
+export const REASONS = ["paid", "amount", "agreed", "broken", "other", "fault", "seized", "ill", "family", "stolen"] as const;
 /** "I cannot work": these ask for days that do not count, not for a judgement on who is right. */
-export const CANNOT_WORK: ReadonlySet<string> = new Set(["fault", "seized", "ill", "family"]);
+export const CANNOT_WORK: ReadonlySet<string> = new Set(["fault", "seized", "ill", "family", "stolen"]);
 export type Appeal = {
   id: string; pack: string; at: number; reason: (typeof REASONS)[number]; words: string; /** how many days the user asks for */ days?: number | null;
   /** false = the user lost an appeal in the last 30 days, so this one is heard but does not stop the lender meanwhile */ protects: boolean;

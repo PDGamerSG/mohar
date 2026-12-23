@@ -120,10 +120,11 @@ export const SMS = {
   asked: (l: Lang) => (l === "hi" ? "रक्षक को भेज दिया। फ़ैसले तक कोई नहीं रोकेगा।" : "Sent to the guardian. Nobody can stop it until they decide."),
   noted: (l: Lang) => (l === "hi" ? "रक्षक को भेज दिया। पिछली अपील नामंज़ूर थी, रोक लग सकती है।" : "Sent to the guardian. You lost one lately, so a limit can still start."),
   sentHow: (l: Lang) => (l === "hi" ? "ऐसे लिखें: SENT, बैंक का 12 अंक का नंबर, रुपये।" : "Write SENT, the bank's 12-digit reference, then the rupees."),
+  stolen: (l: Lang, no: string) => (l === "hi" ? `चोरी दर्ज, नंबर ${no}। 112 पर भी बताएँ। मिले तो हमें बताएँ।` : `Theft noted, case ${no}. Call 112 too. Tell us when it is back.`),
   later: (l: Lang, ok: boolean) => (ok ? (l === "hi" ? "ठीक है। उस दिन तक नई रोक नहीं।" : "Agreed. No new limit before that day.") : l === "hi" ? "यह तारीख़ नहीं चलेगी। ऐसे लिखें: LATER 25 700" : "That date does not work. Write: LATER 25 700"),
   unlock: (l: Lang, ok: boolean) => (ok ? (l === "hi" ? "4 घंटे के लिए चालू।" : "On for 4 hours.") : l === "hi" ? "इस महीने इस्तेमाल हो चुका।" : "Already used this month."),
   cannotPay: (l: Lang, why: string) => (l === "hi" ? `भुगतान नहीं हुआ। ${why}` : `Not paid. ${why}`),
-  help: (l: Lang) => (l === "hi" ? "BAL बाकी, PAY 1 भरो, CODE कोड, WHO कौन, WRONG गलत, SENT पैसे कटे, BROKEN खराब, ILL 3 बीमार, LATER 25 700, UNLOCK" : "BAL, PAY 1, CODE, WHO, WRONG, SENT, BROKEN, ILL 3, LATER 25 700, UNLOCK"),
+  help: (l: Lang) => (l === "hi" ? "BAL बाकी, PAY 1 भरो, CODE कोड, WHO कौन, WRONG गलत, SENT पैसे कटे, चोरी, BROKEN खराब, ILL 3 बीमार, LATER 25 700, UNLOCK" : "BAL, PAY 1, CODE, WHO, WRONG, SENT, STOLEN, BROKEN, ILL 3, LATER 25 700, UNLOCK"),
 };
 export const medical = (lang: Lang, until: number) => {
   const d = until === FOREVER ? "" : new Date(until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });

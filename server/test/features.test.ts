@@ -326,3 +326,13 @@ test("money stuck at a bank: sent back, never found, and no endless protection",
   r.advance(5 * DAY + HOUR); assert.equal(b.state, "silent"); assert.match(r.notices.findLast((n) => n.what === "bank")!.en, /did not answer/); assert.ok(r.view(p)!.protectedUntil <= r.now);
   const c = r.claimPaid(R, "512345678903", 35000); assert.equal(c.protects, false, "third in a month"); assert.equal(r.restrict(R, "NO_CHARGE").ok, true); const paid = p.loan.paid; r.bankAnswer(b.id, true); assert.equal(p.loan.paid, paid + 35000, "late money still counts");
 });
+
+test("stolen: a case with sightings and a paper, no way to stop or to dodge, and the days go to the guardian", async () => {
+  const r = room(), p = r.get(R), x = r.reportStolen(R, "Gone from the stand"); assert.equal(r.reportStolen(R, "again"), x); assert.equal(r.view(p)!.on, true, "a report switches nothing off"); assert.equal(r.restrict(R, "NO_CHARGE").ok, true, "and blocks no limit");
+  assert.equal(r.packJson(p).place, "exact"); assert.equal(r.collectJson().list.find((c) => c.pack === R)!.leave, true); assert.equal(r.passport(R, new Uint8Array(32)).reportedStolen, true); assert.equal(r.passport(S, new Uint8Array(32)).reportedStolen, false);
+  assert.equal((await r.scan(R, STATIONS[0]!)).stolen, true); assert.equal((await r.scan(R, STATIONS[1]!, true)).genuine, false); assert.equal(x.seen.length, 1, "a copy with the same label is no sighting"); r.theftFir(R, "FIR 214/2026");
+  const file = JSON.parse(Buffer.from(r.theftFile(R).split("d=")[1]!.split("&")[0]!, "base64url").toString()); assert.equal(file.fir, "FIR 214/2026"); assert.equal(file.seen.length, 1); assert.doesNotMatch(JSON.stringify(file), /loan|paid|principal/);
+  r.advance(3 * DAY - 60); assert.deepEqual(r.theftBack(R), { days: 3, asked: true }); assert.equal(r.packJson(p).theft, null); assert.throws(() => r.theftBack(R), /No theft/); assert.notEqual(r.packJson(p).place, "exact");
+  const a = r.deskJson().appeals[0]!; assert.equal(a.reason, "stolen"); assert.match(a.words, /214/); r.rule(a.id, "user", "Police number seen", 3); assert.equal(p.loan.excused, 3);
+  const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
+});

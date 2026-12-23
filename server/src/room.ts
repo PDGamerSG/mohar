@@ -44,6 +44,8 @@ export type Cash = { id: string; no: string; pack: string; agent: string; amount
 export type Stuck = { id: string; pack: string; ref: string; amount: number; at: number; until: number; protects: boolean; state: "waiting" | "arrived" | "returned" | "silent"; endedAt: number | null };
 /** RBI, 20 September 2019: an unconfirmed payment to a merchant is settled within five days. */
 export const BANK_DAYS = 5;
+/** A stolen machine: one case for the driver, the police, the insurer and the lender. backAt = when it was found. */
+export type Theft = { id: string; no: string; pack: string; at: number; words: string; fir: string | null; place: [number, number]; placeAt: number; seen: { at: number; station: string }[]; backAt: number | null };
 /** A battery somebody wants to finance. No money moves before all four proofs are there and a second person agreed. */
 export type Application = {
   id: string; pack: string; driver: string; area: string; principal: number; dailyRent: number; at: number; code: string;
@@ -71,7 +73,7 @@ export class Room {
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
-  book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; stuck: Stuck[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
+  book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; stuck: Stuck[] = []; thefts: Theft[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
     this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
@@ -420,6 +422,7 @@ export class Room {
       case "code": return both((x) => SMS.codes(x, this.openCodes(id)));
       case "who": return both((x) => SMS.who(x, p.visit && p.visit.until > this.now ? p.visit : null));
       case "sent": { if (!c.ref || !c.rupees) return both((x) => SMS.sentHow(x)); const x = this.claimPaid(id, c.ref, c.rupees * 100); return both((y) => claimed(y, x)); }
+      case "stolen": { const x = this.reportStolen(id, "By text message"); return both((y) => SMS.stolen(y, x.no)); }
       case "wrong": case "broken": case "ill": { const a = this.appeal(id, ({ wrong: "other", broken: "fault", ill: "ill" } as const)[c.do], "By text message", c.n && c.n <= 31 ? c.n : null); return both((x) => (a.protects ? SMS.asked(x) : SMS.noted(x))); }
       case "later": { const ok = !!c.date && !!c.rupees && this.promise(id, c.rupees * 100, Date.parse(`${c.date}T20:00:00+05:30`) / 1000).ok; return both((x) => SMS.later(x, ok)); }
       case "unlock": { const r = this.emergency(id); return both((x) => SMS.unlock(x, r.accepted)); }
@@ -443,7 +446,7 @@ export class Room {
   /** Everything held about one driver, in one file. */
   myData(id: string) {
     const p = this.get(id), { agent, pending, remoteView, ...held } = p;
-    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), stuckPayments: this.stuck.filter((x) => x.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
+    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), stuckPayments: this.stuck.filter((x) => x.pack === id), thefts: this.thefts.filter((x) => x.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
   }
   lift(id: string, why: string) { const p = this.get(id); this.#need(p); return this.#act(p, cancel(id, why)); }
   // ---- appeals: the user objects, the lender answers, and only the guardian decides -----------------------------
@@ -516,7 +519,7 @@ export class Room {
     const about = (id: string) => {
       const p = this.packs.get(id), v = p && this.view(p); if (!p || !v) return null;
       const broke = p.faultAt ?? null, fixed = p.repairedAt ?? null;
-      return { id, broken: broke ? { since: broke, repaired: fixed, days: Math.max(1, Math.min(31, Math.ceil(((fixed ?? this.now) - broke) / DAY))) } : null, excused: p.loan.excused ?? 0, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, noCharge: v.noCharge, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
+      return { id, broken: broke ? { since: broke, repaired: fixed, days: Math.max(1, Math.min(31, Math.ceil(((fixed ?? this.now) - broke) / DAY))) } : null, stolen: this.thefts.findLast((x) => x.pack === id) ?? null, excused: p.loan.excused ?? 0, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, noCharge: v.noCharge, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
         warned: this.notices.filter((n) => n.pack === id && !["heat", "visit", "cash", "bank"].includes(n.what)).slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
         payments: this.audit.rows.filter((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(`"pack":"${id}"`)).slice(-3).map((r) => { const e = JSON.parse(r.entry); return { at: e.at, amount: e.data.amount }; }) };
     };
@@ -624,6 +627,35 @@ export class Room {
     this.notices.push({ id: randomUUID(), pack: x.pack, at: this.now, hours: 0, what: "bank", for: this.now, lang: p.lang, delivered: p.reachable, text: bankSaid(p.lang, x), en: bankSaid("en", x) });
     this.dirty = true;
   }
+  // ---- a stolen machine ----------------------------------------------------------------------------------------
+  theft(id: string) { return this.thefts.find((x) => x.pack === id && !x.backAt) ?? null; }
+  /** Reporting a theft opens the exact place and warns every station and buyer. It stops nothing and protects from nothing:
+   *  a false report must not switch a machine off, and must not be a way around a limit either. */
+  reportStolen(id: string, words: string) {
+    const p = this.get(id), open = this.theft(id); if (open) return open;
+    if (!p.agent) throw new RoomError(409, "This machine cannot be recognised, so a station could not find it.");
+    const cid = randomUUID(), x: Theft = { id: cid, no: sha256(`${this.id}/${cid}`).slice(0, 8).toUpperCase(), pack: id, at: this.now, words, fir: null, place: [p.lat, p.lng], placeAt: this.now, seen: [], backAt: null };
+    this.thefts.push(x); this.audit.add(this.now, "theft.reported", id, { no: x.no, words }); this.audit.add(this.now, "location.exact", id, { why: "reported stolen by its user" });
+    this.#alert("tamper", `${id} was reported stolen in ${p.area}. Case ${x.no}.`, [id]); this.dirty = true;
+    return x;
+  }
+  theftFir(id: string, fir: string) { const x = this.theft(id); if (!x) throw new RoomError(409, "No theft is open for this machine."); x.fir = fir; this.audit.add(this.now, "theft.police-number", id, { no: x.no, fir }); this.dirty = true; return x; }
+  /** It is back. The days without it go to the guardian, who decides whether they count. */
+  theftBack(id: string) {
+    const x = this.theft(id), p = this.get(id); if (!x) throw new RoomError(409, "No theft is open for this machine.");
+    const days = Math.max(1, Math.min(31, Math.ceil((this.now - x.at) / DAY)));
+    x.backAt = this.now; this.audit.add(this.now, "theft.found", id, { no: x.no, days }); this.dirty = true;
+    const busy = this.book.appeals.some((a) => a.pack === id && !a.ruling), ask = !busy && !this.view(p)!.released;
+    if (ask) this.appeal(id, "stolen", `Case ${x.no}${x.fir ? `, police number ${x.fir}` : ", no police number"}`, days);
+    return { days, asked: ask };
+  }
+  /** For the police and the insurer. It says how to recognise the machine and where it was seen, and nothing about the debt. */
+  theftFile(id: string) {
+    const x = this.thefts.findLast((t) => t.pack === id), p = this.get(id); if (!x) throw new RoomError(409, "No theft was reported for this machine.");
+    if (!x.backAt && p.online) { x.place = [p.lat, p.lng]; x.placeAt = this.now; this.dirty = true; }
+    this.audit.add(this.now, "theft.file", id, { no: x.no });
+    return this.#paper({ kind: "theft", no: x.no, pack: id, user: p.driver, area: p.area, at: x.at, words: x.words.slice(0, 200), fir: x.fir, alarm: this.view(p)?.tamperedAt || null, place: x.place.map((n) => n.toFixed(4)).join(", "), placeAt: x.placeAt, seen: x.seen.slice(-5), backAt: x.backAt, issued: this.now });
+  }
   settleCash(agent: string) {
     const open = this.cash.filter((c) => c.agent === agent && !c.settledAt), sum = open.reduce((n, c) => n + c.amount, 0); if (!open.length) throw new RoomError(409, "This agent holds no cash.");
     for (const c of open) c.settledAt = this.now;
@@ -635,7 +667,7 @@ export class Room {
     return { now: this.now, agent: AGENT, held: this.cash.filter((c) => c.agent === AGENT.id && !c.settledAt).reduce((n, c) => n + c.amount, 0),
       list: list.map(({ p, v }) => ({ pack: p.id, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, due: due(p.loan, v.creditUntil, this.now), dailyRent: p.loan.dailyRent, carry: p.loan.carry ?? 0, visit: p.visit && p.visit.until > this.now ? p.visit : null,
         // An agent must not stand at the door of somebody who asked the guardian for help.
-        leave: this.guardian.shieldUntil(this.book, p.id) > this.now })), taken: this.cash.filter((c) => c.agent === AGENT.id).slice(-20).reverse().map((c) => ({ no: c.no, pack: c.pack, amount: c.amount, at: c.at, settledAt: c.settledAt, paper: this.receiptFor(c) })) };
+        leave: this.guardian.shieldUntil(this.book, p.id) > this.now || !!this.theft(p.id) })), taken: this.cash.filter((c) => c.agent === AGENT.id).slice(-20).reverse().map((c) => ({ no: c.no, pack: c.pack, amount: c.amount, at: c.at, settledAt: c.settledAt, paper: this.receiptFor(c) })) };
   }
 
   // ---- papers anybody can check ---------------------------------------------------------------------------------
@@ -849,7 +881,7 @@ export class Room {
     const fake = copy ? new PackAgent().init({ id, ...this.provisioning(id), deviceSeed: randomBytes(32), now: this.now, creditUntil: this.now, grace: 0, kind: p.machine, ...(p.custom && { profile: p.custom.profile }) }) : null, a = fake ?? p.agent;
     try {
       const { report, signature } = a.passport(), proof = a.prove(nonce);
-      return { room: this.id, pack: id, ...this.vault.certifyDevice(this.id, id), registryKey: this.vault.auditPublic(this.id).toString("hex"), report: report.toString("hex"), signature: signature.toString("hex"), nonce: Buffer.from(nonce).toString("hex"), proof: proof.toString("hex") };
+      return { room: this.id, pack: id, reportedStolen: !!this.theft(id), ...this.vault.certifyDevice(this.id, id), registryKey: this.vault.auditPublic(this.id).toString("hex"), report: report.toString("hex"), signature: signature.toString("hex"), nonce: Buffer.from(nonce).toString("hex"), proof: proof.toString("hex") };
     } finally { fake?.dispose(); }
   }
   #genuine(id: string, copy: boolean) {
@@ -866,9 +898,10 @@ export class Room {
       this.dirty = true;
       return { genuine: false, stolen: false };
     }
-    const stolen = !!this.view(p)?.tamperedAt;
+    const theft = this.theft(id), stolen = !!theft || !!this.view(p)?.tamperedAt;
+    if (theft) theft.seen.push({ at: this.now, station });
     this.audit.add(this.now, "station.scan", id, { station, stolen });
-    if (stolen) this.#alert("stolen-seen", `${id}, reported removed, was plugged in at ${station}.`, [id]);
+    if (stolen) this.#alert("stolen-seen", `${id}, ${theft ? "reported stolen" : "reported removed"}, was plugged in at ${station}.`, [id]);
     this.dirty = true;
     await this.graph.sighting(this.id, { at: this.now, pack: id, station, stolen });
     return { genuine: true, stolen };
@@ -914,12 +947,12 @@ export class Room {
   packJson(p: Pack) {
     const v = this.view(p), [lat, lng] = AREAS[p.area] ?? [p.lat, p.lng];
     // The lender sees a rough square of about 1 km. The exact place opens only while a removal alarm is on, and that is logged.
-    const place = v?.tamperedAt ? "exact" : p.kind === "legacy" || p.consents.location ? "rough" : "area";
+    const theft = this.theft(p.id), place = v?.tamperedAt || theft ? "exact" : p.kind === "legacy" || p.consents.location ? "rough" : "area";
     if (v?.tamperedAt && p.exactSeen !== v.tamperedAt) { p.exactSeen = v.tamperedAt; this.audit.add(this.now, "location.exact", p.id, { why: "removal alarm" }); }
     const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
       id: p.id, kind: p.kind, machine: p.machine, custom: p.custom, profile: profileOf(p), waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => (w === "dispute" ? "appeal" : w)), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
-      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, visit: p.visit && p.visit.until > this.now ? p.visit : null, closedAt: p.closedAt ?? null, papersAt: p.papersAt ?? null, asked: this.book.asks.some((a) => a.pack === p.id), stuck: this.stuck.findLast((x) => x.pack === p.id) ?? null, loan: p.loan, pending: p.pending,
+      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, visit: p.visit && p.visit.until > this.now ? p.visit : null, closedAt: p.closedAt ?? null, papersAt: p.papersAt ?? null, asked: this.book.asks.some((a) => a.pack === p.id), stuck: this.stuck.findLast((x) => x.pack === p.id) ?? null, theft, loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }
@@ -968,7 +1001,7 @@ export class Room {
     if (!this.dirty) return;
     this.dirty = false;
     const snap = JSON.stringify({
-      layout: LAYOUT, visits: this.visits, cash: this.cash, stuck: this.stuck, applications: this.applications, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      layout: LAYOUT, visits: this.visits, cash: this.cash, stuck: this.stuck, thefts: this.thefts, applications: this.applications, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
       limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
@@ -982,7 +1015,7 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], stuck: s.stuck ?? [], applications: s.applications ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], stuck: s.stuck ?? [], thefts: s.thefts ?? [], applications: s.applications ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

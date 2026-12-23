@@ -1,6 +1,6 @@
 // Keeps the phone app usable without a network. It stores the app's own files only. Answers about machines are never stored here:
 // the app keeps the last one itself, so it can say how old it is.
-const CACHE = "mohar-phone-5", SHELL = ["/app", "/phone.js", "/phone.css", "/app.js", "/pay.js", "/near.js", "/agent.wasm", "/art.js", "/art.css", "/style.css", "/app.webmanifest", "/icons/mohar-192.png", "/fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2"];
+const CACHE = "mohar-phone-6", SHELL = ["/app", "/phone.js", "/phone.css", "/app.js", "/pay.js", "/near.js", "/agent.wasm", "/art.js", "/art.css", "/style.css", "/app.webmanifest", "/icons/mohar-192.png", "/fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k.startsWith("mohar-phone-") && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", (e) => {

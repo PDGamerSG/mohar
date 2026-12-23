@@ -172,6 +172,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       case "technician-link": return c.json({ key: vault.linkKey(r.id, "technician") });
       case "collector-link": return c.json({ key: vault.linkKey(r.id, "collector") });
       case "papers-given": return c.json(r.papersGiven(id));
+      case "theft-file": return c.json({ path: r.theftFile(id) });
+      case "theft-back": return c.json(r.theftBack(id));
       case "driver-link": return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
       case "hired-link": return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "hired")) });
       case "new-phone": return c.json({ ...r.newPhone(id), key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
@@ -364,10 +366,14 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
   app.post(`${D}/phone-pass`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.phonePass(pack, (await body(c, z.object({ phone: hexOf(32) }))).phone)); });
   app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
-  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); const b = await body(c, z.object({ reason: z.enum(REASONS).default("other"), words: z.string().trim().max(600).default(""), days: z.number().int().min(1).max(31).optional() })), a = room.appeal(pack, b.reason, b.words, b.days ?? null); return c.json({ ok: true, protects: a.protects }); });
+  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); const b = await body(c, z.object({ reason: z.enum(REASONS).exclude(["stolen"]).default("other"), words: z.string().trim().max(600).default(""), days: z.number().int().min(1).max(31).optional() })), a = room.appeal(pack, b.reason, b.words, b.days ?? null); return c.json({ ok: true, protects: a.protects }); });
   app.post(`${D}/medical`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.medical(pack)); });
   // The driver holds the same proof as the lender, and does not have to ask the lender for it.
   app.get(`${D}/evidence`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.evidence(pack), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${room.get(pack).id}.json"` }); });
+  app.post(`${D}/stolen`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.reportStolen(pack, (await body(c, z.object({ words: z.string().trim().max(600).default("") }))).words)); });
+  app.post(`${D}/stolen/police`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.theftFir(pack, (await body(c, z.object({ fir: z.string().trim().regex(/^[\w/ .-]{2,40}$/, "letters, digits, dashes and slashes only") }))).fir)); });
+  app.post(`${D}/stolen/back`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.theftBack(pack)); });
+  app.get(`${D}/theft-file`, async (c) => { const { room, pack } = await driverRoom(c); return c.json({ path: room.theftFile(pack) }); });
   app.get(`${D}/closing`, async (c) => { const { room, pack } = await driverRoom(c); return c.json({ path: room.closing(pack) }); });
   app.get(`${D}/record`, async (c) => { const { room, pack } = await driverRoom(c); return c.json({ path: room.record(pack) }); });
   app.get(`${D}/privacy`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.privacy(pack)); });
