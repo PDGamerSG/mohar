@@ -13,3 +13,4 @@
 .key-line code { background: #eef1f8; padding: 8px 10px; border-radius: 4px; overflow-wrap: anywhere; font-size: 15px; } #own .check { display: flex; gap: 10px; align-items: center; min-height: 44px; } #own h3 { margin: 10px 0 0; font-size: 17px; }
 /* the pictures */
 .mach .red { fill: #c22a5a; } .mach .grn { fill: var(--green); } .mach .yel { fill: var(--marigold); } .mach .glass { fill: #a9cbe6; } .mach .pole { stroke: #59617f; stroke-width: 12; fill: none; stroke-linecap: round; stroke-linejoin: round; } .mach .cable { stroke: #1c2030; stroke-width: 5; fill: none; } .mach .fire { fill: #2f8fd6; } .mach .tyre { fill: #1c2030; stroke: #8b93b5; stroke-width: 5; }
+#asked .asks { border: 2px solid var(--seal); border-radius: 4px; padding: 12px 16px; margin: 8px 0; } #asked .asks p { margin: 0 0 8px; } mark { background: #ffe08a; color: var(--ink); padding: 0 3px; border-radius: 2px; }

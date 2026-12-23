@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createApp } from "../src/app.ts";
+import { createApp, policyFor } from "../src/app.ts";
+import { Visits } from "../src/assistant.ts";
 import { MemoryGraph } from "../src/graph.ts";
 import { Guardian } from "../src/guardian.ts";
 import { openStore } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
+// @ts-expect-error plain JavaScript shared with the browser
+import { findSecrets } from "../../web/secrets.js";
 
 test("an outside AI assistant over MCP: it may ask, a person says yes, and it never holds that key", async (t) => {
   const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
@@ -19,5 +22,24 @@ test("an outside AI assistant over MCP: it may ask, a person says yes, and it ne
   assert.equal((await web(`/${id}`)).status, 404, "the address alone does not open the person's side"); assert.equal((await web(`/${id}/asks/${ask}`, id, { yes: true })).status, 404, "and cannot say yes");
   assert.equal((await web(`/${id}`, person)).json.asks[0].state, "waiting"); assert.equal((await web(`/${id}/asks/${ask}`, person, { yes: true })).json.asks[0].state, "done"); assert.match(await tool("check_order", { id: ask }), /^Done: Unlock/);
   await tool("give_order", { order: 3, reason: "Again" }); const again = (await web(`/${id}`, person)).json.asks[0]; assert.equal(again.state, "waiting", "one yes is good for one order"); assert.equal((await web(`/${id}/asks/${again.id}`, person, { yes: false })).json.asks[0].state, "said no");
+  assert.match(await tool("give_order", { order: 3, reason: "Really, it is urgent" }), /said no a moment ago/, "a No holds for a while"); assert.match(await tool("give_order", { order: 1, reason: "Good night" }), /^Done/, "what makes it safer still works");
   assert.equal((await web("", "", { thing: "nothing" })).status, 503);
+});
+
+test("a fooled assistant cannot wear a person down or carry a secret out", async (t) => {
+  const visits = new Visits(), v = (await visits.create("front-door"))!; let id = ""; for (let i = 0; i < 1e4 && !findSecrets(id).length; i++) id = `2999 1234 ${String(i).padStart(4, "0")}`;
+  await Promise.all(Array.from({ length: 50 }, (_, i) => visits.ask(v, 3, null, `Please, number ${i}`))); assert.equal(visits.json(v).asks.length, 1, "fifty questions make one card");
+  const card = visits.json(v).asks[0]!; assert.equal(card.do, "Unlock the door", "the card names the order from the machine's own file"); await visits.answer(v, card.id, false);
+  const out = await visits.ask(v, 2, 80, `For the electrician: ${id}`); assert.equal(out.state, "refused"); assert.match(out.answer, /Aadhaar number/); assert.equal((await visits.ask(v, 2, Number(id.replaceAll(" ", "")), "Bright")).state, "refused", "also as an amount");
+  const safe = await visits.ask(v, 1, null, `Lock, my card is 4111 1111 1111 1111`); assert.equal(safe.state, "done", "a safe order still works");
+  const kept = JSON.stringify(visits.json(v)); for (const x of [id, id.replaceAll(" ", ""), "4111"]) assert.ok(!kept.includes(x), "the value itself is kept nowhere");
+});
+
+test("every page has a content policy: nothing from elsewhere, and only the scripts we wrote", async (t) => {
+  const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
+  for (const page of ["/", "/things", "/story", "/console", "/attack", "/verify", "/battery", "/driver", "/app"]) {
+    const r = await s.app.request(page), csp = r.headers.get("content-security-policy") ?? "", html = await r.text(); assert.match(csp, /default-src 'self'/, page); assert.doesNotMatch(/script-src [^;]*/.exec(csp)![0], /unsafe-inline|'unsafe-eval'|\*/, page);
+    assert.equal((csp.match(/'sha256-/g) ?? []).length, [...html.matchAll(/<script(?![^>]*src=)/g)].length, page); assert.doesNotMatch(html, /\son[a-z]+="/, `${page} has no inline handler`); if (page !== "/app" && page !== "/driver") assert.doesNotMatch(csp, /https:/, page);
+  }
+  const x = policyFor("/things", "<script>let a = 1</script>"); assert.notEqual(x, policyFor("/things", "<script>let a = 2</script>"), "a changed script no longer matches");
 });
