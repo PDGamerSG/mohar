@@ -19,7 +19,7 @@ async function call(path, body, key = fleet?.key) {
   return j;
 }
 let opening = null;
-const open = () => (opening ??= call("/api/rooms", {}).then((r) => (fleet = { room: r.room, key: r.consoleKey, guardian: r.guardianKey })).catch((e) => { opening = null; throw e; }));
+const open = () => (opening ??= call("/api/rooms", {}).then((r) => (fleet = { room: r.room, key: r.consoleKey, guardian: r.guardianKey, second: r.secondKey })).catch((e) => { opening = null; throw e; }));
 const R = (p) => `/api/rooms/${fleet.room}${p}`;
 const sim = (id, b) => call(R(`/packs/${id}/simulate`), b);
 const skip = (minutes) => call(R("/clock"), { skipMinutes: Math.max(1, Math.ceil(minutes)) });
@@ -218,7 +218,7 @@ $("#play").onclick = async () => {
 addEventListener("keydown", (e) => { if (e.target.closest?.("input, select, textarea, details") || e.altKey || e.metaKey || e.ctrlKey || scrollY > 400) return; if (e.key === "ArrowRight" && at + 1 < steps.length) enter(at + 1, true); if (e.key === "ArrowLeft" && at) enter(at - 1, true); });
 
 // ---- everything we built, in the order an order travels ----
-const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}&guardian=${fleet.guardian}` : path === "/guardian" ? `/guardian#${f}&key=${fleet.guardian}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
+const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}&guardian=${fleet.guardian}&second=${fleet.second}` : path === "/guardian" ? `/guardian#${f}&key=${fleet.guardian}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
 const PLACES = [
   ["At the lender", ["/console", null, "Open the lender console"], [["Rules decide, not AI", "Rent must be 2 days late. On a loan, 30 days for a speed limit and 60 for a stop."], ["A daily limit and a brake", "At most three machines, or a tenth of the fleet, in 24 hours. One button takes every planned stop back."], ["Careful updates", "New battery software goes to one battery, then four, then the rest. A bad version undoes itself."], ["Privacy", "The lender sees a place to about 1 km, unless someone pulls the battery out."]]],
   ["At the guardian", ["/guardian", null, "Open the guardian's desk"], [["The second key", "It signs only when the machine's own signed report shows that the user is late."], ["Appeals", "The user objects from a phone, and the machine is protected at once. The lender can answer, but only the guardian decides."], ["Protection", "A promise to pay or a sick person at home blocks new stops too."], ["If the company disappears", "It frees every machine for good. Silence alone never stops one."]]],
@@ -230,7 +230,7 @@ const PLACES = [
 show("#map", PLACES.map(([name, link, items]) => h("section", { class: link ? "" : "later" }, h("div", {}, h("h3", {}, name), link && h("button", { onclick: typeof link[0] === "number" ? () => { enter(link[0], true); scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" }); } : visit(link[0], link[1]) }, link.at(-1))), h("dl", {}, items.flatMap(([a, b]) => [h("dt", {}, a), h("dd", {}, b)])))));
 
 // ---- tests ----
-$("#start").onclick = guard("#ssay", async () => { $("#ssay").textContent = "Starting…"; const r = await call("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}&guardian=${r.guardianKey}`; });
+$("#start").onclick = guard("#ssay", async () => { $("#ssay").textContent = "Starting…"; const r = await call("/api/rooms", {}); location.href = `/console#room=${r.room}&key=${r.consoleKey}&guardian=${r.guardianKey}&second=${r.secondKey}`; });
 $("#test").onclick = guard("#tsay", async () => {
   $("#tsay").textContent = "Running…"; const r = await call("/api/selftest");
   $("#tsay").textContent = r.passed ? "Passed" : "Failed"; $("#tsay").className = `say ${r.passed ? "ok" : "bad"}`;

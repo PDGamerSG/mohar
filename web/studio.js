@@ -58,7 +58,7 @@ $("#add").onclick = guard("#asay", async () => {
   $("#asay").className = "say"; $("#asay").textContent = "Building it…"; fleet ??= await api("/api/rooms", {});
   const res = await fetch(`/api/rooms/${fleet.room}/machines`, { method: "POST", headers: { "content-type": "application/json", "x-mohar-key": fleet.consoleKey }, body: JSON.stringify(read()) }), j = await res.json();
   if (!res.ok) throw new Error(j.error);
-  show("#asay", `${j.id} is running and three days late. `, h("a", { href: `/console#room=${fleet.room}&key=${fleet.consoleKey}&guardian=${fleet.guardianKey}&pick=${j.id}`, target: "_blank" }, "Open it in the lender console"), " and try to stop it.");
+  show("#asay", `${j.id} is running and three days late. `, h("a", { href: `/console#room=${fleet.room}&key=${fleet.consoleKey}&guardian=${fleet.guardianKey}&second=${fleet.secondKey}&pick=${j.id}`, target: "_blank" }, "Open it in the lender console"), " and try to stop it.");
 });
 $("#fw").onchange = update;
 $("#run").onclick = guard("#verdict", async () => {

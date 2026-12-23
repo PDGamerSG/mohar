@@ -40,6 +40,13 @@ type PackData = {
 };
 /** Cash taken by a collection agent. settledAt = when the agent handed it over. The driver is credited at `at`, whatever happens later. */
 export type Cash = { id: string; no: string; pack: string; agent: string; amount: number; at: number; settledAt: number | null; planned: boolean; late: boolean };
+/** A battery somebody wants to finance. No money moves before all four proofs are there and a second person agreed. */
+export type Application = {
+  id: string; pack: string; driver: string; area: string; principal: number; dailyRent: number; at: number; code: string;
+  proved: number | null; agreed: number | null; fitted: number | null; note: string; wrong?: number; decided: { at: number; ok: boolean; why: string } | null;
+};
+/** Batteries on the dealer's shelf. The maker's registry knows their keys. */
+export const STOCK = ["DL-ER-0601", "DL-ER-0602", "DL-ER-0603", "DL-ER-0604", "DL-ER-0605", "DL-ER-0606"];
 export const AGENT = { id: "A-7", name: "Vikas" };
 export type Rollout = { version: number; kind: "good" | "crashes" | "tampered"; stage: number; waves: string[][]; state: "running" | "halted" | "done"; note: string; startedAt: number };
 const IMAGE = readFileSync(new URL("../../firmware/mohar_agent.wasm", import.meta.url));
@@ -60,7 +67,7 @@ export class Room {
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
-  book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
+  book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
     this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
@@ -517,6 +524,49 @@ export class Room {
     if (r.ok) p.removed = false;
     return r;
   }
+  // ---- the day a battery is financed ---------------------------------------------------------------------------
+  /** Desk staff write down who wants which battery. A list from a spreadsheet goes through here line by line. */
+  apply(o: { pack: string; driver: string; area: string; principal: number; dailyRent: number }) {
+    if (this.applications.filter((a) => !a.decided).length >= 12) throw new RoomError(409, "This demo holds 12 open applications.");
+    if (this.packs.has(o.pack)) throw new RoomError(409, `${o.pack} is financed already. One battery cannot carry two loans.`);
+    if (this.applications.some((a) => a.pack === o.pack && !a.decided)) throw new RoomError(409, `${o.pack} already has an open application.`);
+    if (!AREAS[o.area]) throw new RoomError(400, "Unknown area.");
+    const a: Application = { ...o, id: `F-${sha256(randomUUID()).slice(0, 5).toUpperCase()}`, at: this.now, code: String(1000 + (randomBytes(2).readUInt16BE(0) % 9000)), proved: null, agreed: null, fitted: null, note: "", decided: null };
+    this.applications.push(a); this.audit.add(this.now, "finance.applied", o.pack, { id: a.id, principal: o.principal, dailyRent: o.dailyRent }); this.dirty = true;
+    return a;
+  }
+  #application(id: string) { const a = this.applications.find((x) => x.id === id); if (!a) throw new RoomError(404, "No such application."); if (a.decided) throw new RoomError(409, "This application was decided already."); return a; }
+  /** The technician stands next to the battery and asks it to sign a fresh number. A number on paper cannot do that. */
+  proveNew(id: string) {
+    const a = this.#application(id), there = STOCK.includes(a.pack); let ok = false;
+    if (there) {
+      const nonce = randomBytes(32), b = new PackAgent().init({ id: a.pack, ...this.provisioning(a.pack), deviceSeed: this.vault.simulatedDeviceSeed(this.id, a.pack), now: this.now, creditUntil: this.now, grace: 0 });
+      try { const name = Buffer.alloc(16); name.write(a.pack, "utf8"); ok = verify(null, Buffer.concat([Buffer.from("MHRWHO"), name, nonce]), createPublicKey({ key: Buffer.concat([DEVICE_SPKI, this.vault.simulatedDevicePublic(this.id, a.pack)]), format: "der", type: "spki" }), b.prove(nonce)); } finally { b.dispose(); }
+    }
+    this.audit.add(this.now, ok ? "finance.proved" : "finance.no-battery", a.pack, { id }); this.dirty = true;
+    if (!ok) throw new RoomError(409, `No battery answered as ${a.pack}. Without a battery there is nothing to finance.`);
+    a.proved = this.now; return a;
+  }
+  /** The driver read the terms on their own phone and tells the code from it. */
+  agreeNew(id: string, code: string) {
+    const a = this.#application(id); if (code !== a.code) { this.audit.add(this.now, "finance.wrong-code", a.pack, { id }); a.wrong = (a.wrong ?? 0) + 1; if (a.wrong >= 5) { a.wrong = 0; a.code = String(1000 + (randomBytes(2).readUInt16BE(0) % 9000)); } throw new RoomError(409, a.wrong ? "That is not the code on the driver's phone." : "Five wrong codes. A new code went to the driver's phone."); }
+    a.agreed = this.now; this.audit.add(this.now, "finance.agreed", a.pack, { id, notice: noticeHash("hi") }); this.dirty = true; return a;
+  }
+  fitNew(id: string, note: string) { const a = this.#application(id); if (!a.proved) throw new RoomError(409, "First the battery has to prove itself."); a.fitted = this.now; a.note = note; this.audit.add(this.now, "finance.fitted", a.pack, { id, note }); this.dirty = true; return a; }
+  /** The second person. Their link is not the desk's link, so one employee alone cannot invent a loan. */
+  decideNew(id: string, ok: boolean, why: string) {
+    const a = this.#application(id), missing = [!a.proved && "the battery's proof", !a.agreed && "the driver's agreement", !a.fitted && "the fitting"].filter(Boolean);
+    if (ok && missing.length) throw new RoomError(409, `Still missing: ${missing.join(", ")}.`);
+    if (ok && this.packs.has(a.pack)) throw new RoomError(409, `${a.pack} was financed in the meantime.`);
+    a.decided = { at: this.now, ok, why }; this.audit.add(this.now, ok ? "finance.approved" : "finance.refused", a.pack, { id, why }); this.dirty = true;
+    if (ok) this.#add(a.pack, { driver: a.driver, area: a.area, credit: this.now + DAY, mode: "park", loan: { plan: "rental", principal: a.principal, paid: 0, dailyRent: a.dailyRent, consentAt: a.agreed, disputeOpen: false, promise: null, lastPromiseAt: null, promisesBroken: 0 } });
+    return a;
+  }
+  financeJson(see: "desk" | "field" | "second") {
+    // The desk must not see the code: it proves that the driver's own phone was there.
+    return { now: this.now, stock: STOCK.filter((s) => !this.packs.has(s)), areas: Object.keys(AREAS), list: this.applications.slice(-30).reverse().map(({ code, ...a }) => a), role: see };
+  }
+
   // ---- cash, and the agent who takes it ------------------------------------------------------------------------
   /** Tells the driver a day before who comes and which code that person must know. */
   planVisit(id: string) {
@@ -883,7 +933,7 @@ export class Room {
     if (!this.dirty) return;
     this.dirty = false;
     const snap = JSON.stringify({
-      layout: LAYOUT, visits: this.visits, cash: this.cash, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      layout: LAYOUT, visits: this.visits, cash: this.cash, applications: this.applications, areas: this.areas, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
       limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
@@ -897,7 +947,7 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], cash: s.cash ?? [], applications: s.applications ?? [], areas: s.areas ?? [], tally: s.tally ?? r.tally, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;
