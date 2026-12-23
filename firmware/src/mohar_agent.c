@@ -6,12 +6,23 @@
 #define HOURS(n) ((n) * 3600u)
 #define INDIA 19800u /* seconds ahead of UTC, all year */
 const mohar_profile MOHAR_PROFILES[MOHAR_KINDS] = {
-  /* activity, current, rest, rest while in use, from, to, workdays, may be limited */
-  { 5, 3000, 120, 1800, HOURS(10), HOURS(17), 0, 1 },          /* battery: 0.5 km/h or 3 A is riding; a jam with the key on is not parked */
-  { 1, 1000, 600, 0, HOURS(10), HOURS(17), 0, 1 },             /* pump: never inside a watering turn */
-  { INT32_MAX, INT32_MAX, 120, 0, HOURS(10), HOURS(14), 1, 1 },/* meter: a home always draws power, so the clock decides */
-  { 1, 1000, 600, 0, 0, 0, 0, 0 },                             /* care: an oxygen concentrator, a vaccine fridge. No stop command exists */
+  /* activity, current, rest, rest while in use, from, to, notice, workdays, may be limited */
+  { 5, 3000, 120, 1800, HOURS(10), HOURS(17), MOHAR_NOTICE, 0, 1 },          /* battery: 0.5 km/h or 3 A is riding; a jam with the key on is not parked */
+  { 1, 1000, 600, 0, HOURS(10), HOURS(17), MOHAR_NOTICE, 0, 1 },             /* pump: never inside a watering turn */
+  { MOHAR_BLIND, MOHAR_BLIND, 120, 0, HOURS(10), HOURS(14), MOHAR_NOTICE, 1, 1 },/* meter: a home always draws power, so the clock decides */
+  { 1, 1000, 600, 0, 0, 0, MOHAR_NOTICE, 0, 0 },                             /* care: an oxygen concentrator, a vaccine fridge. No stop command exists */
 };
+
+int mohar_profile_fault(const mohar_profile *m) {
+  if (!m->may_limit) return MOHAR_FAULT_NONE; /* never stopping needs no reason */
+  if (m->busy_activity < 1 || m->busy_ma < 1) return MOHAR_FAULT_THRESHOLD;
+  if (m->hold < MOHAR_PARK_SECONDS || m->hold > MOHAR_REST_MAX) return MOHAR_FAULT_REST;
+  if (m->hold_in_use && (m->hold_in_use < MOHAR_IN_USE_FLOOR || m->hold_in_use < m->hold)) return MOHAR_FAULT_IN_USE;
+  if (m->open < MOHAR_OPEN_FLOOR || m->close > MOHAR_CLOSE_FLOOR || m->open >= m->close) return MOHAR_FAULT_HOURS;
+  if (m->notice < MOHAR_NOTICE || m->notice > 30u * MOHAR_DAY) return MOHAR_FAULT_NOTICE;
+  if (m->busy_activity == MOHAR_BLIND && m->busy_ma == MOHAR_BLIND && (!m->workdays || m->close - m->open > MOHAR_BLIND_HOURS)) return MOHAR_FAULT_BLIND;
+  return MOHAR_FAULT_NONE;
+}
 
 static uint32_t rd32(const uint8_t *b) {
   return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
@@ -48,14 +59,14 @@ static void set_power(mohar_pack *p, int on, uint32_t now) {
 }
 
 static int spared(const mohar_pack *p, uint32_t now) {
-  return p->released || !MOHAR_PROFILES[p->kind].may_limit || p->protected_until > now;
+  return p->released || !p->profile.may_limit || p->protected_until > now;
 }
 
 /* Only a sealed pause or a removal alarm can stop a machine. Unpaid time and silence cannot. */
 uint32_t mohar_stop_at(const mohar_pack *p) {
   uint32_t t = 0;
   if (!spared(p, p->clock)) t = p->pause_at;
-  if (p->tampered_at && !p->released && MOHAR_PROFILES[p->kind].may_limit) { /* an owner's alarm rings, but nobody can use it to stop them */
+  if (p->tampered_at && !p->released && p->profile.may_limit) { /* an owner's alarm rings, but nobody can use it to stop them */
     uint32_t a = add(p->tampered_at, MOHAR_TAMPER_GRACE);
     if (!t || a < t) t = a;
   }
@@ -72,7 +83,7 @@ uint32_t mohar_limp_at(const mohar_pack *p) {
 }
 
 static int stolen(const mohar_pack *p, uint32_t now) {
-  return p->tampered_at && !p->released && MOHAR_PROFILES[p->kind].may_limit && now >= add(p->tampered_at, MOHAR_TAMPER_GRACE);
+  return p->tampered_at && !p->released && p->profile.may_limit && now >= add(p->tampered_at, MOHAR_TAMPER_GRACE);
 }
 static int wants_off(const mohar_pack *p, uint32_t now) {
   if (now < p->emergency_until) return 0;
@@ -84,7 +95,7 @@ static int wants_limp(const mohar_pack *p, uint32_t now) {
   return now >= add(p->credit_until, p->grace) || !p->limp_notice;
 }
 static int open_now(const mohar_pack *p, uint32_t now) {
-  const mohar_profile *m = &MOHAR_PROFILES[p->kind];
+  const mohar_profile *m = &p->profile;
   uint64_t local = (uint64_t)now + INDIA;
   uint32_t s = (uint32_t)(local % MOHAR_DAY);
   return s >= m->open && s < m->close && !(m->workdays && (local / MOHAR_DAY + 4) % 7 == 0); /* day 0 was a Thursday */
@@ -92,7 +103,7 @@ static int open_now(const mohar_pack *p, uint32_t now) {
 
 int mohar_waits(const mohar_pack *p) {
   uint32_t now = p->clock;
-  if (!MOHAR_PROFILES[p->kind].may_limit) return MOHAR_WAIT_NEVER;
+  if (!p->profile.may_limit) return MOHAR_WAIT_NEVER;
   if (!p->on || p->released || !(p->pause_at || (p->limp_at && !p->limited))) return MOHAR_WAIT_NOTHING;
   if (p->protected_until > now) return MOHAR_WAIT_PROTECTED;
   if (now < p->emergency_until) return MOHAR_WAIT_EMERGENCY;
@@ -133,7 +144,32 @@ void mohar_init(mohar_pack *p, const uint8_t id[MOHAR_ID_SIZE], const uint8_t ke
   p->on = 1;
   p->fw_version = 1;
   p->temp_max = INT32_MIN;
-  p->kind = kind < MOHAR_KINDS ? kind : MOHAR_CARE; /* an unknown machine is never stopped */
+  p->kind = kind < MOHAR_KINDS ? kind : MOHAR_CARE; /* an unknown machine is never stopped, and nor is one that declared nothing yet */
+  p->profile = MOHAR_PROFILES[p->kind];
+  p->undeclared = kind == MOHAR_CUSTOM;
+}
+
+int mohar_declare(mohar_pack *p, const mohar_profile *m) {
+  int fault = mohar_profile_fault(m);
+  if (!p->undeclared || p->log_seq) return MOHAR_FAULT_LATE; /* it already lives by other rules */
+  if (fault) return fault;
+  p->undeclared = 0;
+  p->kind = MOHAR_CUSTOM;
+  p->profile = *m;
+  p->profile.workdays = m->workdays != 0;
+  p->profile.may_limit = m->may_limit != 0;
+  if (p->grace < m->notice) p->grace = m->notice;
+  return MOHAR_FAULT_NONE;
+}
+
+void mohar_profile_hash(const mohar_profile *m, uint8_t hash[32]) {
+  uint8_t b[6 + 32], full[64];
+  memcpy(b, "MHRPRF", 6);
+  wr32(b + 6, (uint32_t)m->busy_activity); wr32(b + 10, (uint32_t)m->busy_ma); wr32(b + 14, m->hold); wr32(b + 18, m->hold_in_use);
+  wr32(b + 22, m->open); wr32(b + 26, m->close); wr32(b + 30, m->notice);
+  b[34] = m->workdays; b[35] = m->may_limit; b[36] = b[37] = 0;
+  crypto_sha512(full, b, sizeof b);
+  memcpy(hash, full, 32);
 }
 
 static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t now) {
@@ -154,15 +190,15 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
     case MOHAR_SCHEDULE_PAUSE:
     case MOHAR_LIMP:
       if (role != MOHAR_LENDER) return MOHAR_ERR_ROLE;
-      if (!MOHAR_PROFILES[p->kind].may_limit) return MOHAR_ERR_NEVER;
+      if (!p->profile.may_limit) return MOHAR_ERR_NEVER;
       if (p->released) return MOHAR_ERR_RELEASED;
       if (p->protected_until > now) return MOHAR_ERR_PROTECTED;
       if (issued <= p->credit_sealed) return MOHAR_ERR_STALE;
       /* Measured from delivery, not from sealing: a token held back does not eat the notice. */
-      if (value < add(now, MOHAR_NOTICE)) return MOHAR_ERR_NOTICE;
+      if (value < add(now, p->profile.notice)) return MOHAR_ERR_NOTICE;
       if (value < p->credit_until) return MOHAR_ERR_PAID;
-      if (action == MOHAR_LIMP) { p->limp_at = value; p->limp_notice = MOHAR_NOTICE; }
-      else { p->pause_at = value; p->pause_notice = MOHAR_NOTICE; }
+      if (action == MOHAR_LIMP) { p->limp_at = value; p->limp_notice = p->profile.notice; }
+      else { p->pause_at = value; p->pause_notice = p->profile.notice; }
       break;
     case MOHAR_CANCEL_PAUSE:
       if (role != MOHAR_LENDER && role != MOHAR_GUARDIAN) return MOHAR_ERR_ROLE;
@@ -365,7 +401,7 @@ int mohar_health(mohar_pack *p, int32_t temp, int32_t current, int sensor_ok, ui
 }
 
 int mohar_tick(mohar_pack *p, int32_t activity, int32_t current, int in_use, int sensors_ok, uint32_t now) {
-  const mohar_profile *m = &MOHAR_PROFILES[p->kind];
+  const mohar_profile *m = &p->profile;
   uint32_t dt, hold;
   int may;
   now = now_of(p, now);
@@ -413,6 +449,7 @@ void mohar_passport(const mohar_pack *p, uint8_t report[MOHAR_PASSPORT_SIZE], ui
   memcpy(report, "MHRPAS", 6);
   memcpy(report + 6, p->id, MOHAR_ID_SIZE);
   for (i = 0; i < 11; i++) wr32(report + 22 + 4 * i, v[i]);
+  mohar_profile_hash(&p->profile, report + 66);
   crypto_ed25519_sign(signature, p->device_key, report, MOHAR_PASSPORT_SIZE);
 }
 
@@ -432,5 +469,6 @@ void mohar_status(const mohar_pack *p, uint8_t report[MOHAR_STATUS_SIZE], uint8_
   memcpy(report, "MHRSTA", 6);
   memcpy(report + 6, p->id, MOHAR_ID_SIZE);
   for (i = 0; i < 10; i++) wr32(report + 22 + 4 * i, v[i]);
+  mohar_profile_hash(&p->profile, report + 62);
   crypto_ed25519_sign(signature, p->device_key, report, MOHAR_STATUS_SIZE);
 }

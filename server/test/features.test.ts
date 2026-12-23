@@ -214,3 +214,15 @@ test("medical need: protected at once for 30 days, once in half a year", () => {
   const r = room(), id = "METER-0201"; r.restrict(id, "SCHEDULE_PAUSE"); r.medical(id);
   assert.equal(r.view(r.get(id))!.pauseAt, 0); assert.equal(r.restrict(id, "SCHEDULE_PAUSE").ok, false); assert.throws(() => r.medical(id), /180 days/);
 });
+
+test("a maker's own machine: declared once, then guarded like the rest", () => {
+  const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true };
+  assert.throws(() => r.addCustom({ title: "x", busyWord: "busy", profile: { ...profile, notice: HOUR } }), /at least 48 hours/);
+  const { id } = r.addCustom({ title: "Cold store", busyWord: "goods inside", profile }), p = r.get(id), d = r.restrict(id, "SCHEDULE_PAUSE");
+  assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); assert.equal(d.delivery, "accepted");
+  const at = r.view(p)!.pauseAt; assert.ok(at - r.now >= 3 * DAY); r.advance(at - r.now + 600);
+  assert.equal(r.view(p)!.on, true); assert.equal(r.packJson(p).waits, "it is in use"); p.mode = "jam"; r.advance(1800); assert.equal(r.view(p)!.on, true, "emptied, but the user has not finished");
+  p.mode = "park"; r.advance(1200); assert.equal(r.view(p)!.on, false); r.paid(id, 40000, "app", "c"); assert.equal(r.view(p)!.on, true);
+  const never = r.addCustom({ title: "Ward pump", busyWord: "running", profile: { ...profile, mayLimit: false } }); assert.equal(r.restrict(never.id, "SCHEDULE_PAUSE").ok, false);
+  assert.equal(r.drill().stoppedNow, 0); assert.equal([...r.packs.values()].every((q) => q.logOk), true);
+});

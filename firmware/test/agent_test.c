@@ -247,6 +247,31 @@ int main(void) {
   { uint8_t rep[MOHAR_STATUS_SIZE], sig[64]; mohar_status(&p, rep, sig);
     CHECK(!crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep)); rep[26] ^= 1; CHECK(crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep)); }
 
+  /* 20. A maker declares its own machine. The floor holds, the profile is fixed for good, and a bad one fails towards the user. */
+  { static const mohar_profile door = { 1, 2000, 900, 0, 11 * 3600, 16 * 3600, 3 * MOHAR_DAY, 1, 1 }; /* a cold store: never while goods are inside */
+    static const struct { mohar_profile m; int fault; } bad[] = {
+      { { 0, 2000, 900, 0, 36000, 61200, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_THRESHOLD }, { { 1, 2000, 60, 0, 36000, 61200, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_REST },
+      { { 1, 2000, 2 * MOHAR_DAY, 0, 36000, 61200, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_REST }, { { 1, 2000, 900, 1200, 36000, 61200, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_IN_USE },
+      { { 1, 2000, 900, 0, 0, 86400, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_HOURS }, { { 1, 2000, 900, 0, 50000, 50000, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_HOURS },
+      { { 1, 2000, 900, 0, 36000, 61200, 3600, 0, 1 }, MOHAR_FAULT_NOTICE }, { { MOHAR_BLIND, MOHAR_BLIND, 900, 0, 36000, 61200, MOHAR_NOTICE, 1, 1 }, MOHAR_FAULT_BLIND },
+      { { MOHAR_BLIND, MOHAR_BLIND, 900, 0, 36000, 50400, MOHAR_NOTICE, 0, 1 }, MOHAR_FAULT_BLIND } };
+    uint8_t h1[32], h2[32], rep[MOHAR_STATUS_SIZE], sig[64];
+    for (k = 0; k < MOHAR_KINDS; k++) CHECK(!mohar_profile_fault(&MOHAR_PROFILES[k])); /* our own types obey the floor too */
+    for (k = 0; k < sizeof bad / sizeof *bad; k++) {
+      p = machine(MOHAR_CUSTOM); CHECK(mohar_declare(&p, &bad[k].m) == bad[k].fault && p.kind == MOHAR_CARE);
+      pause_token(t, 1); CHECK(send(&p, t, NOW) == MOHAR_ERR_NEVER);
+    }
+    p = machine(MOHAR_CARE); CHECK(mohar_declare(&p, &door) == MOHAR_FAULT_LATE && p.kind == MOHAR_CARE); /* a care machine cannot be talked into a stop */
+    p = machine(MOHAR_BATTERY); CHECK(mohar_declare(&p, &door) == MOHAR_FAULT_LATE && p.profile.hold == 120);
+    p = machine(MOHAR_CUSTOM); CHECK(!mohar_declare(&p, &door) && p.kind == MOHAR_CUSTOM && mohar_declare(&p, &door) == MOHAR_FAULT_LATE);
+    mohar_status(&p, rep, sig); mohar_profile_hash(&door, h1); CHECK(!memcmp(rep + 62, h1, 32) && !crypto_ed25519_check(sig, p.device_key + 32, rep, sizeof rep));
+    mohar_profile_hash(&MOHAR_PROFILES[0], h2); CHECK(memcmp(h1, h2, 32));
+    pause_token(t, 1); CHECK(send(&p, t, NOW) == MOHAR_ERR_NOTICE);                                  /* two days are not enough for this one */
+    make(t, id, 1, 2, 1, NOW, NOW + 600, NOW + 3 * MOHAR_DAY, 1); CHECK(!send(&p, t, NOW));
+    i = live(&p, NOW, 3 * MOHAR_DAY + 3600, 40, 1); CHECK(p.on && mohar_waits(&p) == MOHAR_WAIT_BUSY); /* goods inside */
+    i = live(&p, i, 1200, 0, 1); CHECK(p.on);                                                         /* emptied, but the booking still runs */
+    i = live(&p, i, 1000, 0, 0); CHECK(!p.on); }
+
   CHECK(accepted == 0 && genuine == 1200);
   printf("{\"hostile\":%u,\"hostileAccepted\":%u,\"genuine\":1200,\"genuineAccepted\":%u,\"rides\":2000,\"cutsWhileMoving\":%u,\"cutsBeforeTwoMinutes\":%u,\"cutsWhenParked\":%u,\"stateBytes\":%u}\n",
          hostile, accepted, genuine, moving_cuts, early_cuts, parked_cuts, (unsigned)sizeof(mohar_pack));

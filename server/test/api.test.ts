@@ -120,3 +120,11 @@ test("a separate device joins over an untrusted broker, takes sealed commands an
     assert.equal(p.on, true); assert.equal(p.logOk, true); assert.equal(p.agent.logSeq, 2);
   } finally { await dev.stop(); }
 });
+
+test("a maker declares a machine over the API; a harsh profile is refused with the reason", async () => {
+  const profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 39600, close: 57600, notice: 259200, workdays: true, mayLimit: true };
+  assert.deepEqual((await call("/api/profiles/check", { body: { ...profile, rest: 5 } })).json, { ok: false, why: "It must rest at least 2 minutes, and at most a day, before a limit starts." });
+  const bad = await con("/machines", { title: "Cold store", busyWord: "goods inside", profile: { ...profile, open: 0 } }); assert.equal(bad.status, 422); assert.match(bad.json.error, /10:00 and 17:00/);
+  const { json } = await con("/machines", { title: "Cold store", busyWord: "goods inside", profile }); assert.match(json.id, /^NEW-/);
+  const nonce = "ab".repeat(32), p = await checkPassport((await call(`/api/passport/${room}/${json.id}?nonce=${nonce}`)).json, nonce); assert.equal(p.genuine, true); assert.equal(p.record.kind, "custom"); assert.match(p.record.profileHash, /^[0-9a-f]{64}$/);
+});

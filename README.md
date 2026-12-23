@@ -62,6 +62,9 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 | Water pump | Ten minutes idle, never during a watering turn, 10 am to 5 pm |
 | Electricity meter | 10 am to 2 pm, never on Sunday |
 | Care machine, such as an oxygen concentrator | Never. It accepts no limit at all, and an unknown machine type is treated this way |
+| A machine you declare | When its own safety profile allows it |
+
+**Your own machine type.** A maker declares when the machine is in use, how long it must rest, the hours, and the notice. The C code holds a floor under every profile: at least 48 hours' notice, two minutes' rest, and only between 10 am and 5 pm. A machine that cannot sense use gets a window of at most four hours, on working days. A profile below the floor is not used, and the machine is then never stopped. The profile is set once, at first start. No command can change it. Its hash is part of the machine's signed status, so the guardian refuses a machine that swapped its rules. A profile is still the maker's word: the code cannot know whether "in use" was measured honestly.
 
 **The guardian** (`server/src/guardian.ts`)
 

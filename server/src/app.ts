@@ -11,6 +11,7 @@ import type { Guardian } from "./guardian.ts";
 import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
+import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
 import { selfTest } from "./selftest.ts";
 import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
@@ -168,6 +169,15 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post("/api/rooms/:room/rollout", async (c) => { const r = await consoleRoom(c); return c.json(r.startRollout((await body(c, z.object({ kind: z.enum(["good", "crashes", "tampered"]) }))).kind)); });
   app.post("/api/rooms/:room/drill", async (c) => { const r = await consoleRoom(c); limit(`drill:${r.id}`, 6, 60_000); return c.json(r.drill()); });
   app.post("/api/rooms/:room/company-gone", async (c) => c.json((await consoleRoom(c)).companyGone()));
+  // ---- a maker's own machine: a safety profile, checked by the same C code that later enforces it ----
+  const count = z.number().int().min(0).max(0x7fff_ffff);
+  const PROFILE = z.object({ busyActivity: count, busyMa: count, rest: count, restInUse: count, open: count, close: count, notice: count, workdays: z.boolean(), mayLimit: z.boolean() }) satisfies z.ZodType<Profile>;
+  app.get("/api/profiles", (c) => c.json(PROFILES));
+  app.post("/api/profiles/check", async (c) => { limit(`profile:${ip(c)}`, 120, 60_000); const fault = profileFault(await body(c, PROFILE)); return c.json({ ok: !fault, why: FAULTS[fault] }); });
+  app.post("/api/rooms/:room/machines", async (c) => {
+    const r = await consoleRoom(c), b = await body(c, z.object({ title: z.string().trim().min(2).max(40), busyWord: z.string().trim().min(2).max(40), profile: PROFILE }));
+    return c.json(r.addCustom(b));
+  });
   app.post("/api/rooms/:room/devices", async (c) => {
     const r = await consoleRoom(c);
     if (!link) throw new HTTPException(503, { message: "No MQTT broker is configured on this server." });

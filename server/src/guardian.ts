@@ -3,15 +3,15 @@
 // In this demo it runs in the same process as the lender's server, with its own master key and its own book. In real use
 // somebody else must run it: a drivers' union, an ombudsman, an insurer.
 import { createPublicKey, hkdfSync, sign, verify } from "node:crypto";
-import { KINDS, type Kind } from "./agent.ts";
-import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, NOTICE, type Action, type Check, type Loan } from "./policy.ts";
+import { KINDS, profileHash, type Profile } from "./agent.ts";
+import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type Action, type Check, type Loan } from "./policy.ts";
 import { bodyOf, privateKey, publicKey } from "./vault.ts";
 
 export type Signed = { report: Uint8Array; signature: Uint8Array };
 export type Shield = "dispute" | "promise" | "consent" | "medical" | "company gone";
 /** What the guardian remembers about one fleet. machines.sent = the protection date the machine was last told. */
 export type Book = {
-  machines: Record<string, { key: string; kind: Kind; plan: Loan["plan"]; counter: number; sent: number }>;
+  machines: Record<string, { key: string; profile: Profile; plan: Loan["plan"]; counter: number; sent: number }>;
   signed: { pack: string; at: number }[]; shields: Record<string, Partial<Record<Shield, number>>>; images: Record<string, string>;
 };
 export const newBook = (): Book => ({ machines: {}, signed: [], shields: {}, images: {} });
@@ -27,11 +27,11 @@ export class Guardian {
   #key(room: string) { return privateKey(Buffer.from(hkdfSync("sha256", this.#master, "mohar-guardian-v1", room, 32))); }
   publicKey(room: string) { return publicKey(this.#key(room)); }
 
-  /** Learns a machine's own public key once, when it is built. A second key for the same number is refused. */
-  enrol(b: Book, pack: string, key: Buffer, kind: Kind, plan: Loan["plan"]) {
+  /** Learns a machine's own public key and its safety profile once, when it is built. A second key for the same number is refused. */
+  enrol(b: Book, pack: string, key: Buffer, profile: Profile, plan: Loan["plan"]) {
     const known = b.machines[pack], hex = key.toString("hex");
     if (known) return known.key === hex;
-    b.machines[pack] = { key: hex, kind, plan, counter: 0, sent: 0 };
+    b.machines[pack] = { key: hex, profile, plan, counter: 0, sent: 0 };
     return true;
   }
 
@@ -48,6 +48,7 @@ export class Guardian {
     } else if (action === ACTION.SCHEDULE_PAUSE || action === ACTION.LIMP) {
       const s = status && this.#read(m.key, pack, status), late = s ? daysOverdue(s.creditUntil, now) : 0, what = action === ACTION.LIMP ? "LIMP" : "SCHEDULE_PAUSE", gate = GATES[m.plan][what];
       check("A fresh report, signed by the machine itself", !!s && s.at <= now + 60 && now - s.at < HOUR, s ? `From ${Math.round((now - s.at) / 60)} minutes ago.` : "None.");
+      check("It still runs the safety profile it was built with", !!s && s.profile === profileHash(m.profile), !s ? "Unknown." : s.profile === profileHash(m.profile) ? "The machine signed the same one." : "It signed another one.");
       check(`The machine itself says ${gate} days unpaid`, !!s && !s.released && late >= gate, !s ? "Unknown." : s.released ? "It is fully paid." : `It says ${late}.`);
       if (m.plan === "loan" && what === "SCHEDULE_PAUSE") check("The milder limit ran for a week first", !!s && s.limpAt > 0 && now - s.limpAt >= STEP_DOWN, "On a loan it comes first.");
       const until = this.shieldUntil(b, pack);
@@ -55,7 +56,7 @@ export class Guardian {
       b.signed = b.signed.filter((x) => now - x.at < DAY);
       const others = new Set(b.signed.map((x) => x.pack).filter((x) => x !== pack)).size, most = fleetCap(Object.keys(b.machines).length);
       check("The guardian's own count for today", others < most, `${others} of at most ${most} signed in 24 hours.`);
-      check("48 hours, and at an hour when help is near", value >= now + NOTICE && daytime(value, m.kind) === value && m.kind !== "care", m.kind === "care" ? "Never, for this machine." : "Checked against the machine's kind.");
+      check(`${m.profile.notice / HOUR} hours, and at an hour when help is near`, value >= now + m.profile.notice && daytime(value, m.profile) === value && m.profile.mayLimit, m.profile.mayLimit ? "Checked against the machine's own profile." : "Never, for this machine.");
       if (checks.every((c) => c.ok)) b.signed.push({ pack, at: now });
     } else check("Something the guardian signs", false, "Not a limit, a key change or an update.");
     const ok = checks.every((c) => c.ok);
@@ -63,9 +64,9 @@ export class Guardian {
   }
   #read(key: string, pack: string, s: Signed) {
     const r = Buffer.from(s.report), pub = createPublicKey({ key: Buffer.concat([SPKI, Buffer.from(key, "hex")]), format: "der", type: "spki" });
-    if (r.length !== 62 || r.toString("utf8", 0, 6) !== "MHRSTA" || r.toString("utf8", 6, 22).replace(/\0+$/, "") !== pack || !verify(null, r, pub, s.signature)) return null;
+    if (r.length !== 94 || r.toString("utf8", 0, 6) !== "MHRSTA" || r.toString("utf8", 6, 22).replace(/\0+$/, "") !== pack || !verify(null, r, pub, s.signature)) return null;
     const n = (i: number) => r.readUInt32LE(22 + 4 * i);
-    return { at: n(0), creditUntil: n(1), limpAt: n(3), released: n(5) === 1, kind: KINDS[n(7)] };
+    return { at: n(0), creditUntil: n(1), limpAt: n(3), released: n(5) === 1, kind: KINDS[n(7)], profile: r.toString("hex", 62) };
   }
 
   /** Things the guardian may do on its own. All of them are in the user's favour. */
