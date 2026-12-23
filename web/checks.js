@@ -31,8 +31,8 @@ export async function checkPassport(x, nonce) {
   };
 }
 
-const ROLE = ["payments", "lender", "service", "root", "guardian"], ACTION = ["", "ADD_CREDIT", "SCHEDULE_PAUSE", "CANCEL_PAUSE", "RELEASE", "CLEAR_TAMPER", "LIMP", "ROTATE_KEY", "UPDATE", "PROTECT"];
-const LIMITS = ["SCHEDULE_PAUSE", "LIMP"], KEYED = ["ROTATE_KEY", "UPDATE"];
+const ROLE = ["payments", "lender", "service", "root", "guardian"], ACTION = ["", "ADD_CREDIT", "SCHEDULE_PAUSE", "CANCEL_PAUSE", "RELEASE", "CLEAR_TAMPER", "LIMP", "ROTATE_KEY", "UPDATE", "PROTECT", "NO_CHARGE"];
+const LIMITS = ["SCHEDULE_PAUSE", "LIMP", "NO_CHARGE"], KEYED = ["ROTATE_KEY", "UPDATE"];
 /** e = an evidence file. registry = the registry public key, obtained some other way.
  *  Without it, a pass only means the file agrees with itself. */
 export async function checkEvidence(e, registry) {

@@ -24,8 +24,12 @@ const SAY: Record<Lang, Record<Kind, Say>> = {
   },
 };
 
-export function warning(lang: Lang, o: { name: string; hours: number; what: "pause" | "limp" | "credit"; due: number; daily: number; kind?: Kind }) {
+export function warning(lang: Lang, o: { name: string; hours: number; what: "pause" | "limp" | "charge" | "credit"; due: number; daily: number; kind?: Kind }) {
   const w = SAY[lang][o.kind ?? "battery"], act = o.what === "pause" ? w.stop : w.cap;
+  // Charging can be refused at any moment, because it stops nobody on the road.
+  if (o.what === "charge") return lang === "hi"
+    ? `नमस्ते ${o.name} जी। मोहर से सूचना। लगभग ${o.hours} घंटे बाद बैटरी चार्ज नहीं होगी। गाड़ी चलती रहेगी जब तक बैटरी में चार्ज है। बकाया ${rs(o.due)} रुपये है। एक दिन का ${w.fee} ${rs(o.daily)} रुपये देने पर यह रुक जाएगा। सहमत न हों तो ऐप में अपील करें।`
+    : `Hello ${o.name}. A notice from Mohar. In about ${o.hours} hours your battery will stop charging. It keeps running on the charge it has. You owe ${rs(o.due)} rupees. Paying one day's ${w.fee} of ${rs(o.daily)} rupees prevents this. If you disagree, appeal in the app.`;
   return lang === "hi"
     ? `नमस्ते ${o.name} जी। मोहर से सूचना। लगभग ${o.hours} घंटे बाद, और ${w.when}, ${act}। बकाया ${rs(o.due)} रुपये है। एक दिन का ${w.fee} ${rs(o.daily)} रुपये देने पर यह रुक जाएगा। सहमत न हों तो ऐप में शिकायत दर्ज करें।`
     : `Hello ${o.name}. A notice from Mohar. In about ${o.hours} hours, and ${w.when}, ${act}. You owe ${rs(o.due)} rupees. Paying one day's ${w.fee} of ${rs(o.daily)} rupees stops this. If you disagree, raise a dispute in the app.`;
@@ -63,7 +67,7 @@ export function receipt(lang: Lang, o: { amount: number; days: number; released:
     : `We received ${rs(o.amount)} rupees. ${o.left === "code" ? `Now type the code below on the ${t}.` : o.left === "phone" ? `The ${t} has no network. Go near it and press Send over Bluetooth below.` : o.released ? `Everything is paid. The company can never limit this ${t} again.` : `${o.days} day(s) were added to your ${t}.`} Thank you.`;
 }
 
-export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limited: boolean; stopAt: number; capAt: number; emergencyUntil: number; emergencyNext: number; protectedUntil: number; waits: number }; loan: Loan; now: number; waiting?: boolean; kind?: Kind }) {
+export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limited: boolean; noCharge?: boolean; chargeAt?: number; stopAt: number; capAt: number; emergencyUntil: number; emergencyNext: number; protectedUntil: number; waits: number }; loan: Loan; now: number; waiting?: boolean; kind?: Kind }) {
   const { facts: f, loan, now } = o, hi = lang === "hi", kind = o.kind ?? "battery", w = SAY[lang][kind], owed = rs(due(loan, f.creditUntil, now)), daily = rs(loan.dailyRent), t = w.thing;
   const left = (at: number) => { const h = Math.max(1, Math.round((at - now) / 3600)); return h < 48 ? (hi ? `${h} घंटे` : `${h} hours`) : (hi ? `${Math.round(h / 24)} दिन` : `${Math.round(h / 24)} days`); };
   const s: string[] = [], late = f.creditUntil <= now, fee = w.fee[0]!.toUpperCase() + w.fee.slice(1);
@@ -73,6 +77,8 @@ export function status(lang: Lang, o: { facts: PackFacts & { on: boolean; limite
   else if (f.on && f.released) s.push(w.yours);
   else if (f.on) s.push(w.on);
   if (f.limited) s.push(w.capped);
+  if (f.noCharge) s.push(hi ? "चार्जिंग बंद है। गाड़ी बचे हुए चार्ज पर चलती रहेगी। भुगतान करते ही चार्जिंग चालू हो जाएगी।" : "Charging is blocked. It keeps running on the charge it has. Charging returns as soon as you pay.");
+  else if (f.chargeAt && f.chargeAt > now) s.push(hi ? `${left(f.chargeAt)} बाद चार्जिंग बंद हो जाएगी, पर गाड़ी चलती रहेगी।` : `In ${left(f.chargeAt)} charging will be blocked, but it keeps running.`);
   if (!f.released && f.on && !f.tamperedAt && !o.waiting) {
     if (!late) s.push(hi ? `${w.fee} ${left(f.creditUntil)} तक भरा हुआ है।` : `${fee} is paid for the next ${left(f.creditUntil)}.`);
     else {

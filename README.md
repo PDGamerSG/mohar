@@ -93,6 +93,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 **In the cloud** (`server/`, TypeScript)
 
 - A rules engine in plain code decides. The vault seals only decisions made by that engine.
+- Three steps, from mild to hard. **Block charging:** it keeps driving and will not charge, so nobody is stranded on the road. **Speed cap.** **Pause**, only once parked. Each needs two signatures and full notice.
 - Rentals can be limited after 2 days late. On a loan, a speed cap needs 30 days, and a pause needs 60 days and a week of the speed cap first.
 - Fleet brake: at most a tenth of the fleet (or three batteries) can be limited in a day, and one button takes every planned limit back.
 - A dispute or a promise to pay lifts the limit and blocks new ones. A warning that cannot be delivered lifts the limit too. A battery with no network hears this only when the driver's phone carries the message to it.
@@ -187,7 +188,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 74 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 73 pass and one is skipped |
+| Server tests | 79 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 78 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 

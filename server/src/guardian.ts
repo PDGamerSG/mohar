@@ -4,7 +4,7 @@
 // somebody else must run it: a drivers' union, an ombudsman, an insurer.
 import { createHmac, createPublicKey, hkdfSync, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
 import { KINDS, profileHash, type Profile } from "./agent.ts";
-import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type Action, type Check, type Loan } from "./policy.ts";
+import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type Action, type Check, type Limit, type Loan } from "./policy.ts";
 import { bodyOf, privateKey, publicKey } from "./vault.ts";
 
 export type Signed = { report: Uint8Array; signature: Uint8Array };
@@ -17,7 +17,7 @@ export type Appeal = {
   answer: { at: number; words: string } | null; ruling: { at: number; favour: "user" | "lender"; why: string } | null;
 };
 /** A limit that passed every check and now waits for a person at the guardian's desk. */
-export type Ask = { id: string; pack: string; action: "SCHEDULE_PAUSE" | "LIMP"; at: number };
+export type Ask = { id: string; pack: string; action: Limit; at: number };
 const AGAIN = 30 * DAY;
 export const RULING = 14 * DAY; // time for the lender to put its records right after the user was right
 /** What the guardian remembers about one fleet. machines.sent = the protection date the machine was last told. */
@@ -57,13 +57,13 @@ export class Guardian {
       // Everyone gets the same image, so nobody can be sent a special one.
       const hash = body.subarray(40, 72).toString("hex"), known = (b.images[value] ??= hash);
       check("The same firmware image for everyone", known === hash, `Version ${value}, ${hash.slice(0, 12)}…`);
-    } else if (action === ACTION.SCHEDULE_PAUSE || action === ACTION.LIMP) {
-      const s = status && this.#read(m.key, pack, status), late = s ? daysOverdue(s.creditUntil, now) : 0, what = action === ACTION.LIMP ? "LIMP" : "SCHEDULE_PAUSE", gate = GATES[m.plan][what];
+    } else if (action === ACTION.SCHEDULE_PAUSE || action === ACTION.LIMP || action === ACTION.NO_CHARGE) {
+      const s = status && this.#read(m.key, pack, status), late = s ? daysOverdue(s.creditUntil, now) : 0, what: Limit = action === ACTION.LIMP ? "LIMP" : action === ACTION.NO_CHARGE ? "NO_CHARGE" : "SCHEDULE_PAUSE", gate = GATES[m.plan][what];
       check("A fresh report, signed by the machine itself", !!s && s.at <= now + 60 && now - s.at < HOUR, s ? `From ${Math.round((now - s.at) / 60)} minutes ago.` : "None.");
       check("It still runs the safety profile it was built with", !!s && s.profile === profileHash(m.profile), !s ? "Unknown." : s.profile === profileHash(m.profile) ? "The machine signed the same one." : "It signed another one.");
       check(`The machine itself says ${gate} days unpaid`, !!s && !s.released && late >= gate, !s ? "Unknown." : s.released ? "It is fully paid." : `It says ${late}.`);
       if (m.plan === "loan" && what === "SCHEDULE_PAUSE") check("The milder limit ran for a week first", !!s && s.limpAt > 0 && now - s.limpAt >= STEP_DOWN, "On a loan it comes first.");
-      if (m.profile.onlySlower) check("Slower, never off", what === "LIMP", what === "LIMP" ? "The milder limit." : "This machine may never be stopped.");
+      if (m.profile.onlySlower) check("Slower, never off", what !== "SCHEDULE_PAUSE", what !== "SCHEDULE_PAUSE" ? "The milder limit." : "This machine may never be stopped.");
       const until = this.shieldUntil(b, pack);
       check("Nobody asked the guardian for protection", until <= now, until > now ? `Yes: ${Object.keys(b.shields[pack] ?? {}).join(", ")}.` : "No request.");
       b.signed = b.signed.filter((x) => now - x.at < DAY);

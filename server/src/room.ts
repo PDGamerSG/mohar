@@ -3,7 +3,7 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { BLIND, chain, EVENTS, FAULTS, KINDS, PackAgent, profileFault, PROFILES, RESULTS, UPDATE_STEP, WAITS, ZERO_HEAD, type Kind, type PackEvent, type Profile, type View } from "./agent.ts";
-import { ACTION, backupCode, cancel, clearTamper, compensation, DAY, daytime, FOREVER, fleetCap, GRACE, HOUR, payment, promise, release, restrict, rotate, TWO_KEYS, update, warningsDue, type Action, type Check, type Decision, type Loan, type Refusal, type Role } from "./policy.ts";
+import { ACTION, backupCode, cancel, clearTamper, compensation, DAY, daytime, FOREVER, fleetCap, GRACE, HOUR, payment, promise, release, restrict, rotate, TWO_KEYS, update, warningsDue, type Action, type Check, type Decision, type Limit, type Loan, type Refusal, type Role } from "./policy.ts";
 import { findCampaigns, type Attempt, type Campaign, type Graph } from "./graph.ts";
 import { newBook, RULING, type Appeal, type Book, type Guardian, type Shield, type Signed } from "./guardian.ts";
 import type { Proof } from "./link.ts";
@@ -13,7 +13,7 @@ import type { Vault } from "./vault.ts";
 
 /** Everything a room trusts. The guardian has its own keys; nothing in this file can reach them. */
 export type Trust = { vault: Vault; guardian: Guardian; graph: Graph };
-const STEP = 5, LAYOUT = 6, ROLES = ["payments", "lender", "service", "root"] as const;
+const STEP = 5, LAYOUT = 7, ROLES = ["payments", "lender", "service", "root"] as const;
 export const AREAS: Record<string, [number, number]> = {
   "Laxmi Nagar": [28.6304, 77.2773], "Karol Bagh": [28.6514, 77.1907], "Chandni Chowk": [28.6506, 77.2303],
   "Najafgarh": [28.6090, 77.012], "Dwarka": [28.5921, 77.046], "Rohini": [28.7495, 77.0565], "Okhla": [28.5355, 77.2756],
@@ -43,7 +43,7 @@ const IMAGE = readFileSync(new URL("../../firmware/mohar_agent.wasm", import.met
 const imageFor = (version: number) => Buffer.concat([IMAGE, Buffer.from(`MOHAR-FW ${version}`)]);
 const DEVICE_SPKI = Buffer.from("302a300506032b6570032100", "hex");
 export const noticeHash = (lang: Lang) => sha256(NOTICE_VERSION + JSON.stringify(dataNotice(lang)));
-export type Notice = { id: string; pack: string; at: number; hours: number; what: "pause" | "limp" | "credit" | "heat"; for: number; text: string; en: string; lang: Lang; delivered: boolean };
+export type Notice = { id: string; pack: string; at: number; hours: number; what: "pause" | "limp" | "charge" | "credit" | "heat"; for: number; text: string; en: string; lang: Lang; delivered: boolean };
 export type Alert = { id: string; at: number; kind: "attack" | "tamper" | "stolen-seen" | "undelivered" | "log" | "heat" | "update" | "copy"; text: string; packs: string[] };
 type Pack = PackData & { agent: PackAgent | null };
 export type Link = { send(room: string, pack: string, token: Buffer): boolean };
@@ -179,12 +179,12 @@ export class Room {
       const v = p.agent ? p.agent.brief() : p.remoteView;
       if (!v) continue;
       if (p.agent) this.#collect(p, v, (from, last) => p.agent!.eventsAfter(from, last));
-      if (p.paidWhileOff !== null && v.on && !v.limited) {
+      if (p.paidWhileOff !== null && v.on && !v.limited && !v.noCharge) {
         const seconds = this.now - p.paidWhileOff; p.paidWhileOff = null;
         this.restores.push({ pack: p.id, seconds });
         if (!p.paidByCode) this.#compensate(p, seconds, false); // a code works when the driver types it, so that wait is not ours
       }
-      p.offSince = v.on && !v.limited ? null : p.offSince ?? this.now;
+      p.offSince = v.on && !v.limited && !v.noCharge ? null : p.offSince ?? this.now;
       if (p.loan.disputeOpen && p.offSince !== null) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
       p.pending = p.pending.filter((t) => t.until >= this.now);
       if (p.loan.promise && this.now > p.loan.promise.until) {
@@ -270,7 +270,7 @@ export class Room {
   }
   #warn(p: Pack, v: View) {
     if (v.released) return;
-    const limits: ["pause" | "limp" | "credit", number][] = [["pause", v.pauseAt], ["limp", v.limpAt], ["credit", v.pauseAt || v.limpAt || v.limited || v.protectedUntil > this.now ? 0 : v.capAt]];
+    const limits: ["pause" | "limp" | "charge" | "credit", number][] = [["pause", v.pauseAt], ["limp", v.limpAt], ["charge", v.chargeAt], ["credit", v.pauseAt || v.chargeAt || v.limpAt || v.limited || v.protectedUntil > this.now ? 0 : v.capAt]];
     for (const [what, at] of limits) {
       if (!at) continue;
       const sent = this.notices.filter((n) => n.pack === p.id && n.for === at && n.what === what).map((n) => n.hours);
@@ -351,9 +351,9 @@ export class Room {
     for (const t of p.pending.splice(0)) if (t.until >= this.now) this.#deliver(p, t);
     this.#minute();
   }
-  restrict(id: string, action: "SCHEDULE_PAUSE" | "LIMP") {
+  restrict(id: string, action: Limit) {
     const p = this.get(id);
-    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now, waiting: this.#waiting(p), offline: !p.online, profile: profileOf(p) }));
+    const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now, waiting: this.#waiting(p), offline: !p.online, profile: profileOf(p), charges: p.machine === "battery" }));
     if (r.ok) this.limits.push({ pack: id, at: this.now });
     this.tally.asked++; if (!r.ok) this.tally.refused++;
     return r;
@@ -368,7 +368,7 @@ export class Room {
     this.frozen = on ? { at: this.now, why } : null;
     this.audit.add(this.now, on ? "fleet.frozen" : "fleet.unfrozen", null, { why });
     let lifted = 0;
-    if (on) for (const p of this.packs.values()) { const v = this.view(p); if (v?.on && (v.pauseAt || (v.limpAt && !v.limited))) { this.#act(p, cancel(p.id, "All limits were frozen.")); lifted++; } }
+    if (on) for (const p of this.packs.values()) { const v = this.view(p); if (v?.on && (v.pauseAt || (v.limpAt && !v.limited) || (v.chargeAt && !v.noCharge))) { this.#act(p, cancel(p.id, "All limits were frozen.")); lifted++; } }
     this.dirty = true;
     return { frozen: on, lifted };
   }
@@ -452,7 +452,7 @@ export class Room {
   deskJson() {
     const about = (id: string) => {
       const p = this.packs.get(id), v = p && this.view(p); if (!p || !v) return null;
-      return { id, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
+      return { id, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, noCharge: v.noCharge, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
         warned: this.notices.filter((n) => n.pack === id && n.what !== "heat").slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
         payments: this.audit.rows.filter((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(`"pack":"${id}"`)).slice(-3).map((r) => { const e = JSON.parse(r.entry); return { at: e.at, amount: e.data.amount }; }) };
     };
@@ -506,7 +506,7 @@ export class Room {
     const p = this.get(id), before = this.view(p);
     p.loan.paid = Math.min(p.loan.principal, p.loan.paid + amount);
     this.audit.add(this.now, "payment.captured", id, { amount, channel, ref });
-    if (before && (!before.on || before.limited)) { p.paidWhileOff = this.now; p.paidByCode = channel === "code"; }
+    if (before && (!before.on || before.limited || before.noCharge)) { p.paidWhileOff = this.now; p.paidByCode = channel === "code"; }
     if (p.loan.promise) {
       if (amount >= p.loan.promise.amount) { this.audit.add(this.now, "promise.kept", id, p.loan.promise); p.loan.promise = null; this.#shield(p, "promise", 0); }
       else p.loan.promise = { ...p.loan.promise, amount: p.loan.promise.amount - amount };

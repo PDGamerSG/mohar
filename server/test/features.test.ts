@@ -262,3 +262,18 @@ test("evidence taken right after an action already holds that action", async () 
   r.restrict(R, "SCHEDULE_PAUSE"); assert.deepEqual(await good(), []);
   const a = r.appeal(R, "paid"); assert.deepEqual(await good(), []); r.rule(a.id, "user", "Receipt seen"); assert.deepEqual(await good(), []);
 });
+
+test("charging blocked: the gentlest limit. It drives on, will not charge, and a payment ends it", () => {
+  const r = room(), p = r.get(R), d = r.restrict(R, "NO_CHARGE"); assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); assert.equal(d.delivery, "accepted");
+  assert.equal(r.restrict("PUMP-0101", "NO_CHARGE").ok, false, "nothing to charge in a pump"); assert.equal(r.restrict("OXY-0301", "NO_CHARGE").ok, false);
+  p.mode = "drive"; const at = r.view(p)!.chargeAt; assert.ok(at >= r.now + 2 * DAY); assert.match(r.explain(R, "en").text, /charging will be blocked, but it keeps running/);
+  r.advance(at - r.now + 600); assert.equal(r.view(p)!.on, true); assert.equal(r.view(p)!.noCharge, true); assert.equal(r.get(R).speed > 0, true, "it is still on the road");
+  assert.ok(r.notices.some((n) => n.pack === R && n.what === "charge" && /keeps running/.test(n.en))); p.mode = "park"; p.soc = 20; r.advance(600); assert.equal(p.agent!.chargeOk, false); assert.ok(p.soc <= 20);
+  r.paid(R, 70000, "app", "c"); r.advance(600); assert.equal(r.view(p)!.noCharge, false); assert.equal(p.agent!.chargeOk, true); assert.ok(p.soc > 20);
+});
+
+test("a dispute, a freeze and the guardian's word all lift a charging block", async () => {
+  const r = room(); r.restrict(R, "NO_CHARGE"); r.appeal(R, "paid"); assert.equal(r.view(r.get(R))!.chargeAt, 0);
+  const q = room(); q.restrict(R, "NO_CHARGE"); assert.equal(q.freeze(true, "x").lifted, 1); assert.equal(q.view(q.get(R))!.chargeAt, 0);
+  const e = await checkEvidence(JSON.parse(JSON.stringify(q.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
+});
