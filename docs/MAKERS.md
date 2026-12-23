@@ -38,7 +38,13 @@ The code is C99, with no memory allocation and no operating system calls. Copy `
 
 ## What a pass does not show
 
-The conformance test runs in simulated time and treats your firmware as a closed box. It does not test your radio's pairing, your wiring, or whether your sensor tells the truth. It is not a certificate, and it does not make a remote stop legal. We have not seen the official text of AIS-156 Amendment 5 and claim no compliance with it.
+The conformance test runs in simulated time and treats your firmware as a closed box. It does not test your radio's pairing, your wiring, or whether your sensor tells the truth. It is not a certificate, and it does not make a remote stop legal. It is not the AIS-156 wireless test either.
+
+## India's wireless battery test
+
+AIS-156 Amendment 5 (18 August 2026, clause 6.12) describes seven tests for any wireless link to a battery controller. The text gives no start date, so ask your test agency. The page [`/ais156`](https://mohar.pallabdas.me/ais156) shows what the agent can demonstrate for each test, what you still have to show, and drafts the declaration of commands that the maker must hand over.
+
+Two things the agent does not do for you: it does not hide battery data from a phone that has not logged in, and it does not test your radio.
 
 ## What is missing today
 

@@ -188,7 +188,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 79 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 78 pass and one is skipped |
+| Server tests | 80 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 79 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
@@ -208,7 +208,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 
 ## Rules we looked at
 
-- **AIS-156 Amendment 5** is reported to add a wireless security test for battery management systems in L-category vehicles, covering discovery, pairing, command injection, replay, spoofing, denial of service and fuzzing ([Autocar Professional](https://www.autocarpro.in/news/ev-bms-cybersecurity-testing-now-mandatory-in-india-134593), [Energetica India](https://www.energetica-india.net/news/morth-mandates-cybersecurity-testing-for-wireless-enabled-ev-bms)). We have not seen the official text. Our self-test follows the reported areas, except discovery and pairing, which need a radio.
+- **AIS-156 Amendment 5**, dated 18 August 2026, adds clause 6.12: seven tests for any wireless link to a battery controller in an L-category vehicle ([text on ARAI's site](https://hmr.araiindia.com/storage/ais-details/1787889123_AIS_156_with_Amd%201%20to%205.pdf)). They are discovery, pairing and login, commands from strangers, replay, fake batteries, flooding and malformed messages. The text gives no start date, and we found no gazette notice that sets one. Our self-test covers five of the seven at message level. Discovery and pairing need a radio, and our agent does not hide battery data. The page `/ais156` lists every gap. We claim no compliance.
 - **RBI's 2026 directions** on financed phones, tablets and laptops ([RBI](https://rbi.org.in/Scripts/NotificationUser.aspx?Id=13672)): gradual limits from 30 days past due, full limits only from 60, work not blocked, reversal within an hour, ₹250 an hour for delay, no use of location history. They do not cover vehicle batteries. We use them as a benchmark by choice. Our daily rental plan is prepaid and starts earlier, at 2 days.
 - **Battery Pack Aadhaar (BPAN)**: a December 2026 draft would give every traction battery an identity and a record from April 2028 ([Autocar Professional](https://www.autocarpro.in/news/centre-proposes-unique-digital-id-for-electric-vehicle-batteries-to-be-phased-in-from-april-2028-136551)). Our passport is a demo of the idea, not an official number.
 - **Digital Personal Data Protection Rules, 2025**: the driver page has an itemised notice, consent for each use, a way to take it back and a download. This is not legal advice or a compliance claim.

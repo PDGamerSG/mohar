@@ -1,6 +1,6 @@
 // Attacks a fresh battery agent on request and reports what happened. Protocol level only: no radio is involved.
-// The areas follow the press description of the wireless BMS test in AIS-156 Amendment 5. This is not a certification.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+// The areas follow the wireless BMS tests in AIS-156 Amendment 5, clause 6.12.5. This is not a certification.
+import { createHash, createPublicKey, randomBytes, randomUUID, verify } from "node:crypto";
 import { PackAgent, PROFILES, RESULTS } from "./agent.ts";
 import { Guardian, newBook } from "./guardian.ts";
 import { cancel, DAY, NOTICE, payment, restrict, rotate, update, type Decision, type Loan } from "./policy.ts";
@@ -57,10 +57,15 @@ export function selfTest(vault: Vault, rounds = 100) {
     let t = now, movingCut = false; while (t < pause.value - 20) pack.tick(0, 200, false, true, (t += 10));
     for (let i = 0; i < 720; i++) if (!pack.tick(18, 9000, true, true, (t += 5))) movingCut = true;
     const stopped = t; while (pack.tick(0, 200, false, true, (t += 5)) && t - stopped < 600);
+    // A copy wears the battery's number but made its own key. Asked to sign a fresh random number, it cannot match the recorded key.
+    reset(); const spki = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), pack.deviceKey()]), format: "der", type: "spki" }), number = Buffer.alloc(16); number.write(id);
+    const proves = () => { const nonce = randomBytes(32); return verify(null, Buffer.concat([Buffer.from("MHRWHO"), number, nonce]), spki, pack.prove(nonce)); };
+    if (!proves()) throw new Error("the genuine battery could not prove itself");
+    const copies = Math.min(rounds, 100); let believed = 0; for (let i = 0; i < copies; i++) { reset(); if (proves()) believed++; }
     const t0 = process.hrtime.bigint(); for (let i = 0; i < 200; i++) { reset(); pack.receive(seal(credit), now); }
     const ms = Number(process.hrtime.bigint() - t0) / 200 / 1e6;
     return {
-      passed: rows.every((r) => r.accepted === 0) && !movingCut, rows,
+      passed: rows.every((r) => r.accepted === 0) && !movingCut && !believed, rows, identity: { copies, believed },
       motion: { rideSeconds: 3600, cutWhileMoving: movingCut, cutAfterParkedSeconds: t - stopped },
       sealAndCheckMs: +ms.toFixed(2),
       notTested: ["Discoverability and pairing: these need a radio.", "Physical bypass of the battery's wiring.", "A guardian and a lender who work together against a late driver. They still cannot skip the notice or cut a moving vehicle."],
