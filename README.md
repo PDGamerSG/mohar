@@ -89,6 +89,8 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - On its own it can only help a driver: protect during an appeal, a promise to pay or a medical need, and free every machine if the company disappears.
 - Has a desk of its own (`/guardian`). Its link key comes from the guardian's secret, so the lender's server cannot make one. In the demo you get both links, because one visitor plays every part.
 - Hears appeals. The user objects from the phone, and the machine is protected at once. The lender may answer but cannot close the appeal. The guardian reads both sides and the machine's own report, then decides with a written reason. Without an answer from the lender it can only decide for the user. A user who was right gets two weeks of protection and money back for lost hours. A second appeal within 30 days of a lost one is heard, but does not block the lender meanwhile.
+- Can grant days that do not count. If the machine is broken, the vehicle was seized, or the user is ill or bereaved, the user asks from the phone and is protected at once. Nothing is forgiven: the contract ends that many days later. A fault also goes on the technician's list, and the desk sees how long the repair took.
+- Can protect a whole area at once: a flood, a curfew, or a payment outage. In an outage rent still counts, but no limit can start.
 - Can require a person to agree to every stop. The notice then counts from that yes.
 
 **In the cloud** (`server/`, TypeScript)

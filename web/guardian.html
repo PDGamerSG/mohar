@@ -6,5 +6,6 @@
 <p class="say" id="say" role="status"></p>
 <section><h2>Appeals</h2><div id="appeals"></div></section>
 <section><h2>Requests to stop a machine</h2><label class="check"><input type="checkbox" id="desk"> A person has to agree to every stop</label><p class="soft" id="count"></p><div id="asks"></div></section>
+<section><h2>Protect a whole area</h2><p>For a flood, a curfew or a payment outage. Nobody has to ask one by one.</p><form class="row" id="area"><label>Where <select name="area"></select></label><label>What <select name="why"><option value="flood">Flood or storm</option><option value="curfew">Curfew or strike</option><option value="payments down">Payments are down</option></select></label><label>Days <input name="days" type="number" min="1" max="7" value="2" required></label><button class="yes">Protect</button></form><p class="soft">After a flood or a curfew these days do not count, and the contract ends later. In a payment outage rent still counts, but no limit can start.</p><ul class="log" id="areas"></ul></section>
 <section><h2>Decided</h2><ul class="log" id="done"></ul></section>
 </main><script type="module" src="/guardian.js"></script></body></html>

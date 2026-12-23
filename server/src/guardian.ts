@@ -8,13 +8,15 @@ import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type
 import { bodyOf, privateKey, publicKey } from "./vault.ts";
 
 export type Signed = { report: Uint8Array; signature: Uint8Array };
-export type Shield = "dispute" | "promise" | "consent" | "medical" | "ruling" | "company gone";
+export type Shield = "dispute" | "promise" | "consent" | "medical" | "ruling" | "area" | "company gone";
 /** Why a user objects. Fixed choices, so a phone in any language can offer them. */
-export const REASONS = ["paid", "amount", "agreed", "broken", "other"] as const;
+export const REASONS = ["paid", "amount", "agreed", "broken", "other", "fault", "seized", "ill", "family"] as const;
+/** "I cannot work": these ask for days that do not count, not for a judgement on who is right. */
+export const CANNOT_WORK: ReadonlySet<string> = new Set(["fault", "seized", "ill", "family"]);
 export type Appeal = {
-  id: string; pack: string; at: number; reason: (typeof REASONS)[number]; words: string;
+  id: string; pack: string; at: number; reason: (typeof REASONS)[number]; words: string; /** how many days the user asks for */ days?: number | null;
   /** false = the user lost an appeal in the last 30 days, so this one is heard but does not stop the lender meanwhile */ protects: boolean;
-  answer: { at: number; words: string } | null; ruling: { at: number; favour: "user" | "lender"; why: string } | null;
+  answer: { at: number; words: string } | null; ruling: { at: number; favour: "user" | "lender"; why: string; days?: number } | null;
 };
 /** A limit that passed every check and now waits for a person at the guardian's desk. */
 export type Ask = { id: string; pack: string; action: Limit; at: number };
@@ -100,11 +102,11 @@ export class Guardian {
     return a;
   }
   /** One open appeal for each machine. Asking again returns the same one. */
-  appeal(b: Book, pack: string, reason: Appeal["reason"], words: string, now: number) {
+  appeal(b: Book, pack: string, reason: Appeal["reason"], words: string, now: number, days: number | null = null) {
     const open = b.appeals.find((a) => a.pack === pack && !a.ruling);
     if (open) return { appeal: open, fresh: false };
     const lost = b.appeals.some((a) => a.pack === pack && a.ruling?.favour === "lender" && now - a.ruling.at < AGAIN);
-    const appeal: Appeal = { id: randomUUID(), pack, at: now, reason, words, protects: !lost, answer: null, ruling: null };
+    const appeal: Appeal = { id: randomUUID(), pack, at: now, reason, words, days, protects: !lost, answer: null, ruling: null };
     b.appeals.push(appeal); b.asks = b.asks.filter((a) => a.pack !== pack); delete b.agreed[pack];
     return { appeal, fresh: true };
   }

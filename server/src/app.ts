@@ -249,7 +249,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.get(G, async (c) => c.json((await deskRoom(c)).deskJson()));
   app.post(`${G}/desk`, async (c) => { const r = await deskRoom(c); r.setDesk((await body(c, z.object({ on: z.boolean() }))).on); return c.json(r.deskJson()); });
   app.post(`${G}/asks/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ agree: z.boolean(), why: z.string().trim().max(600).default("") })); return c.json(r.decideAsk(c.req.param("id"), b.agree, b.why)); });
-  app.post(`${G}/appeals/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ favour: z.enum(["user", "lender"]), why: z.string().trim().min(3).max(600) })); return c.json(r.rule(c.req.param("id"), b.favour, b.why)); });
+  app.post(`${G}/appeals/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ favour: z.enum(["user", "lender"]), why: z.string().trim().min(3).max(600), days: z.number().int().min(1).max(31).optional() })); return c.json(r.rule(c.req.param("id"), b.favour, b.why, b.days)); });
+  app.post(`${G}/area`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ area: z.string().max(40), why: z.enum(["flood", "curfew", "payments down"]), days: z.number().int().min(1).max(7) })); return c.json(r.protectArea(b.area, b.why, b.days)); });
   app.get(`${G}/evidence/:pack`, async (c) => { const r = await deskRoom(c); return c.json(r.evidence(c.req.param("pack"))); });
 
   app.route("/api/v1", publicApi({ vault, open, limit }));
@@ -290,7 +291,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
   app.post(`${D}/phone-pass`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.phonePass(pack, (await body(c, z.object({ phone: hexOf(32) }))).phone)); });
   app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
-  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); const b = await body(c, z.object({ reason: z.enum(REASONS).default("other"), words: z.string().trim().max(600).default("") })), a = room.appeal(pack, b.reason, b.words); return c.json({ ok: true, protects: a.protects }); });
+  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); const b = await body(c, z.object({ reason: z.enum(REASONS).default("other"), words: z.string().trim().max(600).default(""), days: z.number().int().min(1).max(31).optional() })), a = room.appeal(pack, b.reason, b.words, b.days ?? null); return c.json({ ok: true, protects: a.protects }); });
   app.post(`${D}/medical`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.medical(pack)); });
   // The driver holds the same proof as the lender, and does not have to ask the lender for it.
   app.get(`${D}/evidence`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.evidence(pack), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${room.get(pack).id}.json"` }); });
