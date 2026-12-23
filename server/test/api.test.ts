@@ -166,3 +166,8 @@ test("public API: the same rules as the console, reasons with every answer, and 
   assert.ok(page.events.some((e: any) => e.type === "request.refused" && e.machine === "OXY-0301" && e.data.failed.length)); assert.doesNotMatch(text, /"token"/);
   await call(`/api/rooms/${made.room}/guardian/desk`, { key: made.guardianKey, body: { on: true } }); assert.equal((await v1("/machines/DL-ER-0412/limit", "POST", { type: "stop" })).status, 202);
 });
+
+test("battery makers: every command is described, and a copy cannot prove it is the battery", async () => {
+  const list = (await call("/api/commands")).json; assert.equal(list.length, 10); assert.ok(list.every((c: any) => c.name && c.signers && c.does));
+  const t = (await call("/api/selftest")).json; assert.equal(t.passed, true); assert.deepEqual(t.identity, { copies: 100, believed: 0 });
+});

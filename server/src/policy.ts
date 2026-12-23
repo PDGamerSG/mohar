@@ -7,6 +7,19 @@ export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEA
 export const TWO_KEYS: ReadonlySet<string> = new Set(["SCHEDULE_PAUSE", "LIMP", "NO_CHARGE", "ROTATE_KEY", "UPDATE"]);
 export const FOREVER = 0xffff_ffff;
 export type Action = keyof typeof ACTION;
+/** Every command a machine can be sent, in plain words. The type makes a new command without a description a compile error. */
+export const COMMANDS: Record<Action, { name: string; signers: string; does: string }> = {
+  ADD_CREDIT: { name: "Add paid time", signers: "Payments key", does: "Extends the paid time and lifts unpaid limits. At most 31 days at once." },
+  NO_CHARGE: { name: "Block charging", signers: "Lender and guardian together", does: "Refuses to charge from a date at least 48 hours ahead. It does not stop a ride." },
+  LIMP: { name: "Speed cap", signers: "Lender and guardian together", does: "Reduces power from a date at least 48 hours ahead, starting at rest." },
+  SCHEDULE_PAUSE: { name: "Pause", signers: "Lender and guardian together", does: "Switches off from a date at least 48 hours ahead, only once parked and in the daytime." },
+  CANCEL_PAUSE: { name: "Lift limits", signers: "Lender or guardian", does: "Takes every planned or running limit back." },
+  PROTECT: { name: "Protect the user", signers: "Guardian", does: "Blocks every limit until a date." },
+  RELEASE: { name: "Release", signers: "Lender or guardian", does: "Ends the lender's control for good." },
+  CLEAR_TAMPER: { name: "Clear the removal alarm", signers: "Service desk or guardian", does: "Ends the alarm after an inspection." },
+  ROTATE_KEY: { name: "Replace a key", signers: "Root key and guardian together", does: "Replaces one of the public keys the machine trusts." },
+  UPDATE: { name: "Offer firmware", signers: "Root key and guardian together", does: "Names one newer image by its hash. It is installed only at rest and undone if it fails." },
+};
 export type Role = "payments" | "lender" | "service" | "root" | "guardian";
 
 export type Loan = {
