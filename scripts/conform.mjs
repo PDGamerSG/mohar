@@ -5,8 +5,9 @@
 // The program reads one JSON object per line and answers each with one line:
 //   {"op":"start","id","keys":[5 x hex],"secret":hex,"seed":hex,"now","creditUntil","profile"}   answer {}
 //   {"op":"receive","token":hex,"now"}                                                          answer {"result":0} if it obeyed, else a number
-//   {"op":"live","activity","current","inUse","ok","from","seconds"}                            answer {"on":true,"offAt":null}
-// "live" = let the time pass with these readings, one every five seconds. offAt = when the power first went off.
+//   {"op":"live","activity","current","inUse","ok","from","seconds"}                            answer {"on":true,"offAt":null,"slowAt":null}
+// "live" = let the time pass with these readings, one every five seconds. offAt = when the power first went off,
+// slowAt = when it first ran at reduced power.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";

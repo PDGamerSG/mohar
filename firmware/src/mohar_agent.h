@@ -62,6 +62,7 @@ typedef struct {
   uint32_t notice;        /* shortest notice before a limit, never under 48 h */
   uint8_t workdays;       /* 1 = and never on a Sunday */
   uint8_t may_limit;      /* 0 = this machine has no stop command at all */
+  uint8_t only_slower;    /* 1 = the milder limit is allowed, a full stop is not. Unpaid work can go on, slowly */
 } mohar_profile;
 extern const mohar_profile MOHAR_PROFILES[MOHAR_KINDS];
 
@@ -113,7 +114,8 @@ enum {
   MOHAR_ERR_PAID = 17,      /* the limit would start inside time the user has paid for */
   MOHAR_ERR_COSIGN = 18,    /* the guardian's signature is missing or wrong */
   MOHAR_ERR_PROTECTED = 19, /* the guardian protects this user for now */
-  MOHAR_ERR_NEVER = 20      /* a machine that may never be stopped */
+  MOHAR_ERR_NEVER = 20,     /* a machine that may never be stopped */
+  MOHAR_ERR_ONLY_SLOWER = 21 /* a machine that may be slowed, never stopped */
 };
 
 enum { /* event kinds in the pack's own log */

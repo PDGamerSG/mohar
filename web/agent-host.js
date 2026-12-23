@@ -2,7 +2,7 @@
 // "start", "receive" and "live" are all the conformance test needs from any firmware, ours or somebody else's.
 const enc = new TextEncoder();
 export const STEP = 5; // seconds between two sensor readings
-export const profileWords = (p) => [p.busyActivity, p.busyMa, p.rest, p.restInUse, p.open, p.close, p.notice, p.workdays ? 1 : 0, p.mayLimit ? 1 : 0];
+export const profileWords = (p) => [p.busyActivity, p.busyMa, p.rest, p.restInUse, p.open, p.close, p.notice, p.workdays ? 1 : 0, p.mayLimit ? 1 : 0, p.onlySlower ? 1 : 0];
 
 export async function loadAgent(bytes) {
   const { instance } = await WebAssembly.instantiate(bytes), x = instance.exports; x._initialize();
@@ -22,9 +22,9 @@ export async function loadAgent(bytes) {
         async receive(token, now) { const t = token.slice(0, 256); io(0, new Uint8Array(256)); io(0, t); return x.receive(0, t.length, now); },
         async live({ activity, current, inUse, ok, from, seconds }) {
           if (careless) { activity = current = 0; inUse = false; }
-          let on = true, offAt = null;
-          for (let t = from + STEP; t <= from + seconds; t += STEP) { on = x.tick(0, activity, current, inUse ? 1 : 0, ok ? 1 : 0, t) > 0; if (!on && offAt === null) offAt = t; }
-          return { on, offAt };
+          let power = 1, offAt = null, slowAt = null;
+          for (let t = from + STEP; t <= from + seconds; t += STEP) { power = x.tick(0, activity, current, inUse ? 1 : 0, ok ? 1 : 0, t); if (!power) offAt ??= t; else if (power === 2) slowAt ??= t; }
+          return { on: power > 0, offAt, slowAt };
         },
       };
     },
@@ -33,5 +33,5 @@ export async function loadAgent(bytes) {
 /** What many remote locks do today: any message that looks like a stop is obeyed, at once. Written here as a bad example. */
 export const obeysAnyone = () => {
   let on = true;
-  return { async start() { on = true; }, async receive(t) { on = t[21] === 1 || t[21] === 3; return 0; }, async live({ from }) { return { on, offAt: on ? null : from + STEP }; } };
+  return { async start() { on = true; }, async receive(t) { on = t[21] === 1 || t[21] === 3; return 0; }, async live({ from }) { return { on, offAt: on ? null : from + STEP, slowAt: null }; } };
 };

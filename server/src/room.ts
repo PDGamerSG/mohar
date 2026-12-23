@@ -13,7 +13,7 @@ import type { Vault } from "./vault.ts";
 
 /** Everything a room trusts. The guardian has its own keys; nothing in this file can reach them. */
 export type Trust = { vault: Vault; guardian: Guardian; graph: Graph };
-const STEP = 5, LAYOUT = 5, ROLES = ["payments", "lender", "service", "root"] as const;
+const STEP = 5, LAYOUT = 6, ROLES = ["payments", "lender", "service", "root"] as const;
 export const AREAS: Record<string, [number, number]> = {
   "Laxmi Nagar": [28.6304, 77.2773], "Karol Bagh": [28.6514, 77.1907], "Chandni Chowk": [28.6506, 77.2303],
   "Najafgarh": [28.6090, 77.012], "Dwarka": [28.5921, 77.046], "Rohini": [28.7495, 77.0565], "Okhla": [28.5355, 77.2756],

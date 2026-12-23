@@ -181,7 +181,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post("/api/rooms/:room/company-gone", async (c) => c.json((await consoleRoom(c)).companyGone()));
   // ---- a maker's own machine: a safety profile, checked by the same C code that later enforces it ----
   const count = z.number().int().min(0).max(0x7fff_ffff);
-  const PROFILE = z.object({ busyActivity: count, busyMa: count, rest: count, restInUse: count, open: count, close: count, notice: count, workdays: z.boolean(), mayLimit: z.boolean() }) satisfies z.ZodType<Profile>;
+  const PROFILE = z.object({ busyActivity: count, busyMa: count, rest: count, restInUse: count, open: count, close: count, notice: count, workdays: z.boolean(), mayLimit: z.boolean(), onlySlower: z.boolean().default(false) }) satisfies z.ZodType<Profile>;
   app.get("/api/rules", (c) => c.json({ ...liveRules(), brake: fleetCap(500), hours: PROFILES.battery }));
   app.get("/api/profiles", (c) => c.json(PROFILES));
   app.post("/api/profiles/check", async (c) => { limit(`profile:${ip(c)}`, 120, 60_000); const fault = profileFault(await body(c, PROFILE)); return c.json({ ok: !fault, why: FAULTS[fault] }); });

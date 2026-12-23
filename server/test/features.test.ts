@@ -230,7 +230,7 @@ test("medical need: protected at once for 30 days, once in half a year", () => {
 });
 
 test("a maker's own machine: declared once, then guarded like the rest", () => {
-  const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true };
+  const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true, onlySlower: false };
   assert.throws(() => r.addCustom({ title: "x", busyWord: "busy", profile: { ...profile, notice: HOUR } }), /at least 48 hours/);
   const { id } = r.addCustom({ title: "Cold store", busyWord: "goods inside", profile }), p = r.get(id), d = r.restrict(id, "SCHEDULE_PAUSE");
   assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); assert.equal(d.delivery, "accepted");
@@ -239,4 +239,13 @@ test("a maker's own machine: declared once, then guarded like the rest", () => {
   p.mode = "park"; r.advance(1200); assert.equal(r.view(p)!.on, false); r.paid(id, 40000, "app", "c"); assert.equal(r.view(p)!.on, true);
   const never = r.addCustom({ title: "Ward pump", busyWord: "running", profile: { ...profile, mayLimit: false } }); assert.equal(r.restrict(never.id, "SCHEDULE_PAUSE").ok, false);
   assert.equal(r.drill().stoppedNow, 0); assert.equal([...r.packs.values()].every((q) => q.logOk), true);
+});
+
+test("slower, never off: the lender, the guardian and the machine all refuse a full stop", () => {
+  const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true, onlySlower: true };
+  const { id } = r.addCustom({ title: "Sewing machine", busyWord: "sewing", profile }), p = r.get(id); p.mode = "park";
+  const no = r.restrict(id, "SCHEDULE_PAUSE"); assert.equal(no.ok, false); assert.match(no.checks.find((c) => !c.ok)!.detail, /never stopped/);
+  assert.equal(r.restrict(id, "LIMP").ok, true); r.advance(6 * DAY); assert.equal(r.view(p)!.on, true); assert.equal(r.view(p)!.limited, true);
+  r.paid(id, 40000 * 5, "app", "s"); assert.equal(r.view(p)!.limited, false);
+  r.drill(); assert.equal(r.view(p)!.pauseAt, 0, "nor can a thief with the lender's keys");
 });

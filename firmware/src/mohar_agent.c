@@ -6,11 +6,11 @@
 #define HOURS(n) ((n) * 3600u)
 #define INDIA 19800u /* seconds ahead of UTC, all year */
 const mohar_profile MOHAR_PROFILES[MOHAR_KINDS] = {
-  /* activity, current, rest, rest while in use, from, to, notice, workdays, may be limited */
-  { 5, 3000, 120, 1800, HOURS(10), HOURS(17), MOHAR_NOTICE, 0, 1 },          /* battery: 0.5 km/h or 3 A is riding; a jam with the key on is not parked */
-  { 1, 1000, 600, 0, HOURS(10), HOURS(17), MOHAR_NOTICE, 0, 1 },             /* pump: never inside a watering turn */
-  { MOHAR_BLIND, MOHAR_BLIND, 120, 0, HOURS(10), HOURS(14), MOHAR_NOTICE, 1, 1 },/* meter: a home always draws power, so the clock decides */
-  { 1, 1000, 600, 0, 0, 0, MOHAR_NOTICE, 0, 0 },                             /* care: an oxygen concentrator, a vaccine fridge. No stop command exists */
+  /* activity, current, rest, rest while in use, from, to, notice, workdays, may be limited, only slower */
+  { 5, 3000, 120, 1800, HOURS(10), HOURS(17), MOHAR_NOTICE, 0, 1, 0 },          /* battery: 0.5 km/h or 3 A is riding; a jam with the key on is not parked */
+  { 1, 1000, 600, 0, HOURS(10), HOURS(17), MOHAR_NOTICE, 0, 1, 0 },             /* pump: never inside a watering turn */
+  { MOHAR_BLIND, MOHAR_BLIND, 120, 0, HOURS(10), HOURS(14), MOHAR_NOTICE, 1, 1, 0 },/* meter: a home always draws power, so the clock decides */
+  { 1, 1000, 600, 0, 0, 0, MOHAR_NOTICE, 0, 0, 0 },                             /* care: an oxygen concentrator, a vaccine fridge. No stop command exists */
 };
 
 int mohar_profile_fault(const mohar_profile *m) {
@@ -158,6 +158,7 @@ int mohar_declare(mohar_pack *p, const mohar_profile *m) {
   p->profile = *m;
   p->profile.workdays = m->workdays != 0;
   p->profile.may_limit = m->may_limit != 0;
+  p->profile.only_slower = m->only_slower != 0;
   if (p->grace < m->notice) p->grace = m->notice;
   return MOHAR_FAULT_NONE;
 }
@@ -167,7 +168,7 @@ void mohar_profile_hash(const mohar_profile *m, uint8_t hash[32]) {
   memcpy(b, "MHRPRF", 6);
   wr32(b + 6, (uint32_t)m->busy_activity); wr32(b + 10, (uint32_t)m->busy_ma); wr32(b + 14, m->hold); wr32(b + 18, m->hold_in_use);
   wr32(b + 22, m->open); wr32(b + 26, m->close); wr32(b + 30, m->notice);
-  b[34] = m->workdays; b[35] = m->may_limit; b[36] = b[37] = 0;
+  b[34] = m->workdays; b[35] = m->may_limit; b[36] = m->only_slower; b[37] = 0;
   crypto_sha512(full, b, sizeof b);
   memcpy(hash, full, 32);
 }
@@ -191,6 +192,7 @@ static int apply(mohar_pack *p, const uint8_t *t, const uint8_t *extra, uint32_t
     case MOHAR_LIMP:
       if (role != MOHAR_LENDER) return MOHAR_ERR_ROLE;
       if (!p->profile.may_limit) return MOHAR_ERR_NEVER;
+      if (action == MOHAR_SCHEDULE_PAUSE && p->profile.only_slower) return MOHAR_ERR_ONLY_SLOWER;
       if (p->released) return MOHAR_ERR_RELEASED;
       if (p->protected_until > now) return MOHAR_ERR_PROTECTED;
       if (issued <= p->credit_sealed) return MOHAR_ERR_STALE;

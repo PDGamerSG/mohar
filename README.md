@@ -64,7 +64,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 | Water pump | Ten minutes idle, never during a watering turn, 10 am to 5 pm |
 | Electricity meter | 10 am to 2 pm, never on Sunday |
 | Care machine, such as an oxygen concentrator | Never. It accepts no limit at all, and an unknown machine type is treated this way |
-| A machine you declare | When its own safety profile allows it |
+| A machine you declare | When its own safety profile allows it. A maker can also declare "slower, never off": no signature can then stop it completely |
 
 **Your own machine type.** A maker declares when the machine is in use, how long it must rest, the hours, and the notice. The C code holds a floor under every profile: at least 48 hours' notice, two minutes' rest, and only between 10 am and 5 pm. A machine that cannot sense use gets a window of at most four hours, on working days. A profile below the floor is not used, and the machine is then never stopped. The profile is set once, at first start. No command can change it. Its hash is part of the machine's signed status, so the guardian refuses a machine that swapped its rules. A profile is still the maker's word: the code cannot know whether "in use" was measured honestly.
 
@@ -73,7 +73,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Fill in a form, and see in plain words when your machine may be stopped. The real C code says at once if a rule is too harsh.
 - Test firmware against the declared rules. The test treats firmware as a closed box: up to 18 checks on who sent the stop, whether it is fair and whether it is safe now. Two faulty examples are included, and they fail.
 - Test your own firmware on your own computer. Nothing is uploaded: `npm run conform -- examples/cold-store.json -- ./my-firmware`. The protocol is three questions in JSON lines, described at the top of `scripts/conform.mjs`.
-- A pass is a self-test report, not a certificate.
+- A pass is a self-test report, not a certificate. It can be saved as one readable page.
 
 **Rule simulator** (`/rules`)
 
