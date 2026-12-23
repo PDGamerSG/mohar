@@ -2,7 +2,7 @@
   "name": "mohar",
   "version": "0.2.0",
   "private": true,
-  "description": "Sealed, motion-safe commands and UPI unlock for financed e-rickshaw batteries",
+  "description": "Connected is not trusted: see what gets out, and decide who may give orders to your things",
   "license": "MIT",
   "type": "module",
   "engines": {
