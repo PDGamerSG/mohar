@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node server/src/main.ts",
     "dev": "node --watch --env-file-if-exists=.env server/src/main.ts",
-    "build:web": "esbuild web/note/main.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/note.js",
+    "build:web": "esbuild web/note/main.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/note.js && esbuild web/house/main.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/house.js",
     "check": "tsc --noEmit",
     "test": "node --test \"server/test/*.test.ts\"",
     "test:c": "sh firmware/test/run.sh",
