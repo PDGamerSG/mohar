@@ -37,6 +37,8 @@ function decide(pack: string, role: Role, action: Action, value: number, checks:
 
 export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // unpaid time after which the machine starts the milder limit by itself. It never stops by itself
 export const GATES = { rental: { LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
+/** The numbers the simulator compares a draft rule with. */
+export const liveRules = () => ({ daysLate: GATES.rental.SCHEDULE_PAUSE, noticeHours: PROFILES.battery.notice / HOUR });
 export const daysOverdue = (creditUntil: number, now: number) => Math.max(0, Math.floor((now - creditUntil) / DAY));
 
 const STEP_DOWN = 7 * DAY;
@@ -60,7 +62,7 @@ export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; f
     { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this machine." },
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },
-    { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The driver has disputed this. A person must close the dispute first." : "None." },
+    { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The user has appealed. The guardian must decide first." : "None." },
     { rule: "No payment on its way", ok: !o.waiting, detail: o.waiting ? "Paid already. The machine is offline and has not heard yet." : "None." },
     { rule: "No promise to pay running", ok: !loan.promise, detail: loan.promise ? "The driver gave a payment date that has not passed yet." : "None." },
     ...(loan.plan === "loan" && o.action === "SCHEDULE_PAUSE" ? [{ rule: "Speed cap tried first for 7 days", ok: capped, detail: capped ? "The milder step did not work." : "On a loan the milder step comes first. It lets the driver keep earning." }] : []),

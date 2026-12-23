@@ -2,19 +2,31 @@
 // It believes the machine's own signed report, not the lender, and keeps its own count. Alone it can help a user, never limit one.
 // In this demo it runs in the same process as the lender's server, with its own master key and its own book. In real use
 // somebody else must run it: a drivers' union, an ombudsman, an insurer.
-import { createPublicKey, hkdfSync, sign, verify } from "node:crypto";
+import { createHmac, createPublicKey, hkdfSync, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
 import { KINDS, profileHash, type Profile } from "./agent.ts";
 import { ACTION, DAY, daytime, daysOverdue, FOREVER, fleetCap, GATES, HOUR, type Action, type Check, type Loan } from "./policy.ts";
 import { bodyOf, privateKey, publicKey } from "./vault.ts";
 
 export type Signed = { report: Uint8Array; signature: Uint8Array };
-export type Shield = "dispute" | "promise" | "consent" | "medical" | "company gone";
+export type Shield = "dispute" | "promise" | "consent" | "medical" | "ruling" | "company gone";
+/** Why a user objects. Fixed choices, so a phone in any language can offer them. */
+export const REASONS = ["paid", "amount", "agreed", "broken", "other"] as const;
+export type Appeal = {
+  id: string; pack: string; at: number; reason: (typeof REASONS)[number]; words: string;
+  /** false = the user lost an appeal in the last 30 days, so this one is heard but does not stop the lender meanwhile */ protects: boolean;
+  answer: { at: number; words: string } | null; ruling: { at: number; favour: "user" | "lender"; why: string } | null;
+};
+/** A limit that passed every check and now waits for a person at the guardian's desk. */
+export type Ask = { id: string; pack: string; action: "SCHEDULE_PAUSE" | "LIMP"; at: number };
+const AGAIN = 30 * DAY;
+export const RULING = 14 * DAY; // time for the lender to put its records right after the user was right
 /** What the guardian remembers about one fleet. machines.sent = the protection date the machine was last told. */
 export type Book = {
   machines: Record<string, { key: string; profile: Profile; plan: Loan["plan"]; counter: number; sent: number }>;
   signed: { pack: string; at: number }[]; shields: Record<string, Partial<Record<Shield, number>>>; images: Record<string, string>;
+  /** true = a person has to agree to every limit, on top of the checks */ desk: boolean; asks: Ask[]; agreed: Record<string, string>; appeals: Appeal[];
 };
-export const newBook = (): Book => ({ machines: {}, signed: [], shields: {}, images: {} });
+export const newBook = (): Book => ({ machines: {}, signed: [], shields: {}, images: {}, desk: false, asks: [], agreed: {}, appeals: [] });
 const SPKI = Buffer.from("302a300506032b6570032100", "hex");
 const STEP_DOWN = 7 * DAY;
 
@@ -57,6 +69,12 @@ export class Guardian {
       const others = new Set(b.signed.map((x) => x.pack).filter((x) => x !== pack)).size, most = fleetCap(Object.keys(b.machines).length);
       check("The guardian's own count for today", others < most, `${others} of at most ${most} signed in 24 hours.`);
       check(`${m.profile.notice / HOUR} hours, and at an hour when help is near`, value >= now + m.profile.notice && daytime(value, m.profile) === value && m.profile.mayLimit, m.profile.mayLimit ? "Checked against the machine's own profile." : "Never, for this machine.");
+      if (b.desk && checks.every((c) => c.ok)) {
+        const yes = b.agreed[pack] === what;
+        if (yes) delete b.agreed[pack];
+        else if (!b.asks.some((a) => a.pack === pack && a.action === what)) b.asks.push({ id: randomUUID(), pack, action: what, at: now });
+        check("A person at the guardian's desk agreed", yes, yes ? "Yes." : "Not yet. The request is on their desk.");
+      }
       if (checks.every((c) => c.ok)) b.signed.push({ pack, at: now });
     } else check("Something the guardian signs", false, "Not a limit, a key change or an update.");
     const ok = checks.every((c) => c.ok);
@@ -67,6 +85,27 @@ export class Guardian {
     if (r.length !== 94 || r.toString("utf8", 0, 6) !== "MHRSTA" || r.toString("utf8", 6, 22).replace(/\0+$/, "") !== pack || !verify(null, r, pub, s.signature)) return null;
     const n = (i: number) => r.readUInt32LE(22 + 4 * i);
     return { at: n(0), creditUntil: n(1), limpAt: n(3), released: n(5) === 1, kind: KINDS[n(7)], profile: r.toString("hex", 62) };
+  }
+
+  /** The link key of the guardian's desk. It comes from the guardian's own secret, so the lender's server cannot make one. */
+  deskKey(room: string) { return createHmac("sha256", Buffer.from(hkdfSync("sha256", this.#master, "mohar-guardian-v1", "desk", 32))).update(room).digest("base64url").slice(0, 24); }
+  checkDesk(room: string, given: string | undefined) { const a = Buffer.from(this.deskKey(room)), b = Buffer.from(given ?? ""); return a.length === b.length && timingSafeEqual(a, b); }
+  /** Takes a request off the desk. If the answer is yes, the lender's next identical request is signed, once. */
+  decide(b: Book, id: string, yes: boolean) {
+    const a = b.asks.find((x) => x.id === id);
+    if (!a) return null;
+    b.asks = b.asks.filter((x) => x !== a);
+    if (yes) b.agreed[a.pack] = a.action;
+    return a;
+  }
+  /** One open appeal for each machine. Asking again returns the same one. */
+  appeal(b: Book, pack: string, reason: Appeal["reason"], words: string, now: number) {
+    const open = b.appeals.find((a) => a.pack === pack && !a.ruling);
+    if (open) return { appeal: open, fresh: false };
+    const lost = b.appeals.some((a) => a.pack === pack && a.ruling?.favour === "lender" && now - a.ruling.at < AGAIN);
+    const appeal: Appeal = { id: randomUUID(), pack, at: now, reason, words, protects: !lost, answer: null, ruling: null };
+    b.appeals.push(appeal); b.asks = b.asks.filter((a) => a.pack !== pack); delete b.agreed[pack];
+    return { appeal, fresh: true };
   }
 
   /** Things the guardian may do on its own. All of them are in the user's favour. */
