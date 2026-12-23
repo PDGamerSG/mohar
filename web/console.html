@@ -2,7 +2,7 @@
 <header class="top"><a class="home" href="/">Mohar</a><span>Lender console</span><div class="clockbox"><span class="soft">Simulated time</span><span id="clock"></span>
 <select id="speed" aria-label="Clock speed"><option value="0">Paused</option><option value="1">Real time</option><option value="10">10 times</option><option value="60">60 times</option></select>
 <button data-skip="10">Skip 10 min</button><button data-skip="180">Skip 3 h</button><button data-skip="1440">Skip 1 day</button></div></header>
-<main><p id="sum"></p><p class="say" id="say" role="status"></p>
+<main><p id="sum"></p><dl id="numbers"></dl><p class="say" id="say" role="status"></p>
 <div class="grid"><section><h2>Fleet</h2><div id="map"></div><div class="key"><span><i style="background:#0c7355"></i>Power on</span><span><i style="background:#c42a22"></i>Power off</span><span><i style="background:#f6b319"></i>Stop planned</span><span><i style="background:#596079"></i>Ordinary battery</span></div><div class="scroll"><table><thead><tr><th>Machine</th><th>User</th><th>Area</th><th>Power</th><th>Now</th><th>Rent due</th><th>Next limit</th></tr></thead><tbody id="fleet"></tbody></table></div></section>
 <section id="one"><div class="in"><p>Pick a machine in the table.</p></div></section></div>
 <div class="tabs" role="tablist" aria-label="Console sections"><button role="tab" data-tab="limits">Limits and guardian</button><button role="tab" data-tab="attacks">Attacks</button><button role="tab" data-tab="records">Records</button><button role="tab" data-tab="devices">Updates and keys</button><button role="tab" data-tab="ask">Ask</button></div>
@@ -77,6 +77,8 @@ async function refresh() {
   show("#map", map());
   const off = s.packs.filter((p) => !p.on).length, plan = s.packs.filter((p) => p.on && p.agent?.pauseAt).length;
   show("#sum", h("b", {}, s.packs.length), " machines: ", h("b", {}, s.packs.length - off), " on, ", h("b", {}, off), " off. ", h("b", {}, plan), plan === 1 ? " stop planned. " : " stops planned. ", s.alerts.length ? h("span", { class: "bad" }, `${s.alerts.length} alert${s.alerts.length > 1 ? "s" : ""}.`) : "No alerts.");
+  const N = s.numbers, figure = (v, t, c = "") => h("div", {}, h("dd", { class: c }, v), h("dt", {}, t));
+  show("#numbers", figure(N.late, "late by 2 days or more"), figure(`${N.refused} of ${N.asked}`, "limits asked for, then refused"), figure(N.wrong, "stops the guardian found wrong", N.wrong ? "bad" : ""), figure(N.restore === null ? "none yet" : N.restore < 120 ? `${N.restore} seconds` : N.restore < 7200 ? `${Math.round(N.restore / 60)} minutes` : `${Math.round(N.restore / 3600)} hours`, "from payment to power, typical", N.restore > 3600 ? "bad" : ""));
   const rows = [...s.packs.slice(0, 3), ...s.packs.filter((p) => p.machine !== "battery"), ...s.packs.slice(3).filter((p) => p.machine === "battery")];
   show("#fleet", rows.map((p) => h("tr", { class: `pick ${p.id === picked ? "on" : ""}`, tabindex: 0, "data-id": p.id }, h("td", {}, p.id), h("td", {}, p.driver), h("td", {}, p.area), h("td", {}, power(p)), h("td", {}, p.custom ? doing(p) : p.machine === "pump" ? (p.speed ? "watering" : "idle") : p.machine !== "battery" ? (p.on ? "running" : "not running") : p.speed ? `${p.speed} km/h` : p.mode === "jam" ? "standing, key on" : "parked"), h("td", {}, p.due ? rupees(p.due) : ""), h("td", {}, next(p.agent, p)))));
   one();

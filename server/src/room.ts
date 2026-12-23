@@ -56,7 +56,7 @@ export class Room {
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
-  book: Book = newBook(); gone = false; visits: string[] = [];
+  book: Book = newBook(); gone = false; visits: string[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
     this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
@@ -355,6 +355,7 @@ export class Room {
     const p = this.get(id);
     const r = this.#act(p, restrict({ pack: id, action, facts: this.#need(p), loan: p.loan, fleet: this.fleet(id), now: this.now, waiting: this.#waiting(p), offline: !p.online, profile: profileOf(p) }));
     if (r.ok) this.limits.push({ pack: id, at: this.now });
+    this.tally.asked++; if (!r.ok) this.tally.refused++;
     return r;
   }
   /** Other batteries limited in the last day. Asking twice for the same battery does not use the budget up. */
@@ -428,6 +429,7 @@ export class Room {
     a.ruling = { at: this.now, favour, why }; p.loan.disputeOpen = false;
     this.audit.add(this.now, "appeal.ruled", a.pack, { favour, why });
     const paidBack = favour === "user" && p.disputedSeconds ? this.#compensate(p, p.disputedSeconds, true) : 0;
+    if (paidBack) this.tally.wrong++;
     p.disputedSeconds = 0;
     if (this.view(p)) { if (favour === "user") this.#shield(p, "ruling", this.now + RULING); this.#shield(p, "dispute", 0); }
     this.dirty = true;
@@ -722,9 +724,16 @@ export class Room {
       room: this.id, now: this.now, speed: this.speed, packs: [...this.packs.values()].map((p) => this.packJson(p)),
       attempts: this.attempts.slice(-60).reverse().map((a) => ({ ...a, resultText: RESULTS[a.result] })), alerts: this.alerts.slice(-20).reverse(), notices: this.notices.slice(-30).reverse(),
       restores: this.restores.slice(-20), audit: { entries: this.audit.rows.length, head: this.audit.head }, stations: STATIONS,
+      numbers: this.#numbers(),
       brake: { ...this.fleet(), most: fleetCap(this.packs.size), why: this.frozen?.why ?? null }, rollout: this.rollout,
       guardian: { key: this.guardian.publicKey(this.id).toString("hex"), signedToday: new Set(this.book.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(this.book.machines).length), protecting: [...this.packs.keys()].filter((id) => this.guardian.shieldUntil(this.book, id) > this.now).length, companyGone: this.gone, desk: this.book.desk, waiting: this.book.asks.length, appeals: this.book.appeals.filter((a) => !a.ruling).length },
     };
+  }
+  /** The few numbers a lender should be judged by. restore = the middle value of the last 200 waits between a payment and power. */
+  #numbers() {
+    const late = [...this.packs.values()].filter((p) => { const v = this.view(p); return v && !v.released && this.now - v.creditUntil >= 2 * DAY; }).length;
+    const waits = this.restores.slice(-200).map((r) => r.seconds).sort((a, b) => a - b);
+    return { late, ...this.tally, restore: waits.length ? waits[Math.floor(waits.length / 2)]! : null };
   }
   explain(id: string, lang?: Lang) {
     const p = this.get(id);
@@ -750,7 +759,7 @@ export class Room {
     if (!this.dirty) return;
     this.dirty = false;
     const snap = JSON.stringify({
-      layout: LAYOUT, visits: this.visits, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      layout: LAYOUT, visits: this.visits, tally: this.tally, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
       limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
@@ -764,7 +773,7 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], tally: s.tally ?? r.tally, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

@@ -249,3 +249,10 @@ test("slower, never off: the lender, the guardian and the machine all refuse a f
   r.paid(id, 40000 * 5, "app", "s"); assert.equal(r.view(p)!.limited, false);
   r.drill(); assert.equal(r.view(p)!.pauseAt, 0, "nor can a thief with the lender's keys");
 });
+
+test("the lender's four numbers: late, refused, wrong and time to restore", () => {
+  const r = room(), n = () => r.stateJson().numbers; const before = n(); assert.deepEqual([before.refused, before.wrong, before.restore], [0, 0, null]); assert.ok(before.late >= 3);
+  r.restrict("OXY-0301", "SCHEDULE_PAUSE"); assert.equal(n().refused, 1); assert.equal(n().asked, before.asked + 1);
+  r.setOnline(S, true); const a = r.appeal(S, "paid"); r.rule(a.id, "user", "Receipt seen"); assert.equal(n().wrong, 1);
+  const q = room(); q.advance(HOUR); q.paid(S, 35000, "app", "n"); q.advance(2 * HOUR); q.setOnline(S, true); assert.ok(q.stateJson().numbers.restore! >= 2 * HOUR);
+});

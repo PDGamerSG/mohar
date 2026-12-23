@@ -8,6 +8,7 @@ button, .button { transition: transform .12s ease-out; } button:active:not(:disa
 /* console */
 .clockbox { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } #clock { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 8.2em; }
 #sum { font-size: 19px; margin: 4px 0 0; } #sum b { font-variant-numeric: tabular-nums; } main > .say { margin: 4px 0 12px; }
+#numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 28px; margin: 12px 0 8px; } #numbers dd { margin: 0; font-size: 26px; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; } #numbers dt { color: var(--soft); font-size: 15px; } #numbers div { display: flex; flex-direction: column; }
 .map { display: block; } .map .river { fill: none; stroke: #b7d0e5; stroke-width: 15; stroke-linecap: round; stroke-linejoin: round; } .map text { font-size: 13px; fill: var(--soft); text-anchor: middle; } .map .water-name { font-size: 12px; fill: #5b83a6; font-style: italic; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 12px; font-size: 14px; color: var(--soft); } .key i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 #fleet td:first-child { font-weight: 600; } #fleet tr.on td:first-child { box-shadow: inset 4px 0 0 var(--seal); } .tag { font-weight: 600; white-space: nowrap; }
