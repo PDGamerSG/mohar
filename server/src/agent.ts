@@ -140,6 +140,7 @@ export class PackAgent {
   status() { x.status(this.slot); return { report: Buffer.from(io().slice(0, 94)), signature: Buffer.from(io().slice(94, 158)) }; }
   /** Login before data. The challenge is good for one try. */
   loginStart(random: Uint8Array) { io().set(random.subarray(0, 32)); x.login_start(this.slot); return Buffer.from(io().slice(0, 32)); }
+  endLogin() { x.login_reset(this.slot); }
   login(hello: Uint8Array, now: number) { if (hello.length !== 216) return { result: 22, proof: null }; io().set(hello); const result = x.login(this.slot, now); return { result, proof: result ? null : Buffer.from(io().slice(0, 64)) }; }
   /** Eight numbers, encrypted for the phone that logged in, or null when nobody is logged in. */
   read(data: number[], now: number) { io().set(new Uint8Array(new Uint32Array(8).map((_, i) => data[i] ?? 0).buffer)); return x.read(this.slot, now) ? null : Buffer.from(io().slice(0, 72)); }

@@ -10,6 +10,7 @@ const T = {
   hi: { machine: "मशीन", help: "मदद", bag: "थैला", more: "और", work: "काम", on: "चालू है", off: "बंद है", capped: "सीमित है", unknown: "अभी पता नहीं", offline: (t) => `नेटवर्क नहीं है। यह जानकारी ${t} की है।`, never: "नेटवर्क नहीं है। यह फ़ोन अभी इस मशीन के बारे में कुछ नहीं जानता।",
     pay: "किराया दें", day: (n) => `${n} दिन`, payNow: (r) => `${r} UPI से दें`, simulated: "यह डेमो है। असली पैसे नहीं कटते।", payOffline: "भुगतान के लिए नेटवर्क चाहिए।", spare: "एक दिन का कोड ख़रीदकर रखें", spareWhy: "कोड बिना नेटवर्क के भी मशीन पर चलता है।", listen: "सुनें", stopAt: (t) => `रोक की योजना: ${t}`, notWhile: "इस्तेमाल के दौरान कभी नहीं रुकेगी।", waits: "रोक का समय हो गया है, पर मशीन सुरक्षित समय का इंतज़ार कर रही है।", paidUntil: (t) => `${t} तक किराया भरा है`, yours: "पूरा भुगतान हो गया। मशीन आपकी है।", due: (r) => `${r} बाकी`,
     appeal: "रक्षक से अपील करें", appealWhy: "स्वतंत्र रक्षक फ़ैसला करता है, कंपनी नहीं। अपील खुली रहने तक कोई मशीन नहीं रोक सकता।", wrong: "क्या गलत है?", own: "अपने शब्दों में", send: "अपील भेजें", sent: "अपील रक्षक के पास है।", kept: "नेटवर्क आते ही भेजी जाएगी।", open: "आपकी अपील रक्षक के पास है।", answered: "कंपनी ने जवाब दिया है। अब रक्षक फ़ैसला करेगा।", won: "रक्षक ने आपके पक्ष में फ़ैसला दिया।", lost: "रक्षक ने कंपनी के पक्ष में फ़ैसला दिया।",
+    drive: "चलाएँ", hired: "किराये का चालक", safe: "आप चला सकते हैं", until: (t) => `${t} तक`, noEnd: "अभी कोई रोक तय नहीं है।", askOwner: "यह मशीन बंद है। मालिक से बात करें।", noChargeNow: "यह चार्ज नहीं होगी। बचे चार्ज पर ही चलेगी।", ownerOnly: "मालिक का हिसाब आपको नहीं दिखता।",
     collect: "वसूली", agentIs: (a) => `एजेंट ${a}`, held: (x) => `आपके पास ${x} नकद है। इसे कार्यालय में जमा करें।`, plan: "कल के लिए सूचना दें", planned: (f, c) => `ग्राहक को सूचना गई। समय: ${f}। आपका कोड ${c} है।`, leave: "इन्होंने रक्षक से मदद माँगी है। अभी न जाएँ।", cashIn: "नकद लिया, रुपये", give: "रसीद दें", gave: (d) => `रसीद बन गई। ${d} दिन जुड़ गए।`, mineTaken: "दी गई रसीदें", see: "रसीद देखें", handed: "जमा हो गया", notHanded: "जमा करना बाकी",
     papers: "मेरे काग़ज़", recordWhy: "अगले क़र्ज़ के लिए अपना भुगतान रिकॉर्ड दिखाएँ। यह आपका है। 30 दिन तक मान्य।", record: "भुगतान रिकॉर्ड बनाएँ", closing: "पूरा भुगतान प्रमाणपत्र", towards: (x) => `${x} अगले दिन के लिए जमा है।`,
     cannot: "मैं काम नहीं कर सकता", cannotWhy: "मशीन ख़राब हो, गाड़ी ज़ब्त हो या आप बीमार हों, तो उन दिनों का किराया न गिना जाए। रक्षक फ़ैसला करता है। माफ़ी नहीं, समझौता उतने दिन आगे बढ़ता है।", howMany: "कितने दिन?", askDays: "दिन माँगें", granted: (n) => `${n} दिन नहीं गिने जाएँगे।`, away: { fault: "मशीन ख़राब है", seized: "गाड़ी ज़ब्त हो गई", ill: "मैं बीमार या घायल हूँ", family: "घर में मौत या आपात स्थिति" },
@@ -20,6 +21,7 @@ const T = {
   en: { machine: "Machine", help: "Help", bag: "Bag", more: "More", work: "Work", on: "is on", off: "is off", capped: "is limited", unknown: "not known yet", offline: (t) => `No network. This is what your phone knew on ${t}.`, never: "No network, and this phone knows nothing about this machine yet.",
     pay: "Pay rent", day: (n) => `${n} day${n === 1 ? "" : "s"}`, payNow: (r) => `Pay ${r} by UPI`, simulated: "This is a demo. No money moves.", payOffline: "Paying needs a network.", spare: "Buy a one-day code to keep", spareWhy: "A code works on the machine even without a network.", listen: "Listen", stopAt: (t) => `A stop is planned for ${t}`, notWhile: "It never stops while you are using it.", waits: "The stop is due, but the machine is waiting for a safe moment.", paidUntil: (t) => `Rent is paid until ${t}`, yours: "Everything is paid. The machine is yours.", due: (r) => `${r} due`,
     appeal: "Appeal to the guardian", appealWhy: "An independent guardian decides, not the lender. While your appeal is open, nobody can stop the machine.", wrong: "What is wrong?", own: "In your own words", send: "Send the appeal", sent: "Your appeal is with the guardian.", kept: "It will be sent when the network returns.", open: "Your appeal is with the guardian.", answered: "The lender answered. The guardian decides next.", won: "The guardian decided for you.", lost: "The guardian decided for the lender.",
+    drive: "Drive", hired: "Hired driver", safe: "You can drive", until: (t) => `until ${t}`, noEnd: "No limit is planned.", askOwner: "This machine is off. Talk to the owner.", noChargeNow: "It will not charge. It runs on the charge that is left.", ownerOnly: "You do not see what the owner owes.",
     collect: "Collect", agentIs: (a) => `Agent ${a}`, held: (x) => `You hold ${x} in cash. Hand it in at the office.`, plan: "Announce a visit for tomorrow", planned: (f, c) => `The customer was told. From ${f}. Your code is ${c}.`, leave: "This person asked the guardian for help. Do not visit now.", cashIn: "Cash taken, in rupees", give: "Give a receipt", gave: (d) => `Receipt made. ${d} day${d === 1 ? "" : "s"} added.`, mineTaken: "Receipts you gave", see: "Show the receipt", handed: "handed in", notHanded: "not handed in yet",
     papers: "My papers", recordWhy: "Show your payment record to the next lender. It belongs to you. Valid for 30 days.", record: "Make my payment record", closing: "Fully paid certificate", towards: (x) => `${x} is saved towards the next day.`,
     cannot: "I cannot work", cannotWhy: "If the machine is broken, the vehicle was seized or you are ill, those days should not count. The guardian decides. Nothing is forgiven: the contract ends that many days later.", howMany: "How many days?", askDays: "Ask for the days", granted: (n) => `${n} day${n === 1 ? "" : "s"} will not count.`, away: { fault: "The machine is broken", seized: "The authorities took my vehicle", ill: "I am ill or injured", family: "A death or an emergency in my family" },
@@ -35,15 +37,15 @@ let near = null; // the last direct answer from a battery, for the machine on sc
 const KEY = "mohar-phone", blank = { lang: "hi", machines: [], current: null, known: {}, outbox: [] };
 const mem = (() => { try { return { ...blank, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }; } catch { return { ...blank }; } })();
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { toast("This phone's storage is full.", true); } };
-const t = () => T[mem.lang], idOf = (m) => `${m.room}/${m.role === "user" ? m.pack : m.role}`, me = () => mem.machines.find((m) => idOf(m) === mem.current) ?? mem.machines[0];
+const t = () => T[mem.lang], idOf = (m) => `${m.room}/${m.role === "user" ? m.pack : m.role === "hired" ? `hired-${m.pack}` : m.role}`, me = () => mem.machines.find((m) => idOf(m) === mem.current) ?? mem.machines[0];
 const when = (s) => new Date(s * 1000).toLocaleString(mem.lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", numberingSystem: "latn" });
 const nameOf = (p) => p.custom?.title ?? p.title ?? NAME[mem.lang][p.machine];
 function remember(m) { const i = mem.machines.findIndex((x) => idOf(x) === idOf(m)); if (i < 0) mem.machines.push(m); else mem.machines[i] = m; mem.current = idOf(m); keep(); }
 /** A link adds a machine. The key is taken out of the address bar at once. */
 function takeLink() {
-  const q = new URLSearchParams(location.hash.slice(1)), room = q.get("room"), key = q.get("key"), pack = q.get("pack"), role = { tech: "tech", collect: "collect" }[q.get("role")];
+  const q = new URLSearchParams(location.hash.slice(1)), room = q.get("room"), key = q.get("key"), pack = q.get("pack"), role = { tech: "tech", collect: "collect", hired: "hired" }[q.get("role")];
   if (!room || !key || (!pack && !role)) return;
-  remember(role ? { room, key, role } : { room, key, pack, role: "user" }); history.replaceState(null, "", "/app");
+  remember(role ? { room, key, role, ...(role === "hired" && { pack }) } : { room, key, pack, role: "user" }); history.replaceState(null, "", "/app");
 }
 
 // ---- talking to the server ----
@@ -58,7 +60,7 @@ async function call(path, body, m = me()) {
   if (!res.ok) throw Object.assign(new Error(j.error ?? `Request failed (${res.status})`), { status: res.status });
   return j;
 }
-const base = (m = me()) => (m.role === "tech" ? `/api/rooms/${m.room}/technician` : m.role === "collect" ? `/api/rooms/${m.room}/collector` : `/api/rooms/${m.room}/driver/${m.pack}`);
+const base = (m = me()) => (m.role === "tech" ? `/api/rooms/${m.room}/technician` : m.role === "collect" ? `/api/rooms/${m.room}/collector` : m.role === "hired" ? `/api/rooms/${m.room}/hired/${m.pack}` : `/api/rooms/${m.room}/driver/${m.pack}`);
 function setOffline(v) { if (v !== offline) { offline = v; banner(); if (!v) flush(); } }
 function banner() { const k = me() && mem.known[mem.current]; $("#net").hidden = !offline; $("#net").textContent = offline ? (k ? t().offline(when(k.at)) : t().never) : ""; }
 function toast(text, bad = false) { clearTimeout(toastTimer); $("#toast").textContent = text; $("#toast").className = bad ? "bad" : ""; toastTimer = setTimeout(() => { $("#toast").textContent = ""; }, 6000); }
@@ -133,6 +135,12 @@ function workView(k) {
     h("form", { onsubmit: doing(async (e) => { const d = new FormData(e.target), now = await sendOrKeep(`${base()}/visits`, { id: crypto.randomUUID(), pack: j.pack, inspected: d.get("ok") === "on", note: d.get("note"), at: Math.floor(Date.now() / 1000) }, `${L.save}: ${j.pack}`); toast(now ? L.saved : L.kept); e.target.reset(); await refresh(); }) },
       h("label", {}, L.note, h("textarea", { name: "note", maxlength: 600 })), h("label", { class: "tick" }, h("input", { type: "checkbox", name: "ok" }), ` ${L.inspected}`), h("button", { class: "wide" }, L.save)))) : h("p", { class: "words" }, L.noWork))];
 }
+/** A hired driver needs one answer: can I drive today? */
+function hiredView(k) {
+  const s = k.s, L = t();
+  return [h("section", { class: "hero" }, picture(s.machine, { on: s.on, moving: s.moving, sealed: true, label: `${nameOf(s)} ${s.on ? "on" : "off"}` }), h("h1", { class: `state ${s.on ? "" : "bad"}` }, s.on ? `${L.safe}${s.safeUntil ? ` ${L.until(when(s.safeUntil))}` : ""}` : L.askOwner), h("p", { class: "words" }, !s.on ? "" : s.waiting ? L.waits : s.safeUntil ? L.notWhile : L.noEnd), s.noCharge ? h("p", { class: "words" }, h("b", { class: "bad" }, L.noChargeNow)) : null, h("p", { class: "words" }, L.ownerOnly)),
+    s.emergency ? h("section", { class: "box" }, h("h2", {}, L.sos), h("p", {}, L.sosWhy), btn(L.sos, async () => { const r = await call(`${base()}/emergency`, {}); toast(r.accepted ? L.sosOk : L.sosNo, !r.accepted); await refresh(); draw(true); })) : null];
+}
 /** The agent's list. A receipt needs a network, because the driver must be credited at the same moment. */
 function collectView(k) {
   const L = t(), s = k.s;
@@ -146,7 +154,7 @@ const paper = (what) => async () => { const w = open("about:blank", "_blank"); t
 let askInstall = null;
 function moreView() {
   const L = t(), m = me();
-  return [h("section", { class: "box" }, h("h2", {}, L.mine), mem.machines.map((x) => { const k = mem.known[idOf(x)]?.s.pack, on = idOf(x) === mem.current; return h("div", { class: "item" }, h("button", { type: "button", class: `wide ${on ? "main" : ""}`, onclick: () => { mem.current = idOf(x); keep(); tab = HOME[x.role]; draw(true); refresh(); } }, x.role === "tech" ? L.tech : x.role === "collect" ? L.agentIs("A-7") : `${k ? nameOf(k) : ""} ${x.pack}`)); }), h("p", { class: "soft" }, L.add)),
+  return [h("section", { class: "box" }, h("h2", {}, L.mine), mem.machines.map((x) => { const k = mem.known[idOf(x)]?.s.pack, on = idOf(x) === mem.current; return h("div", { class: "item" }, h("button", { type: "button", class: `wide ${on ? "main" : ""}`, onclick: () => { mem.current = idOf(x); keep(); tab = HOME[x.role]; draw(true); refresh(); } }, x.role === "tech" ? L.tech : x.role === "collect" ? L.agentIs("A-7") : x.role === "hired" ? `${L.hired} ${x.pack}` : `${k ? nameOf(k) : ""} ${x.pack}`)); }), h("p", { class: "soft" }, L.add)),
     m.role === "user" ? h("section", { class: "box" }, h("h2", {}, L.papers), h("p", {}, L.recordWhy), btn(L.record, paper("record")), mem.known[idOf(m)]?.s.pack.agent?.released ? btn(L.closing, paper("closing"), true) : null) : null,
     h("section", { class: "box" }, askInstall ? btn(L.install, async () => { await askInstall.prompt(); askInstall = null; draw(true); }, true) : h("p", {}, L.installHow), m.role === "user" ? h("a", { class: "button wide", href: `/driver#room=${m.room}&pack=${m.pack}&key=${m.key}`, target: "_blank" }, L.full) : null,
       btn(L.remove, () => { const id = mem.current; mem.machines = mem.machines.filter((x) => idOf(x) !== id); delete mem.known[id]; mem.outbox = mem.outbox.filter((o) => o.to !== id); mem.current = mem.machines[0] ? idOf(mem.machines[0]) : null; tab = HOME[me()?.role ?? "user"]; keep(); draw(true); refresh(); }))];
@@ -162,15 +170,15 @@ function startView() {
 }
 let drawn = "";
 function draw(force = false) {
-  const m = me(), k = m && mem.known[idOf(m)], L = t(), tabs = m?.role === "tech" ? ["work", "bag", "more"] : m?.role === "collect" ? ["collect", "more"] : ["machine", "help", "bag", "more"]; if (m && !tabs.includes(tab)) tab = tabs[0];
-  document.documentElement.lang = mem.lang; $("#lang").textContent = mem.lang === "hi" ? "English" : "हिंदी"; $("#title").textContent = !m ? "Mohar" : m.role === "tech" ? L.tech : m.role === "collect" ? L.agentIs("A-7") : k ? `${k.s.pack.driver}, ${m.pack}` : m.pack; banner();
-  const sig = JSON.stringify([m, tab, mem.lang, offline, mem.outbox.length, k?.s.jobs ?? k?.s.list ?? [k?.s.pack && { ...k.s.pack, lat: 0, lng: 0, soc: 0, temp: 0, agent: { ...k.s.pack.agent, clock: 0, stoppedAt: 0, usedMah: 0, temp: 0, logSeq: 0, logHead: 0, warmSeconds: 0 } }, k?.s.codes, k?.s.explain.text]]);
+  const m = me(), k = m && mem.known[idOf(m)], L = t(), tabs = m?.role === "tech" ? ["work", "bag", "more"] : m?.role === "collect" ? ["collect", "more"] : m?.role === "hired" ? ["drive", "more"] : ["machine", "help", "bag", "more"]; if (m && !tabs.includes(tab)) tab = tabs[0];
+  document.documentElement.lang = mem.lang; $("#lang").textContent = mem.lang === "hi" ? "English" : "हिंदी"; $("#title").textContent = !m ? "Mohar" : m.role === "tech" ? L.tech : m.role === "collect" ? L.agentIs("A-7") : m.role === "hired" ? `${L.hired}, ${m.pack}` : k ? `${k.s.pack.driver}, ${m.pack}` : m.pack; banner();
+  const sig = JSON.stringify([m, tab, mem.lang, offline, mem.outbox.length, k?.s.jobs ?? k?.s.list ?? (m?.role === "hired" ? k?.s && { ...k.s, now: 0 } : null) ?? [k?.s.pack && { ...k.s.pack, lat: 0, lng: 0, soc: 0, temp: 0, agent: { ...k.s.pack.agent, clock: 0, stoppedAt: 0, usedMah: 0, temp: 0, logSeq: 0, logHead: 0, warmSeconds: 0 } }, k?.s.codes, k?.s.explain.text]]);
   // While somebody is typing, a background refresh must not take the words away.
   if (!force && (sig === drawn || document.activeElement?.closest?.("form"))) return; drawn = sig;
   $("#tabs").hidden = !m; show("#tabs", !m ? null : tabs.map((x) => h("button", { type: "button", ...(x === tab && { "aria-current": "page" }), onclick: () => { tab = x; draw(true); scrollTo(0, 0); } }, `${L[x]}${x === "bag" && bagCount(k) ? ` (${bagCount(k)})` : ""}`)));
-  show("#view", !m ? startView() : tab === "more" ? moreView() : tab === "bag" ? bagView(k) : !k ? h("section", { class: "box" }, h("p", { class: "words" }, L.unknown)) : tab === "work" ? workView(k) : tab === "collect" ? collectView(k) : tab === "help" ? helpView(k) : machineView(k));
+  show("#view", !m ? startView() : tab === "more" ? moreView() : tab === "bag" ? bagView(k) : !k ? h("section", { class: "box" }, h("p", { class: "words" }, L.unknown)) : tab === "work" ? workView(k) : tab === "collect" ? collectView(k) : tab === "drive" ? hiredView(k) : tab === "help" ? helpView(k) : machineView(k));
 }
-const HOME = { user: "machine", tech: "work", collect: "collect" };
+const HOME = { hired: "drive", user: "machine", tech: "work", collect: "collect" };
 const bagCount = (k) => mem.outbox.length + (k?.s.codes?.length ?? 0) + (k?.s.pack?.pending?.length ?? 0);
 
 $("#lang").onclick = () => { mem.lang = mem.lang === "hi" ? "en" : "hi"; keep(); draw(true); refresh(); };
