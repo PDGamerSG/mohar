@@ -18,7 +18,12 @@ CREATE TABLE IF NOT EXISTS loans (
   room text NOT NULL, id text NOT NULL, machine text NOT NULL, driver text NOT NULL, total int NOT NULL, instalment int NOT NULL, every text NOT NULL, first_due text NOT NULL,
   paid int NOT NULL, CHECK (paid BETWEEN 0 AND total), PRIMARY KEY (room, id));
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_loan_per_machine ON loans (room, machine) WHERE paid < total;
-CREATE TABLE IF NOT EXISTS loan_payments (room text NOT NULL, ref text NOT NULL, loan text NOT NULL, amount int NOT NULL, at int NOT NULL, PRIMARY KEY (room, ref));`;
+CREATE TABLE IF NOT EXISTS loan_payments (room text NOT NULL, ref text NOT NULL, loan text NOT NULL, amount int NOT NULL, at int NOT NULL, PRIMARY KEY (room, ref));
+CREATE TABLE IF NOT EXISTS shared_members (room text PRIMARY KEY, register text NOT NULL);
+CREATE INDEX IF NOT EXISTS shared_members_of ON shared_members (register);
+CREATE TABLE IF NOT EXISTS shared_invites (code text PRIMARY KEY, register text NOT NULL, until int NOT NULL);
+CREATE TABLE IF NOT EXISTS shared_held (register text NOT NULL, machine text NOT NULL, room text NOT NULL, at int NOT NULL, PRIMARY KEY (register, machine));
+CREATE TABLE IF NOT EXISTS shared_asks (register text NOT NULL, machine text NOT NULL, holder text NOT NULL, asker text NOT NULL, at int NOT NULL, answer text, PRIMARY KEY (register, machine, holder, asker));`;
 
 export async function openStore(url = process.env.DATABASE_URL, dir = process.env.DATA_DIR): Promise<Store> {
   if (url) {

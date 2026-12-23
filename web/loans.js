@@ -42,7 +42,8 @@ async function page(more) {
   const rows = s.loans.map(row); if (more) $("#rows").append(...rows); else show("#rows", rows.length ? rows : h("tr", {}, h("td", { colspan: 8 }, late ? "Nobody is late here." : "No loan yet. Load a list, or take the example.")));
   $("#more").hidden = !s.next;
 }
-const refresh = () => page(false);
+const S = `/shared#room=${room}&key=${key}${second ? `&second=${second}` : ""}`; $("#shared").href = S;
+const refresh = async () => { await page(false); const { twice } = await api(`/api/rooms/${room}/shared`); $("#twice").hidden = !twice.length; $("#twice").replaceChildren(`${many(twice.length, "machine")} in your book ${twice.length === 1 ? "is" : "are"} with another lender too. `, h("a", { href: S }, "Look at them in the shared register")); };
 // The whole list on show, not only the lines on the screen, so that the lender can put it next to their own sheet. Amounts are in rupees.
 $("#csvlate").onclick = guard("#say2", async () => {
   const all = []; for (let next = ""; next !== null;) { const s = await api(`${L}?limit=500${which()}${next ? `&after=${encodeURIComponent(next)}` : ""}`); all.push(...s.loans); next = s.next; }
