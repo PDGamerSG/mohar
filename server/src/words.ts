@@ -40,6 +40,15 @@ export const heat = (lang: Lang, name: string) =>
     ? `${name} जी, बैटरी बहुत गरम हो रही है। सुरक्षित जगह पर गाड़ी रोकें, उतरकर दूर रहें और चार्ज न करें। धुआँ दिखे तो 112 पर फ़ोन करें।`
     : `${name}, your battery is getting too hot. Stop at a safe place, step away, and do not charge it. If you see smoke, call 112.`;
 
+const clock = (lang: Lang, t: number) => new Date(t * 1000).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", hour: "numeric", numberingSystem: "latn" });
+/** The driver knows a day before who comes, and what that person must be able to say. */
+export const visiting = (lang: Lang, o: { agent: string; name: string; code: string; from: number; until: number }) => lang === "hi"
+  ? `${clock(lang, o.from)} से ${clock(lang, o.until)} के बीच हमारे एजेंट ${o.agent} आ सकते हैं। उनसे कोड पूछें। सही कोड ${o.code} है। कोड न बता पाएँ तो पैसे न दें। हर भुगतान की रसीद तुरंत आपके फ़ोन पर आएगी।`
+  : `Our agent ${o.agent} may visit between ${clock(lang, o.from)} and ${clock(lang, o.until)}. Ask for the code. The right code is ${o.code}. If the person does not know it, pay nothing. A receipt for every payment reaches your phone at once.`;
+export const cashTaken = (lang: Lang, o: { amount: number; no: string; agent: string; days: number }) => lang === "hi"
+  ? `एजेंट ${o.agent} ने आपसे ${rs(o.amount)} रुपये नकद लिए। रसीद ${o.no}। ${o.days} दिन जुड़ गए। रक़म गलत हो तो ऐप में अपील करें।`
+  : `Agent ${o.agent} took ${rs(o.amount)} rupees in cash from you. Receipt ${o.no}. ${o.days} day(s) were added. If the amount is wrong, appeal in the app.`;
+
 export const promised = (lang: Lang, o: { amount: number; until: number }) => {
   const day = new Date(o.until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });
   return lang === "hi" ? `आपने ${day} तक ${rs(o.amount)} रुपये देने का वादा किया है। तब तक कोई नई रोक नहीं लगेगी।` : `You promised to pay ${rs(o.amount)} rupees by ${day}. No new limit will be set before then.`;
