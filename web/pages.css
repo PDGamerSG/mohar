@@ -19,6 +19,7 @@ button, .button { transition: transform .12s ease-out; } button:active:not(:disa
 .pane { background: var(--card); box-shadow: 0 0 0 1px var(--line); border-radius: 0 0 4px 4px; padding: 6px 20px 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 0 44px; align-items: start; margin-bottom: 40px; } .pane[hidden] { display: none; } .pane section { box-shadow: none; padding: 16px 0 0; margin: 0; min-width: 0; } .pane .wide { grid-column: 1 / -1; }
 .results li { padding: 8px 0 8px 26px; }
 .appeal { border: 2px solid var(--green, #0c7355); border-radius: 4px; padding: 10px 14px; margin: 12px 0; } .appeal p { margin: 0 0 6px; overflow-wrap: anywhere; }
+dialog { border: 0; border-radius: 6px; padding: 22px; max-width: 380px; color: var(--ink); } dialog::backdrop { background: rgb(23 27 46 / .6); } dialog .qr svg { display: block; width: 100%; height: auto; }
 /* one-column pages */
 .show { padding: 0; overflow: hidden; } .show .in { padding: 16px 18px 18px; } .show .pic { max-height: 240px; }
 .stamp { display: inline-block; border: 4px double currentColor; border-radius: 6px; padding: 6px 16px 5px; font-size: 26px; line-height: 1.15; font-weight: 750; font-stretch: 112%; transform: rotate(-3deg); margin: 6px 0; } .stamp.ok { color: var(--seal); } @keyframes press { from { transform: rotate(-3deg) scale(1.9); opacity: 0; } 70% { transform: rotate(-3deg) scale(.96); opacity: 1; } } .stamp.new { animation: press .28s cubic-bezier(.3,0,.2,1); }
