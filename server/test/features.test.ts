@@ -256,3 +256,9 @@ test("the lender's four numbers: late, refused, wrong and time to restore", () =
   r.setOnline(S, true); const a = r.appeal(S, "paid"); r.rule(a.id, "user", "Receipt seen"); assert.equal(n().wrong, 1);
   const q = room(); q.advance(HOUR); q.paid(S, 35000, "app", "n"); q.advance(2 * HOUR); q.setOnline(S, true); assert.ok(q.stateJson().numbers.restore! >= 2 * HOUR);
 });
+
+test("evidence taken right after an action already holds that action", async () => {
+  const r = room(), good = async () => (await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R))))).checks.filter((c: any) => c.ok === false).map((c: any) => c.what);
+  r.restrict(R, "SCHEDULE_PAUSE"); assert.deepEqual(await good(), []);
+  const a = r.appeal(R, "paid"); assert.deepEqual(await good(), []); r.rule(a.id, "user", "Receipt seen"); assert.deepEqual(await good(), []);
+});
