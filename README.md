@@ -151,7 +151,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 **Financing day** (`/finance`)
 
-- No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that is financed already is refused.
+- No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that this lender has financed already is refused. Two lenders do not see each other yet: that needs a shared register of serial numbers, which is not built.
 - The driver gets the terms on their own phone and tells the fitter a code from it. The desk never sees that code.
 - A second person with their own link decides. The desk alone cannot approve. A list from a spreadsheet can be read in, line by line, with a reason for each refused line.
 - In the demo one visitor plays everybody. The desk can also create the fitter's link, so the second person is the control that counts.

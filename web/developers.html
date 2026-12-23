@@ -7,5 +7,6 @@
 <section><h2>Good to know</h2><dl class="facts">
 <dt>200</dt><dd>Accepted: sealed by both sides. It says whether the machine has it already.</dd><dt>202</dt><dd>Every check passed, and a person at the guardian's desk has to agree.</dd><dt>422</dt><dd>Refused. Each rule says why.</dd>
 <dt>Events</dt><dd>Read the feed with <code>after</code> set to the last <code>next</code>. Each page is signed with Ed25519 over the exact body. There are no webhooks yet, so our server never calls an address that somebody typed in.</dd>
+<dt>Reading only</dt><dd>This key can read machines, cases and events and can never ask for a stop. It is meant for an insurer or an auditor: <code id="read"></code></dd>
 <dt>Your machine</dt><dd>Declare it in the <a href="/studio">studio</a>, and test its firmware on your own computer.</dd></dl></section>
 </main><script type="module" src="/developers.js"></script></body></html>

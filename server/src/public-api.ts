@@ -10,22 +10,27 @@ import type { Vault } from "./vault.ts";
 /** Log entries an outside system may read. Sealed tokens, places and drivers' own words stay out. */
 const FEED: Record<string, string> = {
   "decision.allowed": "request.allowed", "decision.refused": "request.refused", "guardian.signed": "guardian.signed", "guardian.refused": "guardian.refused", "desk.agreed": "guardian.agreed", "desk.refused": "guardian.refused",
+  "theft.reported": "theft.reported", "theft.found": "theft.found", "bank.claimed": "payment.stuck", "cash.taken": "cash.taken",
   "appeal.opened": "appeal.opened", "appeal.ruled": "appeal.decided", "payment.captured": "payment.received", compensation: "compensation.owed", "pack.event": "machine.event", "machine.declared": "machine.declared",
 };
 type Row = { rule: string; ok: boolean; detail: string };
 const small = (kind: string, d: any) =>
   kind === "pack.event" ? { event: d.event, result: d.result } : kind === "payment.captured" ? { amount: d.amount } : kind === "compensation" ? { amount: d.amount, why: d.why } : kind === "appeal.opened" ? { reason: d.reason, protects: d.protects }
-  : kind === "appeal.ruled" ? { favour: d.favour } : kind === "machine.declared" ? { title: d.title, profileHash: d.hash } : { action: d.action, ...(d.checks && { failed: (d.checks as Row[]).filter((c) => !c.ok).map((c) => c.rule) }) };
+  : kind === "theft.reported" || kind === "theft.found" ? { case: d.no } : kind === "bank.claimed" || kind === "cash.taken" ? { amount: d.amount } : kind === "appeal.ruled" ? { favour: d.favour } : kind === "machine.declared" ? { title: d.title, profileHash: d.hash } : { action: d.action, ...(d.checks && { failed: (d.checks as Row[]).filter((c) => !c.ok).map((c) => c.rule) }) };
 
 export const apiKey = (vault: Vault, room: string) => `mohar_test_${room}_${vault.linkKey(room, "api")}`;
+
+/** For an insurer, an auditor or a dashboard: it can read and can never ask for a stop. */
+export const eventsKey = (vault: Vault, room: string) => `mohar_read_${room}_${vault.linkKey(room, "events")}`;
 
 export function publicApi(o: { vault: Vault; open: (room: string) => Promise<Room>; limit: (key: string, max: number, ms: number) => void }) {
   const api = new Hono();
   const room = async (c: Context) => {
-    const m = /^Bearer mohar_test_([a-z2-9]{10})_([\w-]{24})$/.exec(c.req.header("authorization") ?? "");
-    if (!m || !o.vault.checkLink(m[1]!, "api", m[2])) throw new HTTPException(401, { message: "Send your test key: Authorization: Bearer mohar_test_…" });
-    o.limit(`api:${m[1]}`, 120, 60_000);
-    return o.open(m[1]!);
+    const m = /^Bearer mohar_(test|read)_([a-z2-9]{10})_([\w-]{24})$/.exec(c.req.header("authorization") ?? "");
+    if (!m || !o.vault.checkLink(m[2]!, m[1] === "read" ? "events" : "api", m[3])) throw new HTTPException(401, { message: "Send your test key: Authorization: Bearer mohar_test_…" });
+    if (m[1] === "read" && c.req.method !== "GET") throw new HTTPException(403, { message: "This key can only read." });
+    o.limit(`api:${m[2]}`, 120, 60_000);
+    return o.open(m[2]!);
   };
   const machine = (r: Room, id: string) => {
     const p = r.packJson(r.get(id)), a = p.agent;
