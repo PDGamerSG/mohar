@@ -1,5 +1,5 @@
 // One page for every kind of thing. The list comes from charters/*.json, the answers from the machine's own C code.
-import { h, $, show, time } from "/app.js";
+import { h, $, show, guard, time } from "/app.js";
 import { picture } from "/art.js";
 import { answerOf, charters, daytime, LIFT, REASONS, whoCan } from "/charter.js";
 
@@ -9,7 +9,20 @@ const names = () => ({ user: c.user, owner: c.owner, helper: c.helper, stranger:
 const amount = (o) => o.unit && o.kind !== "never" && o.kind !== "takes";
 const art = (t) => picture(t.id, { on: true, moving: false, sealed: true, label: t.name });
 
+/** The live connection: another key for each side. This page holds the one that may say yes. */
+let line = null, asked = "";
+const mine = async (path, body) => { const r = await fetch(`/api/assistant${path}`, { method: body ? "POST" : "GET", headers: { "content-type": "application/json", ...(line && { "x-mohar-key": line.person }) }, ...(body && { body: JSON.stringify(body) }) }), j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+function drawAsks(s) {
+  const sig = JSON.stringify(s.asks); if (sig === asked) return; asked = sig;
+  show("#asked", s.asks.length ? s.asks.map((a) => h("li", {}, h("b", { class: a.state === "done" ? "ok" : a.state === "waiting" ? "warn" : "bad" }, a.state === "waiting" ? "It asks you" : a.state === "done" ? "Done" : "Refused"), ` ${a.do}${a.value !== null ? `, ${a.value}` : ""}. Its reason: “${a.words}”. `, a.state === "waiting" ? h("span", { class: "row" }, [["Yes", true], ["No", false]].map(([t, yes]) => h("button", { class: yes ? "" : "main", onclick: guard("#csay", async () => drawAsks(await mine(`/${line.id}/asks/${a.id}`, { yes }))) }, t))) : h("span", { class: "soft" }, a.answer))) : h("li", {}, "Nothing yet."));
+}
+const hangUp = () => { line = null; asked = ""; $("#line").hidden = true; $("#connect").hidden = false; };
+$("#connect").onclick = guard("#csay", async () => { line = await mine("", { thing: c.id }); $("#csay").textContent = ""; $("#url").textContent = location.origin + line.path; $("#lbusy").checked = false; $("#lbusyt").textContent = `Right now ${c.busy}`; $("#line").hidden = false; $("#connect").hidden = true; drawAsks({ asks: [] }); });
+$("#lbusy").onchange = guard("#csay", () => mine(`/${line.id}/busy`, { busy: $("#lbusy").checked })); $("#copy").onclick = guard("#csay", async () => { await navigator.clipboard.writeText($("#url").textContent); $("#copy").textContent = "Copied"; setTimeout(() => ($("#copy").textContent = "Copy"), 2000); });
+setInterval(async () => { if (line && !document.hidden) try { drawAsks(await mine(`/${line.id}`)); } catch (e) { hangUp(); $("#csay").textContent = e.message; } }, 1500);
+
 async function pick(t) {
+  if (line) hangUp(); $("#which").textContent = low(t.name);
   const mine = ++round; c = t; now = Math.floor(Date.now() / 1000); m = await engine.machine(c, now, 0); if (mine !== round) return;
   history.replaceState(null, "", `#${c.id}`); for (const b of $("#shelf").children) b.setAttribute("aria-pressed", b.dataset.id === c.id);
   show("#card", art(c), h("div", { class: "in" }, h("h2", {}, c.name), h("p", {}, c.why), c.happened ? h("p", {}, `${c.happened.when}: ${c.happened.what} `, h("a", { href: c.happened.source, target: "_blank", rel: "noopener" }, "Source")) : null, h("p", { class: "soft" }, `Who depends on it: ${low(c.user)}. Who has power over it: ${low(c.owner)}. Software that may ask: ${low(c.helper)}.`)));

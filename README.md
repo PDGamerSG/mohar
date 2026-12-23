@@ -140,6 +140,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - The rules run inside the machine, in `firmware/src/mohar_charter.c`. An AI assistant has a key of its own. It can ask, but it can never confirm and never take a machine away. So a tricked assistant is only a tricked asker.
 - The C code refuses a file below the floor: a machine without a safe order, a notice under 48 hours, a user locked out of safety.
 - The page asks the real code in your browser for every cell of its table. The native test sends 4,000 hostile orders. None is obeyed.
+- **Connect your own AI assistant.** The page gives an address for the Model Context Protocol. The assistant reads the rules and sends orders with its own key. When an order is risky, the page asks you, and only you can say yes: the assistant never has that key. Whoever has the address can ask too, so it is for a demo and closes after an hour without use.
 - What it does not do: it cannot stop a maker who writes bad code into the machine, bring back a cloud service that was shut down, or replace a stop button on the machine. We leave out medicine doses and cameras on purpose: for the first the answer is "never", and for the second the harm is being watched.
 
 **Complaints register** (`/register`)

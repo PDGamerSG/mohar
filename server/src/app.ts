@@ -12,6 +12,7 @@ import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
 import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
+import { Visits } from "./assistant.ts";
 import { THINGS } from "./charters.ts";
 import { apiKey, eventsKey, publicApi } from "./public-api.ts";
 import { selfTest } from "./selftest.ts";
@@ -206,6 +207,18 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.get("/api/rules", (c) => c.json({ ...liveRules(), brake: fleetCap(500), hours: PROFILES.battery }));
   app.get("/api/commands", (c) => c.json(Object.values(COMMANDS)));
   app.get("/api/things", (c) => c.json(THINGS));
+  // ---- your own AI assistant, connected to one simulated thing ----
+  const visits = new Visits(), visit = (c: Context, person = true) => { const v = visits.get(c.req.param("id")!); if (!v || (person && c.req.header("x-mohar-key") !== v.person)) throw new HTTPException(404, { message: "This connection is closed. Open a new one." }); return v; };
+  app.post("/api/assistant", async (c) => {
+    limit(`visit:${ip(c)}`, 60, 3_600_000);
+    const v = await visits.create((await body(c, z.object({ thing: z.string().max(40) }))).thing); if (!v) throw new HTTPException(503, { message: "No place is free right now. Try again in a few minutes." });
+    return c.json({ id: v.id, person: v.person, path: `/mcp/${v.id}` });
+  });
+  app.get("/api/assistant/:id", (c) => c.json(visits.json(visit(c))));
+  app.post("/api/assistant/:id/busy", async (c) => { const v = visit(c); v.busy = (await body(c, z.object({ busy: z.boolean() }))).busy; return c.json(visits.json(v)); });
+  app.post("/api/assistant/:id/asks/:ask", async (c) => { const v = visit(c); await visits.answer(v, c.req.param("ask"), (await body(c, z.object({ yes: z.boolean() }))).yes); return c.json(visits.json(v)); });
+  app.use("/mcp/*", bodyLimit({ maxSize: 100_000 }));
+  app.all("/mcp/:id", (c) => { const v = visit(c, false); limit(`mcp:${v.id}`, 120, 60_000); return v.handler.fetch(c.req.raw); });
   app.get("/api/profiles", (c) => c.json(PROFILES));
   app.post("/api/profiles/check", async (c) => { limit(`profile:${ip(c)}`, 120, 60_000); const fault = profileFault(await body(c, PROFILE)); return c.json({ ok: !fault, why: FAULTS[fault] }); });
   app.post("/api/rooms/:room/machines", async (c) => {
