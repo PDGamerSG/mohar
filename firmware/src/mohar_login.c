@@ -32,7 +32,7 @@ void mohar_login_start(mohar_session *s, const uint8_t random[32], uint8_t chall
   s->waiting = 1; /* an open session stays open: a stranger who asks for a challenge must not throw the driver out */
 }
 
-int mohar_login(mohar_session *s, const mohar_pack *p, const uint8_t *hello, uint32_t now, uint8_t proof[64]) {
+int mohar_login(mohar_session *s, const mohar_pack *p, const uint8_t hello[MOHAR_HELLO_SIZE], uint32_t now, uint8_t proof[64]) {
   const uint8_t *phone_key = hello + 24, *once = hello + MOHAR_PASS_SIZE;
   uint8_t m[86], key[32];
   int bad;
@@ -55,7 +55,7 @@ int mohar_login(mohar_session *s, const mohar_pack *p, const uint8_t *hello, uin
   return MOHAR_OK;
 }
 
-int mohar_read(mohar_session *s, const uint8_t data[MOHAR_DATA_SIZE], uint32_t now, uint8_t *sealed) {
+int mohar_read(mohar_session *s, const uint8_t data[MOHAR_DATA_SIZE], uint32_t now, uint8_t sealed[MOHAR_SEALED_SIZE]) {
   if (!s->until || now >= s->until) { s->until = 0; crypto_wipe(s->key, 32); return MOHAR_ERR_LOGIN; }
   memset(sealed, 0, 24);
   s->count++; /* every message has its own number, so no nonce is used twice under one key */
@@ -64,7 +64,8 @@ int mohar_read(mohar_session *s, const uint8_t data[MOHAR_DATA_SIZE], uint32_t n
   return MOHAR_OK;
 }
 
-int mohar_phone_hello(mohar_phone *f, const uint8_t *pass, const uint8_t seed[32], const uint8_t random[32], const uint8_t challenge[32], uint8_t *hello) {
+int mohar_phone_hello(mohar_phone *f, const uint8_t pass[MOHAR_PASS_SIZE], const uint8_t seed[32], const uint8_t random[32],
+                      const uint8_t challenge[32], uint8_t hello[MOHAR_HELLO_SIZE]) {
   uint8_t own[32], secret[64], public_key[32], m[86];
   int bad;
   memcpy(own, seed, 32);
@@ -83,6 +84,6 @@ int mohar_phone_check(const mohar_phone *f, const uint8_t battery_key[32], const
   transcript(m, "MHRANS", f->id, f->challenge, f->mine);
   return crypto_ed25519_check(proof, battery_key, m, sizeof m) ? MOHAR_ERR_LOGIN : MOHAR_OK;
 }
-int mohar_phone_open(const mohar_phone *f, const uint8_t *sealed, uint8_t *data) {
+int mohar_phone_open(const mohar_phone *f, const uint8_t sealed[MOHAR_SEALED_SIZE], uint8_t data[MOHAR_DATA_SIZE]) {
   return crypto_aead_unlock(data, sealed + 24, f->key, sealed, 0, 0, sealed + 40, MOHAR_DATA_SIZE) ? MOHAR_ERR_LOGIN : MOHAR_OK;
 }
