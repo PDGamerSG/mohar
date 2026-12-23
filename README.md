@@ -126,6 +126,13 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A hired driver sees whether it is safe to drive, and never what the owner owes.
 - When a phone is lost, the lender locks the old one out: its links stop, and the battery no longer accepts its login.
 
+**Financing day** (`/finance`)
+
+- No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that is financed already is refused.
+- The driver gets the terms on their own phone and tells the fitter a code from it. The desk never sees that code.
+- A second person with their own link decides. The desk alone cannot approve. A list from a spreadsheet can be read in, line by line, with a reason for each refused line.
+- In the demo one visitor plays everybody. The desk can also create the fitter's link, so the second person is the control that counts.
+
 **For other software** (`/developers`, `/api/v1`)
 
 - Read machines, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.
@@ -199,7 +206,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 81 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 80 pass and one is skipped |
+| Server tests | 90 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 89 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 

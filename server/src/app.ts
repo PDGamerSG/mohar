@@ -21,7 +21,7 @@ import { SMS } from "./words.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "note.html", "/story": "index.html", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/finance": "finance.html", "/finance.js": "finance.js", "/finance.css": "finance.css", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm", png: "image/png", webmanifest: "application/manifest+json", glb: "model/gltf-binary", webp: "image/webp" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
@@ -117,7 +117,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const r = attach(Room.create(id, trust));
     await r.save(db);
     // One visitor plays every part in the demo, so the visitor gets both links. In real use the lender would never see the guardian's.
-    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id), apiKey: apiKey(vault, id) });
+    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id), apiKey: apiKey(vault, id), secondKey: vault.linkKey(id, "second") });
   });
   app.get("/api/rooms/:room/public", async (c) => c.json((await open(c.req.param("room"))).publicJson()));
 
@@ -242,6 +242,28 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.get("/api/qr", (c) => qr(c, c.req.query("path") ?? "/"));
   // A link with a key goes in the body, so the key never lands in a server log.
   app.post("/api/qr", async (c) => qr(c, (await body(c, z.object({ path: z.string().max(1200) }))).path));
+
+  // ---- financing day: three people, three links. The desk writes, the field proves, a second person decides ----
+  const F = "/api/rooms/:room/finance";
+  const financeRoom = async (c: Context, ...may: ("desk" | "field" | "second")[]) => {
+    const id = c.req.param("room")!, key = c.req.header("x-mohar-key"), role = ([["desk", "console"], ["field", "technician"], ["second", "second"]] as const).find(([, who]) => vault.checkLink(id, who, key))?.[0];
+    if (!role || (may.length && !may.includes(role))) throw new HTTPException(403, { message: role ? "Somebody else has to do this step." : "Link needed." });
+    return { room: await open(id), role };
+  };
+  const APPLY = z.object({ pack: z.string().trim().regex(/^[A-Z0-9-]{4,16}$/, "a serial number of 4 to 16 letters, digits and dashes"), driver: z.string().trim().min(2).max(40), area: z.string().max(40), rupees: z.number().int().min(1000).max(500_000), rent: z.number().int().min(10).max(5000) });
+  const applied = (r: Room, b: z.infer<typeof APPLY>) => { const { code, ...a } = r.apply({ pack: b.pack, driver: b.driver, area: b.area, principal: b.rupees * 100, dailyRent: b.rent * 100 }); return a; };
+  app.get(F, async (c) => { const { room, role } = await financeRoom(c); return c.json(room.financeJson(role)); });
+  app.post(F, async (c) => { const { room } = await financeRoom(c, "desk"); return c.json(applied(room, await body(c, APPLY))); });
+  app.post(`${F}/list`, async (c) => {
+    const { room } = await financeRoom(c, "desk"), rows = (await body(c, z.object({ rows: z.array(z.unknown()).min(1).max(12) }))).rows;
+    return c.json({ rows: rows.map((x, i) => { const p = APPLY.safeParse(x); if (!p.success) return { line: i + 1, ok: false, why: p.error.issues.map((e) => (e.code === "invalid_type" ? `${e.path.join(".")} is missing or not a number.` : `${e.path.join(".")}: ${e.message}.`)).join(" ") }; try { return { line: i + 1, ok: true, why: applied(room, p.data).id }; } catch (e) { return { line: i + 1, ok: false, why: (e as Error).message }; } }) });
+  });
+  // The driver's phone is played by the page. In real use this code goes to the driver by text message and to nobody else.
+  app.get(`${F}/:id/driver-phone`, async (c) => { const { room } = await financeRoom(c, "field"), a = room.applications.find((x) => x.id === c.req.param("id")); if (!a) throw new HTTPException(404, { message: "No such application." }); return c.json({ text: `${a.driver}: ${a.pack}, ₹${a.principal / 100}, ₹${a.dailyRent / 100} a day. Any limit comes with 48 hours' notice, and a stop never starts while you drive. If you agree, tell the fitter ${a.code}.` }); });
+  app.post(`${F}/:id/prove`, async (c) => { const { room } = await financeRoom(c, "field"); const { code, ...a } = room.proveNew(c.req.param("id")); return c.json(a); });
+  app.post(`${F}/:id/agree`, async (c) => { const { room } = await financeRoom(c, "field"); limit(`agree:${room.id}`, 30, 60_000); const { code, ...a } = room.agreeNew(c.req.param("id"), (await body(c, z.object({ code: z.string().max(8) }))).code.trim()); return c.json(a); });
+  app.post(`${F}/:id/fit`, async (c) => { const { room } = await financeRoom(c, "field"); const { code, ...a } = room.fitNew(c.req.param("id"), (await body(c, z.object({ note: z.string().trim().max(300).default("") }))).note); return c.json(a); });
+  app.post(`${F}/:id/decide`, async (c) => { const { room } = await financeRoom(c, "second"), b = await body(c, z.object({ ok: z.boolean(), why: z.string().trim().max(300).default("") })); const { code, ...a } = room.decideNew(c.req.param("id"), b.ok, b.why); await room.save(db); return c.json(a); });
 
   // ---- the collection agent's phone: plans a visit, takes cash, gives a receipt. It cannot limit anything ----
   const K = "/api/rooms/:room/collector";
