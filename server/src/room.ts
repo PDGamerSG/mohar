@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { BLIND, chain, EVENTS, FAULTS, KINDS, PackAgent, profileFault, PROFILES, RESULTS, UPDATE_STEP, WAITS, ZERO_HEAD, type Kind, type PackEvent, type Profile, type View } from "./agent.ts";
 import { ACTION, backupCode, cancel, clearTamper, compensation, DAY, daytime, FOREVER, fleetCap, GRACE, HOUR, payment, promise, release, restrict, rotate, TWO_KEYS, update, warningsDue, type Action, type Check, type Decision, type Loan, type Refusal, type Role } from "./policy.ts";
 import { findCampaigns, type Attempt, type Campaign, type Graph } from "./graph.ts";
-import { newBook, type Book, type Guardian, type Shield, type Signed } from "./guardian.ts";
+import { newBook, RULING, type Appeal, type Book, type Guardian, type Shield, type Signed } from "./guardian.ts";
 import type { Proof } from "./link.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
 import { dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, status, warning, type Lang } from "./words.ts";
@@ -13,7 +13,7 @@ import type { Vault } from "./vault.ts";
 
 /** Everything a room trusts. The guardian has its own keys; nothing in this file can reach them. */
 export type Trust = { vault: Vault; guardian: Guardian; graph: Graph };
-const STEP = 5, LAYOUT = 4, ROLES = ["payments", "lender", "service", "root"] as const;
+const STEP = 5, LAYOUT = 5, ROLES = ["payments", "lender", "service", "root"] as const;
 export const AREAS: Record<string, [number, number]> = {
   "Laxmi Nagar": [28.6304, 77.2773], "Karol Bagh": [28.6514, 77.1907], "Chandni Chowk": [28.6506, 77.2303],
   "Najafgarh": [28.6090, 77.012], "Dwarka": [28.5921, 77.046], "Rohini": [28.7495, 77.0565], "Okhla": [28.5355, 77.2756],
@@ -397,20 +397,66 @@ export class Room {
   /** Everything held about one driver, in one file. */
   myData(id: string) {
     const p = this.get(id), { agent, pending, remoteView, ...held } = p;
-    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
+    return { exportedAt: this.now, held, battery: this.view(p), notices: this.notices.filter((n) => n.pack === id), appeals: this.book.appeals.filter((a) => a.pack === id), log: this.audit.rows.map((r) => JSON.parse(r.entry)).filter((e) => e.pack === id && e.kind !== "sealed") };
   }
   lift(id: string, why: string) { const p = this.get(id); this.#need(p); return this.#act(p, cancel(id, why)); }
-  dispute(id: string, open: boolean, by: string, driverRight = false) {
-    const p = this.get(id), v = this.view(p);
-    if (p.offSince !== null && (open || p.loan.disputeOpen)) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
-    const closing = !open && p.loan.disputeOpen;
-    p.loan.disputeOpen = open;
-    this.audit.add(this.now, open ? "dispute.opened" : "dispute.closed", id, { by, ...(!open && { driverRight }) });
-    const paidBack = closing && driverRight && p.disputedSeconds ? this.#compensate(p, p.disputedSeconds, true) : 0;
-    if (closing) p.disputedSeconds = 0;
-    if (v && (open || closing)) this.#shield(p, "dispute", open ? FOREVER : 0);
+  // ---- appeals: the user objects, the lender answers, and only the guardian decides -----------------------------
+  appeal(id: string, reason: Appeal["reason"] = "other", words = "") {
+    const p = this.get(id), v = this.view(p), { appeal, fresh } = this.guardian.appeal(this.book, id, reason, words, this.now);
+    if (!fresh) return appeal;
+    if (p.offSince !== null) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
+    p.loan.disputeOpen = appeal.protects;
+    this.audit.add(this.now, "appeal.opened", id, { reason, words, protects: appeal.protects });
+    if (v && appeal.protects) this.#shield(p, "dispute", FOREVER);
+    this.dirty = true;
+    return appeal;
+  }
+  answerAppeal(id: string, words: string) {
+    const a = this.book.appeals.find((x) => x.pack === id && !x.ruling);
+    if (!a) throw new RoomError(409, "There is no open appeal for this machine.");
+    if (a.answer) throw new RoomError(409, "You answered this already. The guardian decides now.");
+    a.answer = { at: this.now, words }; this.audit.add(this.now, "appeal.answered", id, { words }); this.dirty = true;
+    return a;
+  }
+  rule(appealId: string, favour: "user" | "lender", why: string) {
+    const a = this.book.appeals.find((x) => x.id === appealId);
+    if (!a) throw new RoomError(404, "No such appeal.");
+    if (a.ruling) throw new RoomError(409, "This was decided already.");
+    if (favour === "lender" && !a.answer) throw new RoomError(409, "The lender has not answered yet. Without an answer you can only decide for the user.");
+    const p = this.get(a.pack);
+    if (p.loan.disputeOpen && p.offSince !== null) p.disputedSeconds = Math.max(p.disputedSeconds, this.now - p.offSince);
+    a.ruling = { at: this.now, favour, why }; p.loan.disputeOpen = false;
+    this.audit.add(this.now, "appeal.ruled", a.pack, { favour, why });
+    const paidBack = favour === "user" && p.disputedSeconds ? this.#compensate(p, p.disputedSeconds, true) : 0;
+    p.disputedSeconds = 0;
+    if (this.view(p)) { if (favour === "user") this.#shield(p, "ruling", this.now + RULING); this.#shield(p, "dispute", 0); }
     this.dirty = true;
     return { compensation: paidBack };
+  }
+  /** Turns the desk on or off. While it is on, a person agrees to every limit. The checks stay the same. */
+  setDesk(on: boolean) {
+    this.book.desk = on; if (!on) { this.book.asks = []; this.book.agreed = {}; }
+    this.audit.add(this.now, on ? "desk.opened" : "desk.closed", null, {}); this.dirty = true;
+  }
+  decideAsk(id: string, yes: boolean, why: string) {
+    const a = this.guardian.decide(this.book, id, yes);
+    if (!a) throw new RoomError(404, "This request is no longer on the desk.");
+    this.audit.add(this.now, yes ? "desk.agreed" : "desk.refused", a.pack, { action: a.action, why }); this.dirty = true;
+    if (!yes) return { ok: true, delivery: null, checks: [] };
+    // Everything is checked again now, and the notice counts from now, not from when the lender asked.
+    const r = this.restrict(a.pack, a.action); delete this.book.agreed[a.pack];
+    return r;
+  }
+  deskJson() {
+    const about = (id: string) => {
+      const p = this.packs.get(id), v = p && this.view(p); if (!p || !v) return null;
+      return { id, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, online: p.online, on: v.on, limited: v.limited, creditUntil: v.creditUntil, pauseAt: v.pauseAt, waits: WAITS[v.waits], profile: profileOf(p), dailyRent: p.loan.dailyRent, plan: p.loan.plan,
+        warned: this.notices.filter((n) => n.pack === id && n.what !== "heat").slice(-3).map((n) => ({ at: n.at, hours: n.hours, delivered: n.delivered })),
+        payments: this.audit.rows.filter((r) => r.entry.includes('"kind":"payment.captured"') && r.entry.includes(`"pack":"${id}"`)).slice(-3).map((r) => { const e = JSON.parse(r.entry); return { at: e.at, amount: e.data.amount }; }) };
+    };
+    const b = this.book;
+    return { room: this.id, now: this.now, desk: b.desk, asks: b.asks.map((a) => ({ ...a, machine: about(a.pack) })), appeals: b.appeals.slice(-30).reverse().map((a) => ({ ...a, machine: about(a.pack) })),
+      signedToday: new Set(b.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(b.machines).length), registryKey: this.vault.auditPublic(this.id).toString("hex") };
   }
   clearTamper(id: string, inspected: boolean) {
     const p = this.get(id); this.#need(p);
@@ -642,8 +688,8 @@ export class Room {
     if (v?.tamperedAt && p.exactSeen !== v.tamperedAt) { p.exactSeen = v.tamperedAt; this.audit.add(this.now, "location.exact", p.id, { why: "removal alarm" }); }
     const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
-      id: p.id, kind: p.kind, machine: p.machine, custom: p.custom, profile: profileOf(p), waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => w), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
-      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, loan: p.loan, pending: p.pending,
+      id: p.id, kind: p.kind, machine: p.machine, custom: p.custom, profile: profileOf(p), waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => (w === "dispute" ? "appeal" : w)), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
+      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, asked: this.book.asks.some((a) => a.pack === p.id), loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }
@@ -656,7 +702,7 @@ export class Room {
       attempts: this.attempts.slice(-60).reverse().map((a) => ({ ...a, resultText: RESULTS[a.result] })), alerts: this.alerts.slice(-20).reverse(), notices: this.notices.slice(-30).reverse(),
       restores: this.restores.slice(-20), audit: { entries: this.audit.rows.length, head: this.audit.head }, stations: STATIONS,
       brake: { ...this.fleet(), most: fleetCap(this.packs.size), why: this.frozen?.why ?? null }, rollout: this.rollout,
-      guardian: { key: this.guardian.publicKey(this.id).toString("hex"), signedToday: new Set(this.book.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(this.book.machines).length), protecting: [...this.packs.keys()].filter((id) => this.guardian.shieldUntil(this.book, id) > this.now).length, companyGone: this.gone },
+      guardian: { key: this.guardian.publicKey(this.id).toString("hex"), signedToday: new Set(this.book.signed.filter((x) => this.now - x.at < DAY).map((x) => x.pack)).size, most: fleetCap(Object.keys(this.book.machines).length), protecting: [...this.packs.keys()].filter((id) => this.guardian.shieldUntil(this.book, id) > this.now).length, companyGone: this.gone, desk: this.book.desk, waiting: this.book.asks.length, appeals: this.book.appeals.filter((a) => !a.ruling).length },
     };
   }
   explain(id: string, lang?: Lang) {
@@ -697,7 +743,7 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: s.book, gone: s.gone, dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

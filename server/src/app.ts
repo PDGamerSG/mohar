@@ -7,7 +7,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { advisorReady, ask, readPromise } from "./advisor.ts";
 import type { Graph } from "./graph.ts";
-import type { Guardian } from "./guardian.ts";
+import { REASONS, type Guardian } from "./guardian.ts";
 import { MqttLink } from "./link.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
@@ -17,7 +17,7 @@ import type { Store } from "./store.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "index.html", "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm" };
 const IDLE = 15 * 60_000, MAX_LIVE = 150;
 
@@ -74,6 +74,12 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     return { room: await open(id), pack };
   };
 
+  const deskRoom = async (c: Context) => {
+    const id = c.req.param("room")!;
+    if (!guardian.checkDesk(id, c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Guardian link needed." });
+    return open(id);
+  };
+
   app.onError((e, c) => {
     if (e instanceof RoomError) return c.json({ error: e.message }, e.status as 400);
     if (e instanceof HTTPException) return c.json({ error: e.message }, e.status);
@@ -104,7 +110,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const abc = "abcdefghijkmnpqrstuvwxyz23456789", id = [...randomBytes(10)].map((b) => abc[b % 32]).join("");
     const r = attach(Room.create(id, trust));
     await r.save(db);
-    return c.json({ room: id, consoleKey: vault.linkKey(id, "console") });
+    // One visitor plays every part in the demo, so the visitor gets both links. In real use the lender would never see the guardian's.
+    return c.json({ room: id, consoleKey: vault.linkKey(id, "console"), guardianKey: guardian.deskKey(id) });
   });
   app.get("/api/rooms/:room/public", async (c) => c.json((await open(c.req.param("room"))).publicJson()));
 
@@ -146,7 +153,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       case "pause": return c.json(r.restrict(id, "SCHEDULE_PAUSE"));
       case "limp": return c.json(r.restrict(id, "LIMP"));
       case "lift": return c.json(r.lift(id, "Lender lifted the limit."));
-      case "close-dispute": return c.json(r.dispute(id, false, "lender", (await body(c, z.object({ driverRight: z.boolean().default(false) }))).driverRight));
+      case "answer-appeal": return c.json(r.answerAppeal(id, (await body(c, z.object({ words: z.string().trim().min(3).max(600) }))).words));
       case "clear-tamper": return c.json(r.clearTamper(id, (await body(c, z.object({ inspected: z.boolean() }))).inspected));
       case "tamper": r.tamper(id); return c.json({ ok: true });
       case "scan": { const b = await body(c, z.object({ station: z.string(), copy: z.boolean().default(false) })); return c.json(await r.scan(id, b.station, b.copy)); }
@@ -214,6 +221,14 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     return c.body(await QRCode.toString(origin + p, { type: "svg", margin: 1 }), 200, { "Content-Type": "image/svg+xml" });
   });
 
+  // ---- the guardian's desk: its own link, which the lender's key does not open ----
+  const G = "/api/rooms/:room/guardian";
+  app.get(G, async (c) => c.json((await deskRoom(c)).deskJson()));
+  app.post(`${G}/desk`, async (c) => { const r = await deskRoom(c); r.setDesk((await body(c, z.object({ on: z.boolean() }))).on); return c.json(r.deskJson()); });
+  app.post(`${G}/asks/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ agree: z.boolean(), why: z.string().trim().max(600).default("") })); return c.json(r.decideAsk(c.req.param("id"), b.agree, b.why)); });
+  app.post(`${G}/appeals/:id`, async (c) => { const r = await deskRoom(c), b = await body(c, z.object({ favour: z.enum(["user", "lender"]), why: z.string().trim().min(3).max(600) })); return c.json(r.rule(c.req.param("id"), b.favour, b.why)); });
+  app.get(`${G}/evidence/:pack`, async (c) => { const r = await deskRoom(c); return c.json(r.evidence(c.req.param("pack"))); });
+
   // ---- driver ----
   const D = "/api/rooms/:room/driver/:pack";
   app.get(D, async (c) => {
@@ -249,7 +264,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   app.post(`${D}/code`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.code(pack, (await body(c, z.object({ code: z.string().max(20) }))).code)); });
   app.post(`${D}/emergency`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.emergency(pack)); });
-  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); room.dispute(pack, true, "driver"); return c.json({ ok: true }); });
+  app.post(`${D}/dispute`, async (c) => { const { room, pack } = await driverRoom(c); const b = await body(c, z.object({ reason: z.enum(REASONS).default("other"), words: z.string().trim().max(600).default("") })), a = room.appeal(pack, b.reason, b.words); return c.json({ ok: true, protects: a.protects }); });
   app.post(`${D}/medical`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.medical(pack)); });
   // The driver holds the same proof as the lender, and does not have to ask the lender for it.
   app.get(`${D}/evidence`, async (c) => { const { room, pack } = await driverRoom(c); return c.json(room.evidence(pack), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${room.get(pack).id}.json"` }); });

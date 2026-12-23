@@ -128,3 +128,14 @@ test("a maker declares a machine over the API; a harsh profile is refused with t
   const { json } = await con("/machines", { title: "Cold store", busyWord: "goods inside", profile }); assert.match(json.id, /^NEW-/);
   const nonce = "ab".repeat(32), p = await checkPassport((await call(`/api/passport/${room}/${json.id}?nonce=${nonce}`)).json, nonce); assert.equal(p.genuine, true); assert.equal(p.record.kind, "custom"); assert.match(p.record.profileHash, /^[0-9a-f]{64}$/);
 });
+
+test("the guardian's desk has its own key, and the lender cannot decide an appeal", async () => {
+  const made = (await call("/api/rooms", { body: {} })).json, id = "DL-ER-0412", base = `/api/rooms/${made.room}`, desk = (p: string, b?: unknown, key = made.guardianKey) => call(`${base}/guardian${p}`, { key, ...(b !== undefined && { body: b }) });
+  const k = (await call(`${base}/packs/${id}/driver-link`, { key: made.consoleKey, body: {} })).json.key;
+  assert.equal((await desk("", undefined, made.consoleKey)).status, 403); assert.equal((await call(`${base}/state`, { key: made.guardianKey })).status, 403);
+  assert.deepEqual((await call(`${base}/driver/${id}/dispute`, { key: k, body: { reason: "paid", words: "I paid on Monday" } })).json, { ok: true, protects: true });
+  assert.equal((await call(`${base}/packs/${id}/close-dispute`, { key: made.consoleKey, body: {} })).status, 404, "this used to let the lender close it");
+  const a = (await desk("")).json.appeals[0]; assert.equal(a.words, "I paid on Monday"); assert.equal(a.machine.user, "Ramesh");
+  assert.equal((await desk(`/appeals/${a.id}`, { favour: "user", why: "ok" })).status, 400); assert.equal((await desk(`/appeals/${a.id}`, { favour: "user", why: "Receipt seen" }, made.consoleKey)).status, 403);
+  assert.equal((await desk(`/appeals/${a.id}`, { favour: "user", why: "Receipt seen" })).status, 200); assert.equal((await desk("/evidence/" + id)).json.pack, id);
+});

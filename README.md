@@ -77,7 +77,10 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 - Holds its own key. It signs a limit only against a fresh report signed by the machine itself, and only if that report shows enough unpaid days.
 - Keeps its own count: at most a tenth of the fleet, or three machines, in 24 hours.
-- On its own it can only help a driver: protect during a dispute, a promise to pay or a medical need, and free every machine if the company disappears.
+- On its own it can only help a driver: protect during an appeal, a promise to pay or a medical need, and free every machine if the company disappears.
+- Has a desk of its own (`/guardian`). Its link key comes from the guardian's secret, so the lender's server cannot make one. In the demo you get both links, because one visitor plays every part.
+- Hears appeals. The user objects from the phone, and the machine is protected at once. The lender may answer but cannot close the appeal. The guardian reads both sides and the machine's own report, then decides with a written reason. Without an answer from the lender it can only decide for the user. A user who was right gets two weeks of protection and money back for lost hours. A second appeal within 30 days of a lost one is heard, but does not block the lender meanwhile.
+- Can require a person to agree to every stop. The notice then counts from that yes.
 
 **In the cloud** (`server/`, TypeScript)
 
