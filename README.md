@@ -151,6 +151,15 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Every page has a content policy, so text from an assistant or a stranger cannot load a picture or a script from another address and carry data out that way.
 - What it does not do: it cannot stop a maker who writes bad code into the machine, bring back a cloud service that was shut down, or replace a stop button on the machine. We leave out medicine doses and cameras on purpose: for the first the answer is "never", and for the second the harm is being watched.
 
+**What your Wi-Fi learns about you** (`/wifi`)
+
+- Open a recording of your own phone or laptop (`.pcap` or `.pcapng`), or our made-up sample. The page lists every site name that could be read on the way: in lookups, at the start of encrypted connections, inside the first packet of HTTP/3, and in pages without encryption. It also shows the name your device announces.
+- Choose who is looking (a stranger, another guest, the owner of the Wi-Fi, the provider) and what you turn on. In the sample, encrypted DNS alone hides none of the eight sites, because the name is sent a second time.
+- The file stays in the browser. Only the device that made the recording is read. Packets of other devices are counted and left alone, and recordings made by listening to the air are refused.
+- `web/netcheck.mjs` is one file for a Mac, Linux or Windows computer, without installation or administrator rights. It looks for a weak Wi-Fi, changed lookups, rewritten pages, opened encryption, and programs of yours that talk without encryption.
+- What it does not do: it never says that a network is safe, it cannot recognise a fake Wi-Fi with certainty, and it does not test whether guests are kept apart, because that would mean touching other people's devices. It was run on a Mac. The Linux and Windows parts are written but have not been tried on such a computer.
+- We checked the reader against first messages of a real Chrome, over TLS and HTTP/3. We have not yet tried a recording from a real phone.
+
 **Complaints register** (`/register`)
 
 - Appeals, repairs, stuck payments, thefts and papers still owed, in one list with an owner, a date and the result. The lender and the guardian open the same list with their own keys, and drivers see their own cases in the app.
