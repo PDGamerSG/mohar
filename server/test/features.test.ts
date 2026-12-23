@@ -277,3 +277,20 @@ test("a dispute, a freeze and the guardian's word all lift a charging block", as
   const q = room(); q.restrict(R, "NO_CHARGE"); assert.equal(q.freeze(true, "x").lifted, 1); assert.equal(q.view(q.get(R))!.chargeAt, 0);
   const e = await checkEvidence(JSON.parse(JSON.stringify(q.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
 });
+
+test("days that do not count: a broken machine stops the rent, until a technician repaired it", () => {
+  const r = room(), p = r.get(R), before = r.view(p)!.creditUntil, owed = p.loan.paid; const a = r.appeal(R, "fault", "It will not start", 2);
+  assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(r.workJson().jobs.find((j) => j.pack === R)!.what, "fault"); r.advance(4 * DAY);
+  r.visit({ id: "f1", pack: R, inspected: true, note: "New cable", at: 1 }); assert.equal(r.workJson().jobs.some((j) => j.pack === R), false);
+  const m = r.deskJson().appeals[0]!.machine!; assert.equal(m.broken!.days, 4); assert.throws(() => r.rule(a.id, "user", "Repaired", 40), /between 1 and 31/); r.rule(a.id, "user", "Broken for four days", 4);
+  assert.ok(r.view(p)!.creditUntil >= r.now + 4 * DAY - 60 && r.view(p)!.creditUntil > before); assert.equal(p.loan.paid, owed, "nothing is forgiven"); assert.equal(p.loan.excused, 4); assert.equal(p.compensation, 0);
+  const b = r.appeal(IMRAN, "ill", ""); assert.throws(() => r.rule(b.id, "lender", "no"), /has not answered/); r.answerAppeal(IMRAN, "No doctor's note"); r.rule(b.id, "lender", "No proof"); assert.equal(r.get(IMRAN).loan.excused ?? 0, 0);
+});
+
+test("a flood protects a whole area at once; a payment outage stops limits but not the rent", async () => {
+  const r = room(), here = r.get(R).area; r.restrict(R, "SCHEDULE_PAUSE"); const until = r.view(r.get(R))!.creditUntil, far = [...r.packs.values()].find((p) => p.agent && p.area !== here)!;
+  const x = r.protectArea(here, "flood", 2); assert.ok(x.machines >= 3); assert.equal(r.view(r.get(R))!.pauseAt, 0); assert.ok(r.view(r.get(R))!.creditUntil > until); assert.equal(r.view(far)!.protectedUntil, 0); assert.ok(x.waiting >= 1, "Sunita has no network and hears it later");
+  const q = room(), was = q.view(q.get(R))!.creditUntil; q.protectArea("everywhere", "payments down", 1); assert.equal(q.view(q.get(R))!.creditUntil, was); assert.equal(q.restrict(R, "NO_CHARGE").ok, false); assert.equal(q.drill().planned.length, 0);
+  q.advance(DAY); q.advance(HOUR); assert.equal(q.restrict(R, "NO_CHARGE").ok, true); assert.throws(() => q.protectArea("Atlantis", "flood", 1), /No machine there/);
+  const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
+});

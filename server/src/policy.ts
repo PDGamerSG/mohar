@@ -30,6 +30,7 @@ export type Loan = {
   /** The driver's own date for paying. No limit may be set while it runs. */
   promise: { amount: number; until: number; madeAt: number } | null;
   lastPromiseAt: number | null; promisesBroken: number;
+  /** days that did not count, because the user could not work. The contract ends that much later */ excused?: number;
 };
 /** Fleet-wide brakes, so one stolen login or one bad script cannot stop a city. */
 export type Fleet = { size: number; limitedToday: number; frozen: boolean };
@@ -102,6 +103,11 @@ export function payment(o: { pack: string; loan: Loan; amount: number }): (Decis
   if (done) out.push(release(o.pack, o.loan));
   return out;
 }
+/** Days that do not count: the machine was broken or seized, the user was ill, the area was flooded. Nothing is forgiven and
+ *  nothing is added. The paid time moves on by these days, and the contract ends that much later. */
+export const EXCUSE_MAX = 31;
+export const excuse = (pack: string, days: number, why: string) =>
+  decide(pack, "payments", "ADD_CREDIT", days * DAY, [{ rule: `Between 1 and ${EXCUSE_MAX} days`, ok: Number.isInteger(days) && days >= 1 && days <= EXCUSE_MAX, detail: `${days} day(s).` }, { rule: "Decided by the guardian", ok: true, detail: why }]);
 export const release = (pack: string, loan: Loan) =>
   decide(pack, "lender", "RELEASE", 0, [{ rule: "Fully paid", ok: loan.paid >= loan.principal, detail: "It now belongs to the user." }]);
 
