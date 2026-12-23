@@ -8,6 +8,8 @@ Mohar makes a financed battery obey only sealed commands. The battery checks eac
 
 The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. If the company disappears, the battery keeps working.
 
+It started with e-rickshaw batteries, because that is where people were hurt. The same code guards a water pump, an electricity meter, an oxygen machine, and any machine a maker declares.
+
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Guided story: an order needs two seals before the battery accepts it](docs/images/story.png)
@@ -111,6 +113,12 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - The technician has a work list: machines with waiting messages, removed batteries, heat, broken sensors. A technician sees no debt and no exact place, and has no way to limit a machine.
 - Paying and the simulated Bluetooth link need a network in this demo, because our server plays the radio.
 
+**For other software** (`/developers`, `/api/v1`)
+
+- Read machines, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.
+- It goes through the same rules, guardian and machine as the console. A refusal lists every rule and why.
+- The event feed is signed page by page. There are no webhooks, on purpose: the server never calls an address somebody typed in.
+
 **For everyone else**
 
 - `/battery`: is this machine genuine, and how was it used? The browser checks the signatures.
@@ -142,7 +150,8 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
 | `web` | Guided story, working pages, and `checks.js`, the shared verifier |
-| `scripts` | Attack run, benchmark, separate device, evidence check |
+| `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
+| `examples` | A declared safety profile |
 
 Postgres holds rooms, payments and the log. Without a server, an embedded Postgres is used. Neo4j groups refused commands into attack campaigns and traces removed batteries; without it, the same questions are answered in memory.
 
@@ -175,7 +184,8 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 60 passed on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 59 pass and one is skipped |
+| Server tests | 74 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 73 pass and one is skipped |
+| Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
 These are software tests we wrote ourselves. They are not a certificate.
@@ -190,7 +200,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 - Anyone near the keypad can lock it for an hour with five wrong codes. Payment over the network still works during that time.
 - The battery's clock never runs backwards, but a forged time source could push it forward. Time messages carry a code made with the battery's secret for this reason.
 - Whether a lender may limit a vehicle someone lives on is not settled law. Mohar's rules are a floor we chose.
-- The idea of a notice before a cut is not ours. Nevada law already asks lenders for 48 hours' notice and no cut while driving ([NRS 598.9715](https://nevada.public.law/statutes/nrs_598.9715)). Mohar makes the battery enforce it.
+- The idea of a notice before a cut is not ours. For consumer vehicles, Nevada law already asks lenders to wait 30 days, to give 48 hours' notice, and never to cut a vehicle in use ([NRS 598.9715](https://nevada.public.law/statutes/nrs_598.9715)). Its 30 days are stricter than our rental plan. Mohar makes the battery enforce it.
 
 ## Rules we looked at
 
