@@ -5,6 +5,7 @@ if (!room || !key) location.replace("/");
 const G = `/api/rooms/${room}/guardian`, WHAT = { battery: "Battery", pump: "Water pump", meter: "Electricity meter", care: "Oxygen machine" };
 const REASON = { paid: "I have already paid", amount: "The amount is wrong", agreed: "We agreed on more time", broken: "The machine does not work", other: "Something else", fault: "The machine is broken, so I cannot work", seized: "The authorities took my vehicle", ill: "I am ill or injured", family: "A death or an emergency in my family", stolen: "It was stolen, and is back" };
 const AWAY = ["fault", "seized", "ill", "family", "stolen"], n = (d) => `${d} day${d === 1 ? "" : "s"}`;
+$("#reg").href = `/register#room=${room}&key=${key}`;
 const checked = {}; let s, drawn = "";
 const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
 const late = (m) => { const d = Math.floor((s.now - m.creditUntil) / 86400); return d > 0 ? `${d} day${d === 1 ? "" : "s"} unpaid` : `Paid until ${time(m.creditUntil)}`; };

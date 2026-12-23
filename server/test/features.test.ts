@@ -336,3 +336,11 @@ test("stolen: a case with sightings and a paper, no way to stop or to dodge, and
   const a = r.deskJson().appeals[0]!; assert.equal(a.reason, "stolen"); assert.match(a.words, /214/); r.rule(a.id, "user", "Police number seen", 3); assert.equal(p.loan.excused, 3);
   const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
 });
+
+test("the complaints register writes itself: owner, date, late or not, and the lender cannot tidy it", () => {
+  const r = room(), rows = () => r.registerJson().cases, of = (k: string) => rows().filter((c) => c.kind === k); assert.deepEqual(rows(), []);
+  const a = r.appeal(R, "paid"), x = r.claimPaid(IMRAN, "512345678901", 35000); r.appeal(S, "fault", "", 2); r.reportStolen(R, ""); assert.equal(rows().length, 7); assert.equal(rows().every((c) => !c.late), true); assert.equal(of("payment")[0]!.due, x.until); assert.equal(of("theft")[0]!.due, null);
+  r.advance(3 * DAY); assert.equal(of("answer").every((c) => c.late), true); assert.equal(of("decision").some((c) => c.late), false); assert.equal(r.packJson(r.get(R)).waiting.filter((c) => c.late).length, 1);
+  r.answerAppeal(R, "Paid, sorry"); r.rule(a.id, "user", "Receipt seen"); const done = of("answer").find((c) => c.pack === R)!; assert.ok(done.closed); assert.equal(done.late, true, "answered, but late, and it stays late"); assert.equal(of("decision").find((c) => c.pack === R)!.late, false);
+  r.bankAnswer(x.id, true); assert.equal(of("payment")[0]!.outcome, "Arrived and counted"); const p = r.get(R); r.paid(R, p.loan.principal - p.loan.paid, "app", "last"); r.advance(31 * DAY); r.advance(14 * DAY); r.advance(5 * DAY); assert.equal(of("papers")[0]!.late, true, "30 days for the papers"); r.papersGiven(R); assert.ok(of("papers")[0]!.closed);
+});
