@@ -13,12 +13,15 @@ const cold = JSON.parse(readFileSync(new URL("../../examples/cold-store.json", i
 const failed = (r: { rows: { ok: boolean; what: string }[] }) => r.rows.filter((x) => !x.ok).map((x) => x.what);
 
 test("our agent keeps to every built-in profile and to a declared one", async () => {
-  for (const [name, p] of Object.entries({ ...PROFILES, cold })) assert.deepEqual(failed(await conform(p, () => agent.machine())), [], name);
+  for (const [name, p] of Object.entries({ ...PROFILES, cold, slow: { ...cold, onlySlower: true } })) assert.deepEqual(failed(await conform(p, () => agent.machine())), [], name);
 });
 
 test("the test catches firmware that ignores use, obeys anyone, or refuses everything", async () => {
   assert.deepEqual(failed(await conform(cold, () => agent.machine({ careless: true }))).length, 3);
   assert.ok(failed(await conform(cold, obeysAnyone)).length > 12);
+  const slow = { ...cold, onlySlower: true }; assert.ok(failed(await conform(slow, () => agent.machine({ careless: true }))).length >= 3); assert.ok(failed(await conform(slow, obeysAnyone)).length > 12);
+  // Firmware that ignores the promise and stops completely: the same agent, declared as one that may be stopped.
+  const stopsAnyway = () => { const m = agent.machine(); return { ...m, start: (o: any) => m.start({ ...o, profile: cold }) }; }; assert.ok(failed(await conform(slow, stopsAnyway)).some((w) => /may only be slowed/.test(w)));
   const refusesAll = () => ({ start: async () => {}, receive: async () => 1, live: async () => ({ on: true, offAt: null }) });
   assert.ok(failed(await conform(cold, refusesAll)).includes("A proper stop while the machine is idle"));
 });

@@ -59,6 +59,7 @@ export function restrict(o: { pack: string; action: "LIMP" | "SCHEDULE_PAUSE"; f
   const at = daytime(now + profile.notice + HOUR, profile), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
   return decide(o.pack, "lender", o.action, at, [
     { rule: "A machine that may be limited", ok: profile.mayLimit, detail: !profile.mayLimit ? "Someone's health depends on it. No stop command exists for it." : "Yes." },
+    ...(profile.onlySlower ? [{ rule: "Slower, never off", ok: o.action === "LIMP", detail: o.action === "LIMP" ? "The milder limit is allowed." : "This machine may be slowed but never stopped. Its user can keep working." }] : []),
     { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this machine." },
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },

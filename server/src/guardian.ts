@@ -63,6 +63,7 @@ export class Guardian {
       check("It still runs the safety profile it was built with", !!s && s.profile === profileHash(m.profile), !s ? "Unknown." : s.profile === profileHash(m.profile) ? "The machine signed the same one." : "It signed another one.");
       check(`The machine itself says ${gate} days unpaid`, !!s && !s.released && late >= gate, !s ? "Unknown." : s.released ? "It is fully paid." : `It says ${late}.`);
       if (m.plan === "loan" && what === "SCHEDULE_PAUSE") check("The milder limit ran for a week first", !!s && s.limpAt > 0 && now - s.limpAt >= STEP_DOWN, "On a loan it comes first.");
+      if (m.profile.onlySlower) check("Slower, never off", what === "LIMP", what === "LIMP" ? "The milder limit." : "This machine may never be stopped.");
       const until = this.shieldUntil(b, pack);
       check("Nobody asked the guardian for protection", until <= now, until > now ? `Yes: ${Object.keys(b.shields[pack] ?? {}).join(", ")}.` : "No request.");
       b.signed = b.signed.filter((x) => now - x.at < DAY);

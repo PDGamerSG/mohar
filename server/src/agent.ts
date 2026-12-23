@@ -16,7 +16,7 @@ const io = () => new Uint8Array(x.memory.buffer, IO, 1024);
 export const RESULTS = ["accepted", "not a sealed command", "bad seal", "sealed for another pack", "expired", "replayed", "role not allowed",
   "less than 48 hours' notice", "older than the latest payment", "value not allowed", "loan already closed", "wrong code", "keypad locked",
   "emergency unlock already used", "firmware is not newer", "image does not match its seal", "new firmware failed its trial",
-  "this time is already paid for", "second signature missing", "the guardian protects this user", "this machine may never be stopped"] as const;
+  "this time is already paid for", "second signature missing", "the guardian protects this user", "this machine may never be stopped", "this machine may be slowed, never stopped"] as const;
 /** What an agent can guard. Fixed when the machine is built. "custom" is a maker's own machine, with a profile it declared. */
 export const KINDS = ["battery", "pump", "meter", "care", "custom"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -25,6 +25,7 @@ export type Profile = {
   /** The reading that means "working", in tenths: 0.1 km/h, 0.1 litre a second, 0.1 of whatever the maker measures. */
   busyActivity: number;
   busyMa: number; rest: number; /** 0 = never while in use */ restInUse: number; open: number; close: number; notice: number; workdays: boolean; mayLimit: boolean;
+  /** the milder limit is allowed, a full stop is not */ onlySlower: boolean;
 };
 /** As a threshold: the machine has no such sensor. */
 export const BLIND = 0x7fff_ffff;
@@ -32,8 +33,8 @@ export const FAULTS = ["", "The \"working\" reading must be more than zero.", "I
   "While it is still in use, choose \"never\", or a rest of at least 30 minutes.", "A limit may start only between 10:00 and 17:00, when help can be reached.",
   "The notice must be at least 48 hours and at most 30 days.", "A machine that cannot sense use may be limited only on working days, in a window of at most 4 hours.",
   "This machine already lives by other rules."] as const;
-const words = (p: Profile) => [p.busyActivity, p.busyMa, p.rest, p.restInUse, p.open, p.close, p.notice, p.workdays ? 1 : 0, p.mayLimit ? 1 : 0];
-const putProfile = (p: Profile) => new Uint32Array(x.memory.buffer, IO, 9).set(words(p));
+const words = (p: Profile) => [p.busyActivity, p.busyMa, p.rest, p.restInUse, p.open, p.close, p.notice, p.workdays ? 1 : 0, p.mayLimit ? 1 : 0, p.onlySlower ? 1 : 0];
+const putProfile = (p: Profile) => new Uint32Array(x.memory.buffer, IO, 10).set(words(p));
 /** Asks the C code. 0 = the profile is good, otherwise a number in FAULTS. */
 export const profileFault = (p: Profile) => { putProfile(p); return x.profile_fault(); };
 /** Why a planned limit has not started yet, in the machine's own words. */
@@ -87,8 +88,8 @@ export class PackAgent {
   /** The rules this machine lives by, as it holds them, and the hash it signs. */
   profile(): { profile: Profile; hash: string } {
     x.profile(this.slot);
-    const [busyActivity, busyMa, rest, restInUse, open, close, notice, workdays, mayLimit] = new Uint32Array(x.memory.buffer, IO, 9) as unknown as number[];
-    return { profile: { busyActivity: busyActivity!, busyMa: busyMa!, rest: rest!, restInUse: restInUse!, open: open!, close: close!, notice: notice!, workdays: !!workdays, mayLimit: !!mayLimit }, hash: Buffer.from(io().slice(36, 68)).toString("hex") };
+    const [busyActivity, busyMa, rest, restInUse, open, close, notice, workdays, mayLimit, onlySlower] = new Uint32Array(x.memory.buffer, IO, 10) as unknown as number[];
+    return { profile: { busyActivity: busyActivity!, busyMa: busyMa!, rest: rest!, restInUse: restInUse!, open: open!, close: close!, notice: notice!, workdays: !!workdays, mayLimit: !!mayLimit, onlySlower: !!onlySlower }, hash: Buffer.from(io().slice(40, 72)).toString("hex") };
   }
   receive(token: Uint8Array, now: number) {
     const size = Math.min(token.length, 256);
@@ -168,7 +169,7 @@ export function profileHash(p: Profile) {
   const b = Buffer.alloc(38);
   b.write("MHRPRF", 0);
   words(p).slice(0, 7).forEach((v, i) => b.writeUInt32LE(v, 6 + 4 * i));
-  b[34] = p.workdays ? 1 : 0; b[35] = p.mayLimit ? 1 : 0;
+  b[34] = p.workdays ? 1 : 0; b[35] = p.mayLimit ? 1 : 0; b[36] = p.onlySlower ? 1 : 0;
   return createHash("sha512").update(b).digest("hex").slice(0, 64);
 }
 

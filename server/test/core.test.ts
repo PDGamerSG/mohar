@@ -107,7 +107,7 @@ test("the guardian: believes the machine, keeps its own count, and never limits 
   for (const p of packs) p.dispose();
 });
 
-const cold: Profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true };
+const cold: Profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true, onlySlower: false };
 
 test("a declared profile: the C floor holds, and the hash is the same in C and here", () => {
   for (const p of Object.values(PROFILES)) assert.equal(profileFault(p), 0);
