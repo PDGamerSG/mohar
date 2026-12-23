@@ -15,3 +15,4 @@ firmware/esp32/mohar_pack/build/
 firmware/esp32/board_test/src/
 __pycache__/
 firmware/test/minimal_host
+firmware/test/login_test

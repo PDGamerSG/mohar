@@ -603,6 +603,21 @@ export class Room {
     this.dirty = true;
     return { accepted: result === 0, result: RESULTS[result]!, on: this.#power(p), wasMoving: moving, kind: p.kind };
   }
+  // ---- reading the battery over the radio -----------------------------------------------------------------------
+  /** For the driver's own phone, for a week. The phone keeps its key; we sign only the public half. */
+  phonePass(id: string, phoneKey: string) {
+    const p = this.get(id); this.audit.add(this.now, "phone.pass", id, { phone: phoneKey.slice(0, 12), until: this.now + 7 * DAY }); this.dirty = true;
+    return { pass: this.vault.phonePass(this.id, id, Buffer.from(phoneKey, "hex"), this.now + 7 * DAY, p.generations[2]).toString("hex"), battery: p.agent ? p.agent.deviceKey().toString("hex") : null };
+  }
+  #near(id: string) { const p = this.get(id); if (!p.agent) throw new RoomError(409, "This battery has no Mohar agent."); return p.agent; }
+  loginStart(id: string) { return this.#near(id).loginStart(randomBytes(32)).toString("hex"); }
+  login(id: string, hello: Uint8Array) { const r = this.#near(id).login(hello, this.now); return { ok: r.result === 0, result: RESULTS[r.result]!, proof: r.proof?.toString("hex") ?? null }; }
+  /** What anybody in range gets when they ask for live data: numbers from an ordinary battery, and from ours only what the logged-in phone can decrypt. */
+  data(id: string) {
+    const p = this.get(id), n = [this.now, Math.round(p.temp * 10), Math.round(p.soc), Math.round(p.speed * 10), this.#power(p) ? 1 : 0, p.charging ? 1 : 0, p.agent?.view().usedMah ?? 0, p.agent?.view().logSeq ?? 0];
+    if (p.kind === "legacy") return { open: { temperature: n[1]! / 10, charge: n[2], speed: n[3]! / 10, power: !!n[4] }, sealed: null };
+    return { open: null, sealed: this.#near(id).read(n, this.now)?.toString("hex") ?? null };
+  }
   #power(p: Pack) { return p.kind === "legacy" ? p.legacyOn : !!this.view(p)?.on; }
   #watch() {
     for (const c of findCampaigns(this.attempts, this.now - 600)) {
