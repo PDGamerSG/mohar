@@ -86,7 +86,7 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td><code>GET /api/passport/:room/:pack</code></td><td>Signed battery record, open to all</td></tr>
 <tr><td><code>GET /api/rooms/:room/evidence/:pack</code></td><td>Evidence file</td></tr>
 <tr><td><code>GET /api/v1/machines</code>, <code>POST /api/v1/machines/:id/limit</code>, <code>GET /api/v1/events</code></td><td>Public API with a test key</td></tr>
-<tr><td><code>GET</code> and <code>POST /api/v1/loans</code>, <code>POST /api/v1/loans/:id/payments</code></td><td>The loan book: loans and due dates, one by one or as a list, with a reason for each bad line</td></tr>
+<tr><td><code>GET</code> and <code>POST /api/v1/loans</code>, <code>POST /api/v1/loans/:id/payments</code></td><td>The loan book: loans and due dates, one by one or as a list, with a reason for each bad line. Late loans are grouped by days (1 to 30, 31 to 60, 61 to 90, more than 90)</td></tr>
 <tr><td><code>GET /api/things</code>, <code>/mcp/:id</code></td><td>The things and their charters, and the address for your own AI assistant</td></tr>
 <tr><td><code>POST /api/rooms/:room/machines</code></td><td>Declare a new machine type</td></tr>
 <tr><td><code>GET /api/selftest</code></td><td>Attacks the agent and reports the result</td></tr></table>
@@ -97,7 +97,7 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td>Genuine commands, native C tests</td><td>1,200 sent, 1,200 accepted</td></tr>
 <tr><td>Hostile orders to a charter, native C tests</td><td>4,000 sent, 0 obeyed. 1,000 of 1,000 proper ones obeyed</td></tr>
 <tr><td>Random simulated rides with a stop due</td><td>2,000 rides, 0 cuts while moving</td></tr>
-<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>106 of 106 passed</td></tr>
+<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>107 of 107 passed</td></tr>
 </table>
 <p>We wrote these software tests ourselves. They are not a safety certificate.</p>
 <h2>What is real and what is simulated</h2>

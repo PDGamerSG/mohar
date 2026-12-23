@@ -169,7 +169,8 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A loan in the book gives no power over a machine. To connect one, the machine proves itself, the driver agrees, and a second person says yes. The machine then starts with a clean clock: days that were late before do not count against the driver.
 - Sending a list again can only help the driver: the total, the instalment and the payments made cannot get worse, and a due date cannot move earlier. A column we do not know, such as a phone number, is not read and not kept.
 - Payments the lender took elsewhere are reported with a reference. The same reference counts once.
-- `npm test` loads a list of 1,000 invented loans with 12 wrong lines, and checks the reason for each.
+- Late loans are grouped by days, as lenders report them: 1 to 30, 31 to 60, 61 to 90, and more than 90. Each group shows its loans, the overdue money, and everything still to pay on them. The list of a group can be downloaded and put next to the lender's own sheet. A group stops no machine, and it does not replace the lender's official classification.
+- `npm test` works out the groups a second time from the list itself, with separate code, and compares every total. It also loads a list of 1,000 invented loans with 12 wrong lines, and checks the reason for each.
 
 **For other software** (`/developers`, `/api/v1`)
 

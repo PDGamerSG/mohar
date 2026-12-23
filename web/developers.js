@@ -10,7 +10,7 @@ const CALLS = [
   ["Take it back", "DELETE", "/api/v1/machines/DL-ER-0412/limit", null, "Lifting a limit is always allowed."],
   ["Send your loans", "POST", "/api/v1/loans", { loans: [{ loan: "L-1", machine: "UP-ER-77001", driver: "Asha Kumar", total: 7200000, instalment: 450000, every: "month", firstDue: "2026-12-05", paid: 0 }, { loan: "L-2", machine: "DL-ER-0412", driver: "Bilal Khan", total: 7200000, instalment: 450000, every: "month", firstDue: "31/02/2026", paid: 0 }] }, "The first loan goes in. The second comes back with both reasons. Money is in paise. A list from a spreadsheet works too, with Content-Type: text/csv and amounts in rupees."],
   ["Report a payment", "POST", "/api/v1/loans/L-1/payments", { amount: 450000, reference: "UTR-1001" }, "Send the loans first. The same reference counts once, so you can safely send it again. If the machine is connected, the driver gets the days at once."],
-  ["Who is late", "GET", "/api/v1/loans?late=1", null, "Late by your own due dates, the longest first. Leave out the question mark to read the whole book, page by page."],
+  ["Who is late", "GET", "/api/v1/loans?late=1", null, "Late by your own due dates, the longest first. The totals come in groups by days. For one group, ask for ?late=1-30, 31-60, 61-90 or over-90. Leave out the question mark to read the whole book, page by page."],
   ["Follow what happens", "GET", "/api/v1/events?after=0", null, "The page is signed. Your browser checks the signature when you press Send."],
 ];
 const curl = (m, p, b) => `curl ${m === "GET" ? "" : `-X ${m} `}"${location.origin}${p}" \\\n  -H "Authorization: Bearer ${key}"${b ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(b)}'` : ""}`;
