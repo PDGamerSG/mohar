@@ -171,3 +171,12 @@ test("battery makers: every command is described, and a copy cannot prove it is 
   const list = (await call("/api/commands")).json; assert.equal(list.length, 10); assert.ok(list.every((c: any) => c.name && c.signers && c.does));
   const t = (await call("/api/selftest")).json; assert.equal(t.passed, true); assert.deepEqual(t.identity, { copies: 100, believed: 0 });
 });
+
+test("the agent's phone and a receipt anybody can check; a changed one is caught", async () => {
+  const made = (await call("/api/rooms", { body: {} })).json, base = `/api/rooms/${made.room}`, id = "DL-ER-0412", key = (await call(`${base}/packs/${id}/collector-link`, { key: made.consoleKey, body: {} })).json.key, agent = (p = "", b?: unknown) => call(`${base}/collector${p}`, { key, ...(b !== undefined && { body: b }) });
+  assert.equal((await call(`${base}/collector`, { key: made.consoleKey })).status, 403); assert.equal((await call(`${base}/packs/${id}/pause`, { key, body: {} })).status, 403);
+  const r = (await agent("/cash", { id: "4f0f7a52-6d2b-4d43-9d2e-0d8a6a1b2c3d", pack: id, rupees: 700 })).json; assert.equal(r.days, 2);
+  const [, d, sig] = /#d=([\w-]+)&s=([\w-]+)/.exec(r.paper)!, text = Buffer.from(d!, "base64url").toString(), reg = (await call(`${base}/public`)).json.registryKey, k = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(reg, "hex")]), format: "der", type: "spki" });
+  const good = (t: string) => verify(null, Buffer.from(`MOHAR-PAPER:${t}`), k, Buffer.from(sig!, "base64url")); assert.equal(good(text), true); assert.equal(good(text.replace("70000", "10000")), false); assert.equal(JSON.parse(text).amount, 70000);
+  assert.equal((await agent()).json.held, 70000); assert.equal((await call(`${base}/cash-settled`, { key: made.consoleKey, body: { agent: "A-7" } })).json.amount, 70000);
+});

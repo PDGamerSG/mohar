@@ -31,6 +31,7 @@ export type Loan = {
   promise: { amount: number; until: number; madeAt: number } | null;
   lastPromiseAt: number | null; promisesBroken: number;
   /** days that did not count, because the user could not work. The contract ends that much later */ excused?: number;
+  /** paid, but less than a day's rent so far. It counts towards the next day */ carry?: number;
 };
 /** Fleet-wide brakes, so one stolen login or one bad script cannot stop a city. */
 export type Fleet = { size: number; limitedToday: number; frozen: boolean };
@@ -94,11 +95,11 @@ export const cancel = (pack: string, why: string) => decide(pack, "lender", "CAN
 
 /** A captured payment buys whole days. The last instalment also ends lender control. */
 export function payment(o: { pack: string; loan: Loan; amount: number }): (Decision | Refusal)[] {
-  const days = Math.min(31, Math.floor(o.amount / o.loan.dailyRent));
+  const carry = o.loan.carry ?? 0, days = Math.min(31, Math.floor((o.amount + carry) / o.loan.dailyRent));
   const done = o.loan.paid >= o.loan.principal, out: (Decision | Refusal)[] = [];
   // A last instalment smaller than a day's rent buys no day, and needs none: it ends the contract.
   if (days || !done) out.push(decide(o.pack, "payments", "ADD_CREDIT", days * DAY, [
-    { rule: "Pays for at least one day", ok: days >= 1, detail: `₹${o.amount / 100} at ₹${o.loan.dailyRent / 100} a day is ${days} day(s).` },
+    { rule: "Pays for at least one day", ok: days >= 1, detail: `₹${o.amount / 100}${carry ? ` and ₹${carry / 100} from before` : ""} at ₹${o.loan.dailyRent / 100} a day is ${days} day(s).` },
   ]));
   if (done) out.push(release(o.pack, o.loan));
   return out;

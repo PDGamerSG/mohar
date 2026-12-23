@@ -294,3 +294,20 @@ test("a flood protects a whole area at once; a payment outage stops limits but n
   q.advance(DAY); q.advance(HOUR); assert.equal(q.restrict(R, "NO_CHARGE").ok, true); assert.throws(() => q.protectArea("Atlantis", "flood", 1), /No machine there/);
   const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
 });
+
+test("cash: the driver is credited at the receipt, part payments add up, and a repeated receipt counts once", () => {
+  const r = room(), p = r.get(R), paid = p.loan.paid, one = r.takeCash({ id: "c1", pack: R, amount: 20000 }); assert.equal(one.days, 0); assert.equal(p.loan.carry, 20000, "200 rupees buy no day yet, and are not lost");
+  const two = r.takeCash({ id: "c2", pack: R, amount: 20000 }); assert.equal(two.days, 1); assert.equal(p.loan.carry, 5000); assert.equal(r.takeCash({ id: "c2", pack: R, amount: 20000 }).again, true); assert.equal(p.loan.paid, paid + 40000);
+  assert.ok(r.view(p)!.creditUntil > r.now); assert.equal(r.stateJson().cash.held, 40000); assert.equal(r.settleCash("A-7").amount, 40000); assert.throws(() => r.settleCash("A-7"), /holds no cash/);
+  assert.ok(r.notices.some((n) => n.what === "cash" && /400|200/.test(n.en))); assert.throws(() => r.takeCash({ id: "c3", pack: R, amount: 90_00_000 }), /left to pay/);
+});
+
+test("an agent's visit is announced a day ahead with a code, never at the door of somebody the guardian protects", () => {
+  const r = room(), v = r.planVisit(R), h = ((v.from + 19800) % DAY) / HOUR; assert.equal(h, 8); assert.equal((v.until - v.from) / HOUR, 11); assert.ok(v.from - r.now >= 8 * HOUR); assert.match(r.notices.at(-1)!.en, new RegExp(`right code is ${v.code}`)); assert.equal(r.planVisit(R), v);
+  r.appeal(R, "ill", ""); assert.equal(r.collectJson().list.find((c) => c.pack === R)!.leave, true); assert.equal(r.collectJson().list.some((c) => c.pack === "OXY-0301"), false, "nobody collects at a sickbed");
+});
+
+test("papers: a closing certificate only when all is paid, a record with facts, and the papers still owed", () => {
+  const r = room(), p = r.get(R); assert.throws(() => r.closing(R), /not fully paid/); const rec = JSON.parse(Buffer.from(r.record(R).split("d=")[1]!.split("&")[0]!, "base64url").toString()); assert.equal(rec.kind, "record"); assert.equal(rec.until - rec.issued, 30 * DAY);
+  r.paid(R, p.loan.principal - p.loan.paid, "app", "last"); assert.equal(r.view(p)!.released, true); assert.match(r.closing(R), /^\/paper#d=/); assert.ok(r.packJson(p).closedAt); r.papersGiven(R); assert.ok(r.packJson(p).papersAt); assert.throws(() => r.takeCash({ id: "z", pack: R, amount: 100 }), /fully paid/);
+});
