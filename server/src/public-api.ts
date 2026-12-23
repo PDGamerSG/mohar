@@ -43,6 +43,7 @@ export function publicApi(o: { vault: Vault; open: (room: string) => Promise<Roo
     const x = r.restrict(id, ({ stop: "SCHEDULE_PAUSE", reduce: "LIMP", block_charging: "NO_CHARGE" } as const)[b.data.type]);
     return done(c, x, machine(r, id));
   });
+  api.get("/cases", async (c) => c.json((await room(c)).registerJson()));
   api.delete("/machines/:id/limit", async (c) => { const r = await room(c), id = c.req.param("id"), x = r.lift(id, "Lifted over the API."); return done(c, x, machine(r, id)); });
   // A feed to read, not a webhook: the server never calls an address somebody typed in. Each page is signed, so it can be stored as proof.
   api.get("/events", async (c) => {

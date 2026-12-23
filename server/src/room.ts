@@ -9,6 +9,7 @@ import { CANNOT_WORK, newBook, RULING, type Appeal, type Book, type Guardian, ty
 import type { Proof } from "./link.ts";
 import type { readSms } from "./sms.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
+import { CASES, register } from "./cases.ts";
 import { bankSaid, claimed, dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, SMS, status, visiting, warning, type Lang } from "./words.ts";
 import type { Vault } from "./vault.ts";
 
@@ -43,7 +44,7 @@ export type Cash = { id: string; no: string; pack: string; agent: string; amount
 /** Money that left the user's bank and has not reached us. until = the day by which the bank should have answered. */
 export type Stuck = { id: string; pack: string; ref: string; amount: number; at: number; until: number; protects: boolean; state: "waiting" | "arrived" | "returned" | "silent"; endedAt: number | null };
 /** RBI, 20 September 2019: an unconfirmed payment to a merchant is settled within five days. */
-export const BANK_DAYS = 5;
+export const BANK_DAYS = CASES.payment.days;
 /** A stolen machine: one case for the driver, the police, the insurer and the lender. backAt = when it was found. */
 export type Theft = { id: string; no: string; pack: string; at: number; words: string; fir: string | null; place: [number, number]; placeAt: number; seen: { at: number; station: string }[]; backAt: number | null };
 /** A battery somebody wants to finance. No money moves before all four proofs are there and a second person agreed. */
@@ -656,6 +657,12 @@ export class Room {
     this.audit.add(this.now, "theft.file", id, { no: x.no });
     return this.#paper({ kind: "theft", no: x.no, pack: id, user: p.driver, area: p.area, at: x.at, words: x.words.slice(0, 200), fir: x.fir, alarm: this.view(p)?.tamperedAt || null, place: x.place.map((n) => n.toFixed(4)).join(", "), placeAt: x.placeAt, seen: x.seen.slice(-5), backAt: x.backAt, issued: this.now });
   }
+
+  registerJson() { return { now: this.now, cases: this.#cases() }; }
+  #cases(pack?: string) {
+    const mine = <T extends { pack: string }>(l: T[]) => (pack ? l.filter((x) => x.pack === pack) : l);
+    return register({ now: this.now, appeals: mine(this.book.appeals), stuck: mine(this.stuck), thefts: mine(this.thefts), machines: pack ? [this.get(pack)] : this.packs.values(), number: (k) => sha256(`${this.id}/${k}`).slice(0, 8).toUpperCase() });
+  }
   settleCash(agent: string) {
     const open = this.cash.filter((c) => c.agent === agent && !c.settledAt), sum = open.reduce((n, c) => n + c.amount, 0); if (!open.length) throw new RoomError(409, "This agent holds no cash.");
     for (const c of open) c.settledAt = this.now;
@@ -952,7 +959,7 @@ export class Room {
     const at = place === "exact" ? [p.lat, p.lng] : place === "rough" ? [Math.round(p.lat * 100) / 100, Math.round(p.lng * 100) / 100] : [lat, lng];
     return {
       id: p.id, kind: p.kind, machine: p.machine, custom: p.custom, profile: profileOf(p), waits: v ? WAITS[v.waits] : "", protectedFor: Object.entries(this.book.shields[p.id] ?? {}).filter(([, t]) => t > this.now).map(([w]) => (w === "dispute" ? "appeal" : w)), driver: p.driver, lang: p.lang, area: p.area, place, lat: at[0], lng: at[1], soc: Math.round(p.soc), temp: Math.round(p.temp), charging: p.charging, overheat: p.overheat, compensation: p.compensation, consents: p.consents, speed: this.#power(p) ? Math.round(p.speed) : 0, mode: p.mode,
-      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, visit: p.visit && p.visit.until > this.now ? p.visit : null, closedAt: p.closedAt ?? null, papersAt: p.papersAt ?? null, asked: this.book.asks.some((a) => a.pack === p.id), stuck: this.stuck.findLast((x) => x.pack === p.id) ?? null, theft, loan: p.loan, pending: p.pending,
+      online: p.online, reachable: p.reachable, sensorsOk: p.sensorsOk, on: this.#power(p), strandedAt: p.strandedAt, removed: p.removed, appeal: this.book.appeals.findLast((a) => a.pack === p.id) ?? null, visit: p.visit && p.visit.until > this.now ? p.visit : null, closedAt: p.closedAt ?? null, papersAt: p.papersAt ?? null, asked: this.book.asks.some((a) => a.pack === p.id), stuck: this.stuck.findLast((x) => x.pack === p.id) ?? null, theft, waiting: this.#cases(p.id).filter((c) => !c.closed), loan: p.loan, pending: p.pending,
       due: v && !v.released && v.creditUntil < this.now ? due(p.loan, v.creditUntil, this.now) : 0, logOk: p.logOk, agent: v, keyGenerations: p.generations,
     };
   }

@@ -134,6 +134,13 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A report switches nothing off and blocks no limit, so a false one can neither harm a driver nor dodge a payment. When the battery is back, the guardian decides whether the days without it count.
 - It does not promise recovery. A thief who never visits a station and blocks the network is not seen.
 
+**Complaints register** (`/register`)
+
+- Appeals, repairs, stuck payments, thefts and papers still owed, in one list with an owner, a date and the result. The lender and the guardian open the same list with their own keys, and drivers see their own cases in the app.
+- Nobody types into it. It is read from what happened, so a late answer stays late. It can be downloaded for an auditor.
+- Two deadlines come from RBI and name the circular: five days for a stuck payment, 30 days for the papers after the last instalment. The other deadlines are our own.
+- A new kind of case is one line in `server/src/cases.ts` and one line that reads it.
+
 **Financing day** (`/finance`)
 
 - No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that is financed already is refused.
