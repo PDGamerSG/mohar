@@ -49,6 +49,14 @@ export const cashTaken = (lang: Lang, o: { amount: number; no: string; agent: st
   ? `एजेंट ${o.agent} ने आपसे ${rs(o.amount)} रुपये नकद लिए। रसीद ${o.no}। ${o.days} दिन जुड़ गए। रक़म गलत हो तो ऐप में अपील करें।`
   : `Agent ${o.agent} took ${rs(o.amount)} rupees in cash from you. Receipt ${o.no}. ${o.days} day(s) were added. If the amount is wrong, appeal in the app.`;
 
+/** Money left the user's bank and we do not see it yet. */
+export const claimed = (lang: Lang, o: { amount: number; ref: string; until: number; protects: boolean }) => lang === "hi"
+  ? `${rs(o.amount)} रुपये बैंक में खोजे जा रहे हैं, नंबर ${o.ref}। ${o.protects ? `${clock(lang, o.until)} तक कोई रोक नहीं लगेगी। दोबारा पैसे न दें।` : "पिछला नंबर बैंक में नहीं मिला था या यह महीने में तीसरी बार है, इसलिए रोक लग सकती है। ज़रूरत हो तो अपील करें।"}`
+  : `We are looking for ${rs(o.amount)} rupees at the bank, reference ${o.ref}. ${o.protects ? `No limit can start before ${clock(lang, o.until)}. Do not pay twice.` : "An earlier reference was never found, or this is the third in a month, so a limit can still start. Appeal if you need to."}`;
+export const bankSaid = (lang: Lang, o: { amount: number; ref: string; state: string }) => lang === "hi"
+  ? `${rs(o.amount)} रुपये, नंबर ${o.ref}: ${o.state === "arrived" ? "पैसे मिल गए और जोड़ दिए गए।" : o.state === "returned" ? "बैंक ने पैसे आपके खाते में लौटा दिए। अपना खाता देखें और फिर से भुगतान करें।" : "बैंक ने पाँच दिन में जवाब नहीं दिया। अपने बैंक में शिकायत करें। पैसे बाद में मिले तो भी जुड़ेंगे।"}`
+  : `${rs(o.amount)} rupees, reference ${o.ref}: ${o.state === "arrived" ? "the money arrived and was counted." : o.state === "returned" ? "the bank sent the money back to your account. Check it, then pay again." : "the bank did not answer in five days. Complain to your bank. If the money comes later, it still counts."}`;
+
 export const promised = (lang: Lang, o: { amount: number; until: number }) => {
   const day = new Date(o.until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });
   return lang === "hi" ? `आपने ${day} तक ${rs(o.amount)} रुपये देने का वादा किया है। तब तक कोई नई रोक नहीं लगेगी।` : `You promised to pay ${rs(o.amount)} rupees by ${day}. No new limit will be set before then.`;
@@ -111,10 +119,11 @@ export const SMS = {
   who: (l: Lang, v: { agent: string; code: string; from: number } | null) => (v ? (l === "hi" ? `एजेंट ${v.agent}, ${day(l, v.from)} से। सही कोड ${v.code}. गलत कोड: पैसे न दें।` : `Agent ${v.agent}, from ${day(l, v.from)}. Right code ${v.code}. Wrong code: pay nothing.`) : l === "hi" ? "कोई एजेंट नहीं आ रहा। किसी को पैसे न दें।" : "No agent is coming. Pay nobody at the door."),
   asked: (l: Lang) => (l === "hi" ? "रक्षक को भेज दिया। फ़ैसले तक कोई नहीं रोकेगा।" : "Sent to the guardian. Nobody can stop it until they decide."),
   noted: (l: Lang) => (l === "hi" ? "रक्षक को भेज दिया। पिछली अपील नामंज़ूर थी, रोक लग सकती है।" : "Sent to the guardian. You lost one lately, so a limit can still start."),
+  sentHow: (l: Lang) => (l === "hi" ? "ऐसे लिखें: SENT, बैंक का 12 अंक का नंबर, रुपये।" : "Write SENT, the bank's 12-digit reference, then the rupees."),
   later: (l: Lang, ok: boolean) => (ok ? (l === "hi" ? "ठीक है। उस दिन तक नई रोक नहीं।" : "Agreed. No new limit before that day.") : l === "hi" ? "यह तारीख़ नहीं चलेगी। ऐसे लिखें: LATER 25 700" : "That date does not work. Write: LATER 25 700"),
   unlock: (l: Lang, ok: boolean) => (ok ? (l === "hi" ? "4 घंटे के लिए चालू।" : "On for 4 hours.") : l === "hi" ? "इस महीने इस्तेमाल हो चुका।" : "Already used this month."),
   cannotPay: (l: Lang, why: string) => (l === "hi" ? `भुगतान नहीं हुआ। ${why}` : `Not paid. ${why}`),
-  help: (l: Lang) => (l === "hi" ? "BAL बाकी, PAY 1 भरो, CODE कोड, WHO कौन, WRONG गलत, BROKEN खराब, ILL 3 बीमार, LATER 25 700, UNLOCK" : "BAL, PAY 1, CODE, WHO, WRONG, BROKEN, ILL 3, LATER 25 700, UNLOCK"),
+  help: (l: Lang) => (l === "hi" ? "BAL बाकी, PAY 1 भरो, CODE कोड, WHO कौन, WRONG गलत, SENT पैसे कटे, BROKEN खराब, ILL 3 बीमार, LATER 25 700, UNLOCK" : "BAL, PAY 1, CODE, WHO, WRONG, SENT, BROKEN, ILL 3, LATER 25 700, UNLOCK"),
 };
 export const medical = (lang: Lang, until: number) => {
   const d = until === FOREVER ? "" : new Date(until * 1000).toLocaleDateString(lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", numberingSystem: "latn" });

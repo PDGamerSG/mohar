@@ -17,7 +17,7 @@ import { selfTest } from "./selftest.ts";
 import { COMMANDS, fleetCap, liveRules } from "./policy.ts";
 import { readSms, smsParts } from "./sms.ts";
 import type { Store } from "./store.ts";
-import { SMS } from "./words.ts";
+import { claimed, SMS } from "./words.ts";
 import type { Vault } from "./vault.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
@@ -192,6 +192,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post("/api/rooms/:room/freeze", async (c) => { const r = await consoleRoom(c), b = await body(c, z.object({ on: z.boolean(), why: z.string().trim().max(200).default("") })); return c.json(r.freeze(b.on, b.why)); });
   app.post("/api/rooms/:room/rollout", async (c) => { const r = await consoleRoom(c); return c.json(r.startRollout((await body(c, z.object({ kind: z.enum(["good", "crashes", "tampered"]) }))).kind)); });
   app.post("/api/rooms/:room/cash-settled", async (c) => { const r = await consoleRoom(c); return c.json(r.settleCash((await body(c, z.object({ agent: z.string().max(12) }))).agent)); });
+  // Plays the payment provider's answer about money that is stuck. In real use this comes from the provider, not from a button.
+  app.post("/api/rooms/:room/bank/:id", async (c) => { const r = await consoleRoom(c), x = r.bankAnswer(c.req.param("id"), (await body(c, z.object({ arrived: z.boolean() }))).arrived); await r.save(db); return c.json(x); });
   app.post("/api/rooms/:room/drill", async (c) => { const r = await consoleRoom(c); limit(`drill:${r.id}`, 6, 60_000); return c.json(r.drill()); });
   app.post("/api/rooms/:room/company-gone", async (c) => c.json((await consoleRoom(c)).companyGone()));
   // ---- a maker's own machine: a safety profile, checked by the same C code that later enforces it ----
@@ -327,6 +329,10 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       if (bad) throw new HTTPException(409, { message: `${bad.rule}. ${bad.detail} Use those first.` });
     }
     return c.json(await payments.create({ room: room.id, pack, amount: Math.min(left, b.days * loan.dailyRent), channel: b.channel }));
+  });
+  app.post(`${D}/stuck`, async (c) => {
+    const { room, pack } = await driverRoom(c), b = await body(c, z.object({ ref: z.string().trim().regex(/^\d{12}$/, "the bank's reference has 12 digits"), rupees: z.number().int().min(1).max(100_000) })), x = room.claimPaid(pack, b.ref, b.rupees * 100);
+    return c.json({ ...x, text: claimed(room.get(pack).lang, x), en: claimed("en", x) });
   });
   // One text message. A payment by text stands in for UPI 123PAY, which lets a simple phone pay by calling a number.
   app.post(`${D}/sms`, async (c) => {
