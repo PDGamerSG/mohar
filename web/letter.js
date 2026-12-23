@@ -1,6 +1,6 @@
 // "What you see" and "what an AI reads". Finds named kinds of hidden text in a message, a page or a file. It runs in the browser
 // and in tests, and it never builds a page out of the letter, so nothing in the letter can run or load.
-// It cannot tell an order from a wish. An order written in plain sight is not found, and most real ones are written like that.
+// It cannot tell an order from a wish. An order written in plain sight is not found, and that is the most common kind.
 
 /** Scripts whose ordinary spelling uses invisible joiners. In them, one joiner after a letter is normal writing. */
 const JOINS = /[\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Mongolian}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}]/u;

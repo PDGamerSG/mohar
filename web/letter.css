@@ -1,0 +1,6 @@
+.lede { max-width: 66ch; font-size: 18px; margin: 0 0 14px; }
+.drop { padding: 14px; text-align: left; } .drop span { font-weight: 600; } textarea { display: block; width: 100%; font: inherit; padding: 10px; border: 1px solid var(--soft); border-radius: 4px; margin: 8px 0 0; resize: vertical; } textarea:focus-visible { outline: 3px solid #3b6fd4; outline-offset: 1px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: stretch; } .pair.plain { gap: 0 32px; } .pair h3 { margin: 0 0 4px; font-size: 17px; } .pair ul { margin: 0 0 12px; padding-left: 20px; }
+.paper { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto; font-size: 17px; padding-bottom: 6px; } mark { background: #ffe08a; color: var(--ink); padding: 1px 4px; border-radius: 2px; } #finds q { font-weight: 600; }
+.acts { list-style: none; margin: 14px 0 0; padding: 0; } .acts:empty { display: none; } .acts li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 24px; padding: 14px 0; border-top: 1px solid var(--line); align-items: start; } .acts p { margin: 0 0 4px; } .acts .stamp { font-size: 20px; padding: 4px 12px 3px; margin: 0 0 8px; } .stamp.bad { color: var(--bad); }
+@media (max-width: 760px) { .pair, .acts li { grid-template-columns: minmax(0, 1fr); } }

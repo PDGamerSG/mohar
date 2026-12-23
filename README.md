@@ -160,6 +160,12 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - What it does not do: it never says that a network is safe, it cannot recognise a fake Wi-Fi with certainty, and it does not test whether guests are kept apart, because that would mean touching other people's devices. It was run on a Mac. The Linux and Windows parts are written but have not been tried on such a computer.
 - We checked the reader against first messages of a real Chrome, over TLS and HTTP/3. We have not yet tried a recording from a real phone.
 
+**What your AI reads that you do not see** (`/letter`)
+
+- Paste a message or drop a page. It shows what you see beside what an assistant may read, and marks invisible characters, comments, see-through, tiny or white text, turned reading order, links that lead elsewhere and pictures that report back. Nothing is uploaded, and nothing in the letter can run or load.
+- Ordinary Hindi, Bengali, Malayalam, Kannada, Persian and emoji use invisible joiners too. Tests make sure they raise no alarm.
+- **It does not find an order written in plain sight.** In [a study of real web pages](https://unit42.paloaltonetworks.com/ai-agent-prompt-injection/) from March 2026 that was the largest group, at 37.8%. So the page goes on: the assistant believes everything, and the exit check, the door's own code and a person still stand in the way.
+
 **Complaints register** (`/register`)
 
 - Appeals, repairs, stuck payments, thefts and papers still owed, in one list with an owner, a date and the result. The lender and the guardian open the same list with their own keys, and drivers see their own cases in the app.
