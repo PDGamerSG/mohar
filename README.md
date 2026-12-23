@@ -72,6 +72,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 - Fill in a form, and see in plain words when your machine may be stopped. The real C code says at once if a rule is too harsh.
 - Test firmware against the declared rules. The test treats firmware as a closed box: up to 18 checks on who sent the stop, whether it is fair and whether it is safe now. Two faulty examples are included, and they fail.
+- Makers start with [docs/MAKERS.md](docs/MAKERS.md) and a small example host in C.
 - Test your own firmware on your own computer. Nothing is uploaded: `npm run conform -- examples/cold-store.json -- ./my-firmware`. The protocol is three questions in JSON lines, described at the top of `scripts/conform.mjs`.
 - A pass is a self-test report, not a certificate. It can be saved as one readable page.
 
