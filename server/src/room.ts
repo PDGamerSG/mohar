@@ -56,7 +56,7 @@ export class Room {
   audit = new AuditLog();
   #lastMinute = 0;
   readonly id: string; readonly trust: Trust; readonly vault: Vault; readonly guardian: Guardian; readonly graph: Graph; link: Link | null = null;
-  book: Book = newBook(); gone = false;
+  book: Book = newBook(); gone = false; visits: string[] = [];
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
     this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
@@ -464,6 +464,27 @@ export class Room {
     if (r.ok) p.removed = false;
     return r;
   }
+  // ---- the technician's phone ----------------------------------------------------------------------------------
+  /** Work that needs somebody next to the machine. No debt and no exact place: a technician needs neither. */
+  workJson() {
+    const jobs: { pack: string; what: "carry" | "removed" | "hot" | "sensor" | "log"; machine: Kind; title: string | null; user: string; area: string; on: boolean; tokens: string[] }[] = [];
+    for (const p of this.packs.values()) {
+      const v = p.agent && this.view(p); if (!v) continue;
+      const what = v.tamperedAt ? "removed" : p.pending.length && !p.online ? "carry" : v.hotAt ? "hot" : !p.sensorsOk ? "sensor" : !p.logOk ? "log" : null;
+      if (what) jobs.push({ pack: p.id, what, machine: p.machine, title: p.custom?.title ?? null, user: p.driver, area: p.area, on: v.on, tokens: p.online ? [] : p.pending.map((t) => t.token) });
+    }
+    return { now: this.now, jobs };
+  }
+  /** A visit written down on a phone, perhaps without network. The same visit sent twice counts once. */
+  visit(o: { id: string; pack: string; inspected: boolean; note: string; at: number }) {
+    const p = this.get(o.pack);
+    if (this.visits.includes(o.id)) return { ok: true, again: true, cleared: false };
+    this.visits.push(o.id); if (this.visits.length > 500) this.visits.shift();
+    this.audit.add(this.now, "technician.visit", o.pack, { inspected: o.inspected, note: o.note, writtenAt: o.at });
+    const cleared = o.inspected && !!this.view(p)?.tamperedAt && this.clearTamper(o.pack, true).ok;
+    this.dirty = true;
+    return { ok: true, again: false, cleared };
+  }
   /** Replaces a leaked issuer key on every pack in the fleet. */
   rotateKey(role: "payments" | "lender" | "service") {
     const slot = ROLES.indexOf(role), results: Record<string, string> = {};
@@ -729,7 +750,7 @@ export class Room {
     if (!this.dirty) return;
     this.dirty = false;
     const snap = JSON.stringify({
-      layout: LAYOUT, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
+      layout: LAYOUT, visits: this.visits, book: this.book, gone: this.gone, now: this.now, speed: this.speed, seed: this.seed, attempts: this.attempts.slice(-500), notices: this.notices, alerts: this.alerts, restores: this.restores,
       limits: this.limits, frozen: this.frozen, rollout: this.rollout,
       packs: [...this.packs.values()].map(({ agent, ...d }) => ({ ...d, flash: agent?.save() ?? null })),
     });
@@ -743,7 +764,7 @@ export class Room {
     if (!row) return null;
     const s = JSON.parse(row.snapshot), r = new Room(id, trust, s.now);
     if (s.layout !== LAYOUT) return null; // saved by an older version with another battery layout
-    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, dirty: false });
+    Object.assign(r, { speed: s.speed, seed: s.seed, attempts: s.attempts, notices: s.notices, alerts: s.alerts, restores: s.restores, limits: s.limits, frozen: s.frozen, rollout: s.rollout, book: { ...newBook(), ...s.book }, gone: s.gone, visits: s.visits ?? [], dirty: false });
     for (const { flash, ...d } of s.packs) r.packs.set(d.id, { ...d, agent: flash ? new PackAgent().load(flash) : null });
     r.audit = await AuditLog.load(db, id);
     return r;

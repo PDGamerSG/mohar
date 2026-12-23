@@ -37,6 +37,8 @@ function decide(pack: string, role: Role, action: Action, value: number, checks:
 
 export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // unpaid time after which the machine starts the milder limit by itself. It never stops by itself
 export const GATES = { rental: { LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
+/** The numbers the simulator compares a draft rule with. */
+export const liveRules = () => ({ daysLate: GATES.rental.SCHEDULE_PAUSE, noticeHours: PROFILES.battery.notice / HOUR });
 export const daysOverdue = (creditUntil: number, now: number) => Math.max(0, Math.floor((now - creditUntil) / DAY));
 
 const STEP_DOWN = 7 * DAY;
