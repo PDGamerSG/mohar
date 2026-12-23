@@ -55,6 +55,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Accepts new firmware only if it is sealed, unchanged and newer. It installs while parked, and undoes itself if the new version does not report healthy in ten minutes.
 - Raises an alarm at 60 °C or a 10 °C rise in a minute, and refuses charging. It does not cut the ride. The battery's own protection circuit stays in charge of the cells.
 - Keeps a chained log and signs it with a key made on the battery. A copied label cannot sign.
+- Gives live data only after a login. The phone shows a signed pass and proves it holds the key. The battery proves itself in the same step, and encrypts the answer for that phone (`firmware/src/mohar_login.c`). The parts are standard, from Monocypher. The exchange is our own and no outside expert has reviewed it.
 
 **The same agent on other machines**
 
@@ -188,7 +189,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests | 80 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 79 pass and one is skipped |
+| Server tests | 81 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 80 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
@@ -208,7 +209,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 
 ## Rules we looked at
 
-- **AIS-156 Amendment 5**, dated 18 August 2026, adds clause 6.12: seven tests for any wireless link to a battery controller in an L-category vehicle ([text on ARAI's site](https://hmr.araiindia.com/storage/ais-details/1787889123_AIS_156_with_Amd%201%20to%205.pdf)). They are discovery, pairing and login, commands from strangers, replay, fake batteries, flooding and malformed messages. The text gives no start date, and we found no gazette notice that sets one. Our self-test covers five of the seven at message level. Discovery and pairing need a radio, and our agent does not hide battery data. The page `/ais156` lists every gap. We claim no compliance.
+- **AIS-156 Amendment 5**, dated 18 August 2026, adds clause 6.12: seven tests for any wireless link to a battery controller in an L-category vehicle ([text on ARAI's site](https://hmr.araiindia.com/storage/ais-details/1787889123_AIS_156_with_Amd%201%20to%205.pdf)). They are discovery, pairing and login, commands from strangers, replay, fake batteries, flooding and malformed messages. The text gives no start date, and we found no gazette notice that sets one. Our self-test covers five of the seven at message level. Discovery needs a radio. Battery data now needs a login and is encrypted, but that has run only in our simulation, not over Bluetooth. The page `/ais156` lists every gap. We claim no compliance.
 - **RBI's 2026 directions** on financed phones, tablets and laptops ([RBI](https://rbi.org.in/Scripts/NotificationUser.aspx?Id=13672)): gradual limits from 30 days past due, full limits only from 60, work not blocked, reversal within an hour, ₹250 an hour for delay, no use of location history. They do not cover vehicle batteries. We use them as a benchmark by choice. Our daily rental plan is prepaid and starts earlier, at 2 days.
 - **Battery Pack Aadhaar (BPAN)**: a December 2026 draft would give every traction battery an identity and a record from April 2028 ([Autocar Professional](https://www.autocarpro.in/news/centre-proposes-unique-digital-id-for-electric-vehicle-batteries-to-be-phased-in-from-april-2028-136551)). Our passport is a demo of the idea, not an official number.
 - **Digital Personal Data Protection Rules, 2025**: the driver page has an itemised notice, consent for each use, a way to take it back and a download. This is not legal advice or a compliance claim.

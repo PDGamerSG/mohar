@@ -44,7 +44,7 @@ The conformance test runs in simulated time and treats your firmware as a closed
 
 AIS-156 Amendment 5 (18 August 2026, clause 6.12) describes seven tests for any wireless link to a battery controller. The text gives no start date, so ask your test agency. The page [`/ais156`](https://mohar.pallabdas.me/ais156) shows what the agent can demonstrate for each test, what you still have to show, and drafts the declaration of commands that the maker must hand over.
 
-Two things the agent does not do for you: it does not hide battery data from a phone that has not logged in, and it does not test your radio.
+`firmware/src/mohar_login.c` closes live data to a phone that has not logged in, and encrypts the answer. Use it for every value your radio can read. It has not run over a real Bluetooth link yet, and no outside expert has reviewed the exchange. The agent does not test your radio.
 
 ## What is missing today
 

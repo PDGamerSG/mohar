@@ -79,7 +79,7 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td>Hostile commands, native C tests</td><td>4,200 sent, 0 accepted</td></tr>
 <tr><td>Genuine commands, native C tests</td><td>1,200 sent, 1,200 accepted</td></tr>
 <tr><td>Random simulated rides with a stop due</td><td>2,000 rides, 0 cuts while moving</td></tr>
-<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>80 of 80 passed</td></tr>
+<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>81 of 81 passed</td></tr>
 </table>
 <p>We wrote these software tests ourselves. They are not a safety certificate.</p>
 <h2>What is real and what is simulated</h2>
@@ -90,7 +90,7 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td>Claude, Sarvam and Gnani on the live site</td><td>Running a new firmware image. It is checked, staged and undone, not executed</td></tr></table>
 <p>The ESP32 sketch compiles, and the battery's C test suite passes on an emulated ESP32 (QEMU) in continuous integration. The sketch, with its Bluetooth, sensor and relay, has not run on a real board yet, so the time to check a signature is unknown.</p>
 <h2>Known limits</h2>
-<ul><li>All signing keys come from one master secret in this prototype. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware key store, a separate offline root key, and a guardian run by somebody else.</li><li>A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.</li><li>Someone with tools can rewire the cells around any electronic switch. Mohar can raise an alarm, not prevent it.</li><li>Whether a lender may limit a vehicle someone lives on is not settled law. RBI's 2026 directions cover phones, tablets and laptops, not vehicles; we use them only as a benchmark.</li><li>AIS-156 Amendment 5 (18 August 2026) adds seven tests for wireless links to a battery controller. Our self-test covers five of them at message level. Discovery and pairing need a radio, and our agent does not hide battery data. We claim no compliance.</li></ul>
+<ul><li>All signing keys come from one master secret in this prototype. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware key store, a separate offline root key, and a guardian run by somebody else.</li><li>A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.</li><li>Someone with tools can rewire the cells around any electronic switch. Mohar can raise an alarm, not prevent it.</li><li>Whether a lender may limit a vehicle someone lives on is not settled law. RBI's 2026 directions cover phones, tablets and laptops, not vehicles; we use them only as a benchmark.</li><li>AIS-156 Amendment 5 (18 August 2026) adds seven tests for wireless links to a battery controller. Our self-test covers five of them at message level. Discovery needs a radio. Battery data needs a login and is encrypted, but only in simulation so far. We claim no compliance.</li></ul>
 <h2>Next steps</h2>
 <ul><li>Run the agent on a real board and measure how long a signature check takes.</li><li>Complete one UPI payment in Razorpay test mode and one real phone call in Hindi.</li><li>Find an outside organisation to act as guardian.</li></ul>
 <h2>Disclosures</h2>

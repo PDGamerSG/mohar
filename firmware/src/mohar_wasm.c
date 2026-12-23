@@ -1,6 +1,8 @@
 /* Thin WebAssembly surface: a table of packs and one shared buffer. No agent logic lives here. */
 #include <string.h>
+#include "monocypher.h"
 #include "mohar_agent.h"
+#include "mohar_login.h"
 
 #define SLOTS 8192
 static mohar_pack packs[SLOTS];
@@ -62,6 +64,24 @@ X("view") void w_view(int i) {
   memcpy(io, v, sizeof v);
   memcpy(io + sizeof v, p->log_head, 32);
 }
+/* Login before data. Sessions live beside the machines and are never saved. */
+static mohar_session sessions[SLOTS];
+static mohar_phone phone;
+X("login_reset") void w_login_reset(int i) { memset(&sessions[i], 0, sizeof sessions[i]); }
+/* io: random[32] in, challenge[32] out */
+X("login_start") void w_login_start(int i) { uint8_t r[32]; memcpy(r, io, 32); mohar_login_start(&sessions[i], r, io); }
+/* io: hello in, proof[64] out */
+X("login") int w_login(int i, uint32_t now) { uint8_t h[MOHAR_HELLO_SIZE]; memcpy(h, io, sizeof h); return mohar_login(&sessions[i], &packs[i], h, now, io); }
+/* io: data[32] in, sealed out */
+X("read") int w_read(int i, uint32_t now) { uint8_t d[MOHAR_DATA_SIZE]; memcpy(d, io, sizeof d); return mohar_read(&sessions[i], d, now, io); }
+/* The phone's side, one phone at a time. io: pass[120] seed[32] random[32] challenge[32] in, hello out */
+X("phone_hello") int w_phone_hello(void) { uint8_t b[216]; memcpy(b, io, sizeof b); return mohar_phone_hello(&phone, b, b + 120, b + 152, b + 184, io); }
+/* io: the battery's recorded key[32], proof[64] */
+X("phone_check") int w_phone_check(void) { return mohar_phone_check(&phone, io, io + 32); }
+/* io: sealed in, data out */
+X("phone_open") int w_phone_open(void) { uint8_t s[MOHAR_SEALED_SIZE]; memcpy(s, io, sizeof s); return mohar_phone_open(&phone, s, io); }
+/* io: seed[32] in, public key[32] out */
+X("phone_key") void w_phone_key(void) { uint8_t s[32], sk[64]; memcpy(s, io, 32); crypto_ed25519_key_pair(sk, io, s); crypto_wipe(sk, 64); }
 X("log_seq") uint32_t w_log_seq(int i) { return packs[i].log_seq; }
 /* Writes the 62-byte report, then its 64-byte signature, into io. */
 X("attest") void w_attest(int i) { mohar_attest(&packs[i], io, io + MOHAR_REPORT_SIZE); }

@@ -44,6 +44,11 @@ export class Vault {
     const body = bodyOf(pack, "lender", action, value, o);
     return Buffer.concat([body, sign(null, body, this.#issuer(room, "lender", o.generation ?? 0))]);
   }
+  /** A pass that lets one phone read one battery until a date. It opens data, never a command. */
+  phonePass(room: string, pack: string, phoneKey: Buffer, until: number, generation = 0) {
+    const m = Buffer.alloc(56); m.write("MHP1", 0); m.write(pack, 4, 16, "utf8"); m.writeUInt32LE(until, 20); phoneKey.copy(m, 24, 0, 32);
+    return Buffer.concat([m, sign(null, m, this.#issuer(room, "service", generation))]);
+  }
   shortCode(room: string, pack: string, index: number) {
     const m = Buffer.alloc(24);
     m.write("CODE", 0); m.write(pack, 4, 16, "utf8"); m.writeUInt32LE(index, 20);

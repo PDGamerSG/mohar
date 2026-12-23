@@ -7,7 +7,7 @@ const wasm = new WebAssembly.Module(readFileSync(new URL("../../firmware/mohar_a
 type Fn = (...n: number[]) => number;
 const x = new WebAssembly.Instance(wasm).exports as unknown as Record<
   "_initialize" | "io" | "slots" | "state_size" | "state_ptr" | "init" | "receive" | "code" | "emergency" | "tamper" | "tick" | "view" | "event" | "attest" |
-  "health" | "update_data" | "update_end" | "update_due" | "update_started" | "update_healthy" | "passport" | "prove" | "log_seq" | "status" | "device_key" | "declare" | "profile_fault" | "profile", Fn
+  "health" | "update_data" | "update_end" | "update_due" | "update_started" | "update_healthy" | "passport" | "prove" | "log_seq" | "status" | "device_key" | "declare" | "profile_fault" | "profile" | "login_reset" | "login_start" | "login" | "read", Fn
 > & { memory: WebAssembly.Memory };
 x._initialize();
 const IO = x.io(), SIZE = x.state_size();
@@ -16,7 +16,7 @@ const io = () => new Uint8Array(x.memory.buffer, IO, 1024);
 export const RESULTS = ["accepted", "not a sealed command", "bad seal", "sealed for another pack", "expired", "replayed", "role not allowed",
   "less than 48 hours' notice", "older than the latest payment", "value not allowed", "loan already closed", "wrong code", "keypad locked",
   "emergency unlock already used", "firmware is not newer", "image does not match its seal", "new firmware failed its trial",
-  "this time is already paid for", "second signature missing", "the guardian protects this user", "this machine may never be stopped", "this machine may be slowed, never stopped"] as const;
+  "this time is already paid for", "second signature missing", "the guardian protects this user", "this machine may never be stopped", "this machine may be slowed, never stopped", "log in first"] as const;
 /** What an agent can guard. Fixed when the machine is built. "custom" is a maker's own machine, with a profile it declared. */
 export const KINDS = ["battery", "pump", "meter", "care", "custom"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -80,7 +80,7 @@ export class PackAgent {
   }
   init(o: { id: string; keys: Uint8Array[]; secret: Uint8Array; deviceSeed: Uint8Array; now: number; creditUntil: number; grace: number; ratedMah?: number; kind?: Kind; profile?: Profile }) {
     io().set(Buffer.concat([idBytes(o.id), ...o.keys, o.secret, o.deviceSeed]));
-    x.init(this.slot, o.now, o.creditUntil, o.grace, o.ratedMah ?? 100_000, KINDS.indexOf(o.kind ?? "battery"));
+    x.login_reset(this.slot); x.init(this.slot, o.now, o.creditUntil, o.grace, o.ratedMah ?? 100_000, KINDS.indexOf(o.kind ?? "battery"));
     this.powered = true; this.capped = false; this.#seen = null;
     if (o.profile) { putProfile(o.profile); const fault = x.declare(this.slot); if (fault) throw new Error(FAULTS[fault]); }
     return this;
@@ -138,6 +138,11 @@ export class PackAgent {
   passport() { x.passport(this.slot); return { report: Buffer.from(io().slice(0, 98)), signature: Buffer.from(io().slice(98, 162)) }; }
   /** Where this machine stands, signed by its own key. The guardian believes this and not the lender. */
   status() { x.status(this.slot); return { report: Buffer.from(io().slice(0, 94)), signature: Buffer.from(io().slice(94, 158)) }; }
+  /** Login before data. The challenge is good for one try. */
+  loginStart(random: Uint8Array) { io().set(random.subarray(0, 32)); x.login_start(this.slot); return Buffer.from(io().slice(0, 32)); }
+  login(hello: Uint8Array, now: number) { if (hello.length !== 216) return { result: 22, proof: null }; io().set(hello); const result = x.login(this.slot, now); return { result, proof: result ? null : Buffer.from(io().slice(0, 64)) }; }
+  /** Eight numbers, encrypted for the phone that logged in, or null when nobody is logged in. */
+  read(data: number[], now: number) { io().set(new Uint8Array(new Uint32Array(8).map((_, i) => data[i] ?? 0).buffer)); return x.read(this.slot, now) ? null : Buffer.from(io().slice(0, 72)); }
   deviceKey() { x.device_key(this.slot); return Buffer.from(io().slice(0, 32)); }
   prove(nonce: Uint8Array) { if (nonce.length !== 32) throw new Error("nonce must be 32 bytes"); io().set(nonce); x.prove(this.slot); return Buffer.from(io().slice(0, 64)); }
   attest() {
@@ -154,7 +159,7 @@ export class PackAgent {
     this.powered = v.on; this.capped = v.limited; this.chargeOk = v.chargeOk;
     return this;
   }
-  dispose() { free.push(this.slot); }
+  dispose() { x.login_reset(this.slot); free.push(this.slot); }
 }
 
 /** The built-in profiles, read from the C code so there is one copy of them. */
