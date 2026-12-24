@@ -215,3 +215,12 @@ test("financing day: no battery, no second loan, no approval alone", async () =>
   const st = (await call(`/api/rooms/${f.room}/state`, { key: f.consoleKey })).json.packs.find((p: any) => p.id === "DL-ER-0601"); assert.equal(st.on, true); assert.equal(st.driver, "Suresh"); const nonce = "cd".repeat(32); assert.equal((await checkPassport((await call(`/api/passport/${f.room}/DL-ER-0601?nonce=${nonce}`)).json, nonce)).genuine, true);
   const l = (await go("/list", f.consoleKey, { rows: [row("DL-ER-0602"), row("DL-ER-0412"), row("DL-ER-0603", { rent: null })] })).json.rows; assert.deepEqual(l.map((x: any) => x.ok), [true, false, false]); assert.match(l[1].why, /cannot carry two loans/);
 });
+
+test("a QR code holds a full address, also when PUBLIC_URL is empty, as in a copied .env.example", async () => {
+  const before = process.env.PUBLIC_URL, svg = async () => (await s.app.request("http://localhost:8787/api/qr?path=/my")).text(), { default: QRCode } = await import("qrcode");
+  const want = (origin: string) => QRCode.toString(`${origin}/my`, { type: "svg", margin: 1 });
+  try {
+    process.env.PUBLIC_URL = ""; assert.equal(await svg(), await want("http://localhost:8787"));
+    process.env.PUBLIC_URL = "https://mohar.example"; assert.equal(await svg(), await want("https://mohar.example"));
+  } finally { if (before === undefined) delete process.env.PUBLIC_URL; else process.env.PUBLIC_URL = before; }
+});
