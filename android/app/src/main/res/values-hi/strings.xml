@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Mohar</string>
+    <string name="allow">%1$s को इजाज़त दें?</string>
+    <string name="until">गाड़ी %1$s के लिए, %2$s तक।</string>
+    <string name="most">ज़्यादा से ज़्यादा %1$s।</string>
+    <string name="sell">गाड़ी किसी और को दें?</string>
+    <string name="sell_why">जो अगला व्यक्ति कोड स्कैन करेगा, वही मालिक बनेगा। गाड़ी %1$s इस फ़ोन से हट जाएगी।</string>
+    <string name="yes">इजाज़त दें</string>
+    <string name="make_code">कोड बनाएँ</string>
+    <string name="no">रद्द करें</string>
+    <string name="refused">आपने पुष्टि नहीं की। किसी चीज़ पर दस्तख़त नहीं हुए।</string>
+    <string name="not_scanned">कोई कोड स्कैन नहीं हुआ।</string>
+    <string name="offline">नेटवर्क नहीं है। पहली बार खोलने के लिए नेटवर्क चाहिए।</string>
+    <string name="again">फिर कोशिश करें</string>
+    <string name="old_view">Play Store में \"Android System WebView\" अपडेट करें, फिर Mohar दोबारा खोलें।</string>
+    <string name="item_live">अभी का चार्ज और तापमान देखना</string>
+    <string name="item_history">बैटरी का रिकॉर्ड और पुरानी मरम्मत पढ़ना</string>
+    <string name="item_theft">इस गाड़ी की चोरी की रिपोर्ट देखना</string>
+    <string name="item_loan">कर्ज़ में कितना बाकी है, यह देखना</string>
+    <string name="item_charge">गाड़ी चार्ज करना और बिल बनाना</string>
+    <string name="item_service">अपना काम मरम्मत के रिकॉर्ड में जोड़ना</string>
+    <string name="item_notice">आपको सुरक्षा की सूचना भेजना</string>
+</resources>

@@ -1,5 +1,5 @@
 // The only file that touches signing keys. Keys are derived from one master secret and never stored or returned.
-import { createHmac, createPrivateKey, createPublicKey, hkdfSync, sign, timingSafeEqual, type KeyObject } from "node:crypto";
+import { createECDH, createHmac, createPrivateKey, createPublicKey, hkdfSync, sign, timingSafeEqual, type KeyObject } from "node:crypto";
 import { ACTION, isDecision, type Action, type Decision, type Role } from "./policy.ts";
 
 export const ROLE: Record<Role, number> = { payments: 0, lender: 1, service: 2, root: 3, guardian: 4 };
@@ -77,6 +77,15 @@ export class Vault {
   /** Simulation only: a real charger keeps this key inside itself. */
   signOffer(room: string, id: string, offer: string) { return sign(null, Buffer.from(`MOHAR-OFFER:${offer}`), this.#key(`${room}/charger/${id}`)); }
 
+  /** The registry's second key, for companies and owners' phones. It is a P-256 key, because the secure chip in a phone makes that kind. */
+  #registry(room: string) {
+    const d = this.#derive(`${room}/registry-p256`), e = createECDH("prime256v1"); e.setPrivateKey(d);
+    const pub = e.getPublicKey(), b = (x: Buffer) => x.toString("base64url");
+    return { pub, key: createPrivateKey({ format: "jwk", key: { kty: "EC", crv: "P-256", d: b(d), x: b(pub.subarray(1, 33)), y: b(pub.subarray(33)) } }) };
+  }
+  registryPublic(room: string) { return this.#registry(room).pub.toString("hex"); }
+  /** The registry's word on a company or on an owner's phone. `text` starts with what it is about, so one can never pass for the other. */
+  signRegistry(room: string, text: `MOHAR-COMPANY:${string}` | `MOHAR-OWNER:${string}`) { return sign("sha256", Buffer.from(text), { key: this.#registry(room).key, dsaEncoding: "ieee-p1363" }).toString("hex"); }
 
   /** Link keys for the console and for each driver. */
   linkKey(room: string, who: string) { return createHmac("sha256", this.#derive("links")).update(`${room}/${who}`).digest("base64url").slice(0, 24); }

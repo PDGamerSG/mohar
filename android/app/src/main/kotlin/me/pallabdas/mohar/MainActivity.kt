@@ -1,0 +1,144 @@
+package me.pallabdas.mohar
+
+import android.annotation.SuppressLint
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.text.format.DateUtils
+import android.view.Gravity
+import android.view.View
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.webkit.JavaScriptReplyProxy
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Locale
+import java.util.concurrent.Executors
+
+/** Shows the owner app and keeps its key. The page can ask for a signature. What gives something away is shown by this app, in its own window, and signed only after a yes. */
+class MainActivity : FragmentActivity() {
+    private lateinit var web: WebView
+    private lateinit var root: FrameLayout
+    private var trouble: View? = null
+    private var asking = false
+    private val work = Executors.newSingleThreadExecutor()
+    private val inside = setOf("/my", "/driver", "/paper", "/battery")
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        root = FrameLayout(this).apply { setBackgroundColor(getColor(R.color.seal)) }
+        web = WebView(this).apply {
+            setBackgroundColor(Color.rgb(245, 247, 251))
+            settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW }
+            webViewClient = Pages()
+        }
+        root.addView(web); setContentView(root)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, all ->
+            val bars = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()); val keys = all.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keys.bottom)); WindowInsetsCompat.CONSUMED
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() } })
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return problem(getString(R.string.old_view), null)
+        // Only our own site gets the object, and only its main page is answered.
+        WebViewCompat.addWebMessageListener(web, "MoharPhone", setOf(BuildConfig.HOST)) { _, message, _, mainFrame, reply -> if (mainFrame) answer(message.data ?: return@addWebMessageListener, reply) }
+        web.loadUrl(linkIn(intent) ?: "${BuildConfig.HOST}/my")
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkIn(intent)?.let { web.loadUrl(it) } }
+    override fun onDestroy() { work.shutdown(); web.destroy(); super.onDestroy() }
+
+    private fun ours(u: Uri) = BuildConfig.HOST == "${u.scheme}://${u.authority}"
+    private fun linkIn(i: Intent?) = i?.data?.takeIf { ours(it) && it.path == "/my" }?.toString()
+
+    private inner class Pages : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val u = request.url; if (ours(u) && u.path in inside) return false
+            // Everything else opens in the browser, where it cannot reach the key.
+            if (u.scheme == "https" || u.scheme == "http" || u.scheme == "upi") try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) { }
+            return true
+        }
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            if (request.isForMainFrame) problem(getString(R.string.offline)) { web.loadUrl(request.url.toString()) }
+        }
+    }
+    private fun problem(words: String, again: (() -> Unit)?) {
+        trouble?.let(root::removeView); val space = (24 * resources.displayMetrics.density).toInt()
+        trouble = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(space, space, space, space); setBackgroundColor(Color.WHITE); isClickable = true
+            addView(TextView(context).apply { text = words; textSize = 19f; setTextColor(Color.rgb(23, 27, 46)); gravity = Gravity.CENTER; setPadding(0, 0, 0, space) })
+            if (again != null) addView(Button(context).apply { setText(R.string.again); setOnClickListener { root.removeView(trouble); trouble = null; again() } })
+        }
+        root.addView(trouble)
+    }
+
+    // ---- what the page may ask for ----
+    private fun answer(message: String, reply: JavaScriptReplyProxy) {
+        val m = try { JSONObject(message) } catch (_: org.json.JSONException) { return }; val id = m.optInt("id")
+        fun send(ok: Boolean, value: String) = runOnUiThread { if (!isDestroyed) reply.postMessage(JSONObject().put("id", id).put("ok", ok).put(if (ok) "value" else "error", value).toString()) }
+        fun later(f: () -> String) { work.execute { try { send(true, f()) } catch (e: Exception) { send(false, e.message ?: e.javaClass.simpleName) } } }
+        when (m.optString("do")) {
+            "key" -> later { PhoneKey.publicHex() }
+            "scan" -> scan({ send(true, it) }, { send(false, it) })
+            "sign" -> {
+                val text = m.optString("text"); val sign = { later { PhoneKey.sign(text) } }
+                when (val w = wish(text)) {
+                    Wish.Quiet -> sign()
+                    Wish.Never -> send(false, "This app does not sign that.")
+                    is Wish.HandOver -> confirm(getString(R.string.sell), getString(R.string.sell_why, w.ev), R.string.make_code, sign) { send(false, getString(R.string.refused)) }
+                    is Wish.Permit -> confirm(getString(R.string.allow, w.company), describe(w), R.string.yes, sign) { send(false, getString(R.string.refused)) }
+                }
+            }
+            else -> send(false, "Unknown request.")
+        }
+    }
+    private fun describe(w: Wish.Permit): String {
+        val names = mapOf("live" to R.string.item_live, "history" to R.string.item_history, "theft" to R.string.item_theft, "loan" to R.string.item_loan, "charge" to R.string.item_charge, "service" to R.string.item_service, "notice" to R.string.item_notice)
+        val time = DateUtils.formatDateTime(this, w.until * 1000, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+        val money = if (w.mostPaise > 0) listOf(getString(R.string.most, NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 0 }.format(w.mostPaise / 100.0))) else emptyList()
+        return (w.may.map { "• ${getString(names.getValue(it))}" } + money + getString(R.string.until, w.ev, time)).joinToString("\n")
+    }
+
+    /** Fingerprint, face or the phone's own lock. A phone without a lock gets a plain question, because then there is nothing better to ask for. */
+    private fun confirm(title: String, words: String, yesText: Int, yes: () -> Unit, no: () -> Unit) {
+        if (asking) return no(); asking = true
+        val kinds = BIOMETRIC_WEAK or DEVICE_CREDENTIAL; fun end(f: () -> Unit) { if (asking) { asking = false; f() } }
+        if (BiometricManager.from(this).canAuthenticate(kinds) != BiometricManager.BIOMETRIC_SUCCESS) {
+            AlertDialog.Builder(this).setTitle(title).setMessage(words).setPositiveButton(yesText) { _, _ -> end(yes) }.setNegativeButton(R.string.no) { _, _ -> end(no) }.setOnCancelListener { end(no) }.show()
+            return
+        }
+        BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = end(yes)
+            override fun onAuthenticationError(code: Int, text: CharSequence) = end(no)
+        }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setDescription(words).setAllowedAuthenticators(kinds).setConfirmationRequired(true).build())
+    }
+
+    /** Google's scanner window. This app needs no camera permission for it, and it gets only the text of the code. */
+    private fun scan(yes: (String) -> Unit, no: (String) -> Unit) {
+        GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan()
+            .addOnSuccessListener { yes(it.rawValue ?: "") }.addOnCanceledListener { no(getString(R.string.not_scanned)) }.addOnFailureListener { no(it.message ?: getString(R.string.not_scanned)) }
+    }
+}
