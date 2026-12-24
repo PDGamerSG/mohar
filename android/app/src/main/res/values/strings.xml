@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app">Mohar</string>
+    <string name="allow">Allow %1$s?</string>
+    <string name="until">For EV %1$s, until %2$s.</string>
+    <string name="most">At most %1$s.</string>
+    <string name="sell">Hand over this EV?</string>
+    <string name="sell_why">The next person who scans the code becomes the owner. This phone loses EV %1$s.</string>
+    <string name="yes">Allow</string>
+    <string name="make_code">Make the code</string>
+    <string name="no">Cancel</string>
+    <string name="refused">You did not confirm it. Nothing was signed.</string>
+    <string name="not_scanned">No code was scanned.</string>
+    <string name="offline">No network. The app needs it once, for the first start.</string>
+    <string name="again">Try again</string>
+    <string name="old_view">Please update "Android System WebView" in the Play Store, then open Mohar again.</string>
+    <string name="item_live">See the charge and temperature right now</string>
+    <string name="item_history">Read the battery record and past repairs</string>
+    <string name="item_theft">See theft reports of this EV</string>
+    <string name="item_loan">See what is still open on the loan</string>
+    <string name="item_charge">Charge this EV and bill you</string>
+    <string name="item_service">Add its work to the repair record</string>
+    <string name="item_notice">Send you safety notices</string>
+</resources>
