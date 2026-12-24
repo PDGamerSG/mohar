@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { WHEELS } from "../note/models.js";
-import { BOX, ENDS, Kit, paint, PAINT, PHONE, READER, street, town } from "./build.js";
+import { BOX, charger, CHARGER, ENDS, Kit, paint, PAINT, PHONE, READER, street, town } from "./build.js";
 
 /** The hours of the day. high: top of the sky, air: horizon and mist, sun: [colour, strength, x, y, z], fill: light from the sky, lamps: how far the lamps are on. */
 const HOURS = {
@@ -15,13 +15,14 @@ const HOURS = {
 };
 /** Where the camera stands for each chapter. at: place, to: what it looks at, side: how far the subject moves off the middle on a wide screen. */
 const VIEWS = {
-  hero: { at: [17.5, 9.4, 26.5], to: [-0.5, 3.6, 0], fov: 30, hour: "morning", side: 0.17, tall: { at: [23, 13, 38], to: [0, 3, 0] } },
+  hero: { at: [13.5, 5.6, 25.5], to: [1.6, 2.3, 3], fov: 30, hour: "morning", side: 0.17, tall: { at: [17, 8, 34], to: [2.4, 2.2, 3] } },
+  charge: { at: [3.1, 2.0, 14.6], to: [4.3, 1.3, 6.2], fov: 32, hour: "morning", side: 0.19, tall: { at: [3.6, 2.4, 19], to: [4.3, 1.1, 6.2] } },
   wifi: { at: [-8.0, 2.1, 22.6], to: [-8.8, 1.72, 13], fov: 30, hour: "noon", side: 0.185, tall: { at: [-8.3, 2.4, 27.5], to: [-8.8, 1.7, 13] } },
   letter: { at: [3.5, 2.35, 10.2], to: [1.75, 2.62, 4.6], fov: 32, hour: "dusk", side: 0.18, tall: { at: [3.2, 2.6, 12.4], to: [1.75, 2.6, 4.6] } },
   door: { at: [1.05, 1.95, 6.5], to: [0.25, 1.72, 1], fov: 38, hour: "night", side: 0.17, tall: { at: [0.7, 2, 7.4], to: [0.25, 1.75, 1] } },
   all: { at: [16.5, 11, 29], to: [-3.4, 2.7, 0], fov: 32, hour: "night", side: 0.18, tall: { at: [9, 13, 46], to: [-3.8, 2.4, 0] } },
 };
-export const ORDER = Object.keys(VIEWS);
+export const ORDER = Object.keys(VIEWS), CHARGE = ORDER.indexOf("charge"), LETTER = ORDER.indexOf("letter");
 const IDS = Object.keys(ENDS), mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t), v3 = (a) => new T.Vector3(...a);
 
 export function makeWorld(canvas, { still }) {
@@ -85,8 +86,18 @@ export function makeWorld(canvas, { still }) {
   }
 
   // the e-rickshaw where it all began
-  const rick = new T.Group(), wheels = []; rick.position.set(-17, 0, 7.1); scene.add(rick);
+  const rick = new T.Group(), wheels = []; rick.position.set(-3, 0, 7.1); scene.add(rick);
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); loader.loadAsync("/models/small.glb").then((g) => { const part = (n) => g.scene.getObjectByName(n); rick.add(part("body"), part("body_clear")); const w = part("wheel"); for (const at of WHEELS) { const c = w.clone(); c.position.set(...at); wheels.push(c); rick.add(c); } rick.traverse((m) => { if (m.isMesh) m.castShadow = m.material.name !== "glass"; }); dirty = true; gl.shadowMap.needsUpdate = true; }, () => {});
+
+  // the public charger: a screen that is redrawn, its own code, and a sticker that somebody put over it
+  const post = new T.Group(); post.add(charger()); scene.add(post);
+  const BAY = CHARGER[0] + 2.55, shown = page(512, 300, () => {}), glass = new T.Mesh(new T.PlaneGeometry(0.62, 0.36), new T.MeshBasicMaterial({ map: shown, toneMapped: false })); glass.position.set(CHARGER[0], 1.72, CHARGER[2] + 0.235); post.add(glass);
+  function screen(text) { const x = shown.image.getContext("2d"); x.fillStyle = "#171b2e"; x.fillRect(0, 0, 512, 300); x.fillStyle = "#b9f09c"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `700 ${text.length > 4 ? 104 : 190}px Anek, sans-serif`; x.fillText(text, 256, 162); shown.needsUpdate = true; dirty = true; } screen("Ready");
+  // The squares are only drawn. This code leads nowhere.
+  const code = (seed, ink, back, words) => page(300, 360, (x) => { x.fillStyle = back; x.fillRect(0, 0, 300, 360); x.fillStyle = ink; let s = seed; for (let i = 0; i < 17; i++) for (let j = 0; j < 17; j++) { s = (s * 16807) % 2147483647; if (s % 100 < 48) x.fillRect(31 + i * 14, 24 + j * 14, 14, 14); } for (const [a, b] of [[31, 24], [171, 24], [31, 164]]) { x.fillStyle = back; x.fillRect(a, b, 98, 98); x.fillStyle = ink; x.fillRect(a, b, 84, 84); x.fillStyle = back; x.fillRect(a + 13, b + 13, 58, 58); x.fillStyle = ink; x.fillRect(a + 26, b + 26, 32, 32); } x.font = "700 42px Anek, sans-serif"; x.textAlign = "center"; x.fillText(words, 150, 328); });
+  const plate = (map, z) => { const m = new T.Mesh(new T.PlaneGeometry(0.5, 0.6), new T.MeshBasicMaterial({ map, side: T.DoubleSide, toneMapped: false })); m.position.set(CHARGER[0], 1.08, z); post.add(m); return m; };
+  plate(code(11, "#171b2e", "#ffffff", "Plug 2"), CHARGER[2] + 0.235); const sticker = plate(code(97, "#171b2e", "#f6b319", "Pay here"), CHARGER[2] + 0.25); sticker.rotation.z = 0.09; sticker.scale.setScalar(1.08);
+  const cable = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3([[0.3, 1.1, 0.1], [0.62, 0.5, 0.45], [1.0, 0.36, 0.75], [1.5, 0.62, 0.95]].map(([x, y, z]) => new T.Vector3(CHARGER[0] + x, y, CHARGER[2] + z))), 40, 0.028, 8), new T.MeshStandardMaterial({ color: PAINT.dark, roughness: 0.7 })); cable.castShadow = true; cable.visible = false; post.add(cable);
 
   // hour and camera
   const A = new T.Color(), B = new T.Color(), blend = (out, a, b, t) => out.copy(A.set(a)).lerp(B.set(b), t), at = new T.Vector3(), to = new T.Vector3(); let lastP = -1, lastSize = "", side = 0;
@@ -105,26 +116,30 @@ export function makeWorld(canvas, { still }) {
   function lights() {
     const L = live.lamps; for (const [id, r] of Object.entries(rooms)) { r.mat.emissiveIntensity = L * 1.5 * r.on * (id === "side" ? 0.7 : 1); r.mat.color.set(L > 0.5 ? 0x1d2440 : 0x4e6f8c); }
     tw.lit.forEach((w, i) => far.setColorAt(i, tint.copy(pane).lerp(w[3] > 0.45 ? glow : B.set(0x1d2244), L))); far.instanceColor.needsUpdate = true;
-    porch.intensity = L * 9 * live.porch; bulb.material.color.set(0xfff1cf).multiplyScalar(0.35 + 0.65 * L * live.porch); hinge.rotation.y = -live.door * 1.75; hall.visible = live.door > 0.01; inner.intensity = live.door * 9 * L; desk.intensity = L * 5 * Math.max(0, 1 - Math.abs(live.p - 2)); letterMat.uniforms.light.value = mix(1, 0.86, L);
+    porch.intensity = L * 9 * live.porch; bulb.material.color.set(0xfff1cf).multiplyScalar(0.35 + 0.65 * L * live.porch); hinge.rotation.y = -live.door * 1.75; hall.visible = live.door > 0.01; inner.intensity = live.door * 9 * L; desk.intensity = L * 5 * Math.max(0, 1 - Math.abs(live.p - LETTER)); letterMat.uniforms.light.value = mix(1, 0.86, L);
   }
   const ray = new T.Raycaster(), tip = new T.Vector2(); let aim = null, seen = 0;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight, s = `${w}x${h}`; if (s === lastSize) return; lastSize = s; gl.setPixelRatio(Math.min(devicePixelRatio, w > 820 ? 1.75 : 2)); gl.setSize(w, h, false); cam.aspect = w / h; dirty = true; };
   const world = {
-    live, names, write, wake: () => { dirty = true; },
+    live, names, write, screen, wake: () => { dirty = true; },
     /** p counts chapters: 0 is the first view, 1 the second. */
     go(p) { const q = Math.max(0, Math.min(ORDER.length - 1, p)); if (q !== live.p) { live.p = q; dirty = true; } },
     pointer(x, y) { tip.set(x * 2 - 1, 1 - y * 2); aim = tip; },
     frame(t, dt) {
       size(); if (still && !dirty) return; dirty = false; seen += dt;
       if (!still) { wires.time.value = t; live.px += ((aim?.x ?? 0) - live.px) * Math.min(1, dt * 3); live.py += ((aim?.y ?? 0) - live.py) * Math.min(1, dt * 3); for (const g of slips.children) { const u = g.userData; g.position.y = u.y + Math.sin(t * 0.9 + u.i * 1.7) * 0.025; }
-        if (live.p < 1.6) { rick.position.x = -46 + ((seen * 3.4 + 26) % 92); for (const w of wheels) w.rotation.z = -seen * 3.4 / 0.27; } }
-      rick.visible = live.p < 1.55; { const k = Math.max(0, 1 - Math.max(0, Math.abs(live.p - 2) - 0.25) / 0.4), e = ease(k); letter.visible = k > 0; letter.scale.setScalar(0.05 + 0.95 * e); letter.position.y = mix(BOX[1] + 0.36, 3, e) + (still ? 0 : Math.sin(t * 0.8) * 0.03 * e); } place(); lights();
-      if (Math.abs(live.p - 2) < 0.6 && reveal.value < 1) { let hit = null; if (aim && matchMedia("(hover: hover)").matches) { ray.setFromCamera(aim, cam); hit = ray.intersectObject(letter)[0]; } if (hit) lamp.value.lerp(hit.uv, 0.25); else if (!still) lamp.value.lerp(tip2.set(0.5 + Math.sin(t * 0.5) * 0.36, 0.5 + Math.sin(t * 0.83) * 0.22), 0.05); }
+        if (live.p < LETTER - 0.4) {
+          // It drives through the street, and stands at the charger while that chapter is open.
+          const x = rick.position.x, near = Math.abs(live.p - CHARGE) < 0.6, d = near ? (BAY - x) * Math.min(1, dt * 2.2) : 3.4 * dt; rick.position.x = !near && x > 46 ? -46 : x + d; for (const w of wheels) w.rotation.z -= d / 0.27; } }
+      if (still) rick.position.x = Math.abs(live.p - CHARGE) < 0.6 ? BAY : 1; cable.visible = Math.abs(rick.position.x - BAY) < 0.05; post.visible = rick.visible = live.p < LETTER - 0.45; { const k = Math.max(0, 1 - Math.max(0, Math.abs(live.p - LETTER) - 0.25) / 0.4), e = ease(k); letter.visible = k > 0; letter.scale.setScalar(0.05 + 0.95 * e); letter.position.y = mix(BOX[1] + 0.36, 3, e) + (still ? 0 : Math.sin(t * 0.8) * 0.03 * e); } place(); lights();
+      if (Math.abs(live.p - LETTER) < 0.6 && reveal.value < 1) { let hit = null; if (aim && matchMedia("(hover: hover)").matches) { ray.setFromCamera(aim, cam); hit = ray.intersectObject(letter)[0]; } if (hit) lamp.value.lerp(hit.uv, 0.25); else if (!still) lamp.value.lerp(tip2.set(0.5 + Math.sin(t * 0.5) * 0.36, 0.5 + Math.sin(t * 0.83) * 0.22), 0.05); }
       gl.render(scene, cam);
     },
     /** Turns a slip over when its name can no longer be read. */
     readable(flags) { slips.children.forEach((g, i) => gsap.to(g.rotation, { y: flags[i] ? 0 : Math.PI, duration: still ? 0 : 0.7, delay: still ? 0 : i * 0.05, ease: "power3.inOut", onUpdate: world.wake, onComplete: world.wake })); },
     reveal(on) { gsap.to(reveal, { value: on ? 1 : 0, duration: still ? 0 : 0.6, ease: "power2.out", onUpdate: world.wake, onComplete: world.wake }); },
+    /** The false code comes off the charger and falls, or is stuck on again. */
+    peel(off) { const d = still ? 0 : 0.9; if (off) gsap.timeline({ onUpdate: world.wake, onComplete: world.wake }).to(sticker.rotation, { x: -0.9, duration: d * 0.4, ease: "power2.in" }).to(sticker.position, { y: 0.2, z: CHARGER[2] + 0.62, duration: d * 0.6, ease: "power2.in" }).to(sticker.rotation, { x: -1.5, z: 0.5, duration: d * 0.6 }, "<"); else { sticker.rotation.set(0, 0, 0.09); sticker.position.set(CHARGER[0], 1.08, CHARGER[2] + 0.25); world.wake(); } },
     /** An order runs along the wire to a thing. */
     send(id, d = 1.5) { const i = IDS.indexOf(id); if (i < 0) return Promise.resolve(); if (still) return Promise.resolve(); hot[i] = 0.55; return new Promise((r) => gsap.to(hot, { [i]: 1, duration: d, ease: "power1.in", onComplete: () => { hot[i] = -1; r(); } })); },
     /** 1: refused, -1: sealed, 0: an ordinary wire. */

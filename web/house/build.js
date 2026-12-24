@@ -58,7 +58,7 @@ export const ENDS = {
   "ev-charger": [5.05, 1.35, 1.2], car: [6.7, 1.3, 1.6], "water-pump": [-6.1, 0.95, 2.9], "cold-room": [-14.5, 2.3, 1.12], "robot-arm": [-11.2, 2.0, 1.9], wheelchair: [-0.9, 0.75, 2.4],
 };
 /** The tea stall across the street, and the letterbox at the gate. */
-export const STALL = { x: -8.6, z: 12.2 }, PHONE = [-7.15, 0.96, 13.3], READER = [-10.35, 1.05, 13.5], BOX = [1.75, 1.6, 4.62];
+export const CHARGER = [3.3, 0.14, 5.5], STALL = { x: -8.6, z: 12.2 }, PHONE = [-7.15, 0.96, 13.3], READER = [-10.35, 1.05, 13.5], BOX = [1.75, 1.6, 4.62];
 
 const windowsAt = []; // filled while building: [id, x, y, z, width, height]
 function opening(k, id, [x, y, z], [w, h]) {
@@ -114,11 +114,14 @@ export function street() {
   for (const [tx, tz] of [[PHONE[0] - 0.05, PHONE[2]], [READER[0] - 0.02, READER[2]]]) { k.rod(P.wood, 0.52, 0.05, [tx, 0.86, tz], undefined, 30).rod(P.dark, 0.045, 0.74, [tx, 0.14, tz]).rod(P.dark, 0.26, 0.05, [tx, 0.15, tz], undefined, 24).rod(P.trim, 0.05, 0.11, [tx + 0.2, 0.91, tz + 0.3]); }
   person(k, P.figure, [PHONE[0] + 0.76, 0.14, PHONE[2]], { sit: true, facing: Math.PI, reach: true }); person(k, P.ink, [READER[0] - 0.78, 0.14, READER[2]], { sit: true, facing: 0, reach: true }); for (const p of [[PHONE[0] + 0.76, PHONE[2]], [READER[0] - 0.78, READER[2]]]) k.box(P.wood, [0.44, 0.44, 0.44], [p[0], 0.14, p[1]]);
   k.box(P.steel, [0.34, 0.02, 0.46], [READER[0] - 0.12, 0.92, READER[2]]).box(P.steel, [0.02, 0.32, 0.46], [READER[0] + 0.08, 0.92, READER[2]], [0, 0, -0.25]);
-  person(k, P.figure, [sx - 0.1, 0.14, cz - 0.65], { facing: -Math.PI / 2 }); person(k, P.figure, [5.4, 0.05, 5.5], { facing: Math.PI }); person(k, P.figure, [-3.4, 0.05, 11.2], { facing: 0.4 });
+  person(k, P.figure, [sx - 0.1, 0.14, cz - 0.65], { facing: -Math.PI / 2 }); person(k, P.figure, [9.9, 0.05, 5.5], { facing: Math.PI }); person(k, P.figure, [-3.4, 0.05, 11.2], { facing: 0.4 });
   // poles
   for (const x of [-20.5, 11.4, 32]) { k.rod(P.stone, 0.13, 8.4, [x, 0, 5.5]).box(P.dark, [0.12, 0.12, 2], [x, 7.6, 5.5]).box(P.dark, [0.12, 0.12, 1.5], [x, 6.9, 5.5]); for (const q of [-0.85, -0.4, 0.4, 0.85]) k.rod(P.trim, 0.06, 0.18, [x, 7.72, 5.5 + q]); } k.rod(P.steel, 0.36, 0.95, [11.4, 5.3, 5.05], undefined, 24);
   return { mesh: k.mesh(paint()), windows: windowsAt };
 }
+
+/** The public charger at the kerb. It stands apart from the street, so that it can leave the picture at dusk. */
+export function charger() { const k = new Kit(), P = PAINT; k.box(P.stone, [1.1, 0.1, 0.7], [CHARGER[0], 0.12, CHARGER[2]]).box(P.trim, [0.86, 2.0, 0.44], [CHARGER[0], 0.2, CHARGER[2]], undefined, 0.07).box(P.door, [0.9, 0.2, 0.48], [CHARGER[0], 2.1, CHARGER[2]], undefined, 0.05).box(P.dark, [0.1, 0.34, 0.24], [CHARGER[0] + 0.46, 0.94, CHARGER[2]]); return k.mesh(paint()); }
 
 /** The rest of the town: plain blocks that fade into the air. */
 export function town() {

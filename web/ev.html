@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Who is fishy around your EV? | Mohar</title><meta name="description" content="A fake charger, a stranger with an app, a lender, a thief and a seller. Play each of them against an electric vehicle, and see what Mohar answers."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"><link rel="stylesheet" href="/hour.css"><link rel="stylesheet" href="/three.css"><link rel="stylesheet" href="/ev.css"></head><body class="hour morning work p-three p-ev">
+<main><div class="band"><header class="top"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/ev" aria-current="page">Your EV</a><a href="/three">Demo</a><a href="/note">Battery</a><a href="/#home">At home</a></nav></header><h1>Who is fishy around your EV?</h1><p class="lede">Five moments when somebody can cheat you. Play the dishonest person in each one, and see what Mohar answers.</p><ul class="jump" aria-label="Five moments"><li><a href="#charge">Charging</a></li><li><a href="#drive">Driving</a></li><li><a href="#paying">Paying</a></li><li><a href="#park">Parking</a></li><li><a href="#buy">Buying used</a></li></ul></div>
+
+<section class="step" id="charge"><div class="ask"><h2>You charge at a public point</h2><p>You scan a code and pay. A sticker over that code can send your money to somebody else. Choose what is on the charger today.</p>
+<fieldset class="picks" id="tricks"><legend class="unseen">What is on the charger</legend><label><input type="radio" name="trick" value="sticker" checked>A payment sticker</label><label><input type="radio" name="trick" value="copy">A copied label</label><label><input type="radio" name="trick" value="price">A changed price</label><label><input type="radio" name="trick" value="other">Another charger's code</label><label><input type="radio" name="trick" value="none">Its own honest code</label></fieldset>
+<button class="main" id="b-charge">Scan the code</button></div>
+<div class="see"><div class="plug"><div class="art" id="p-charge"></div><p class="screen"><span>Charger's screen</span><b id="screen">Ready</b></p></div><div class="out" id="o-charge" role="status"><p class="soft">What your phone finds appears here.</p></div></div></section>
+
+<section class="step" id="drive"><div class="ask"><h2>A stranger switches you off</h2><p>In July 2026 people stopped moving e-rickshaws with a free phone app. Send the same command to an ordinary battery and to ours.</p><button class="main" id="b-drive">Switch both off</button></div>
+<div class="see"><div class="pair2"><figure><div id="p-plain"></div><figcaption><b>Ordinary battery</b><span id="t-plain">Driving, power on</span></figcaption></figure><figure><div id="p-ours"></div><figcaption><b>Battery with Mohar</b><span id="t-ours">Driving, power on</span></figcaption></figure></div></div></section>
+
+<section class="step" id="paying"><div class="ask"><h2>Somebody lies about your payment</h2><p>The lender can claim you did not pay. A collector can take your cash and write down less.</p><div class="row"><button class="main" id="b-lender">Cut a driver who has paid</button><button class="main" id="b-cash">Take ₹350, write ₹150</button></div></div>
+<div class="see"><div class="out" id="o-pay" role="status"><p class="soft">The answer appears here.</p></div></div></section>
+
+<section class="step" id="park"><div class="ask"><h2>A thief takes the battery</h2><p>The vehicle is parked. Somebody pulls the battery out and takes it to a swap point to charge it.</p><button class="main" id="b-park">Pull it out</button><button class="main" id="b-scan" hidden>Take it to a swap point</button></div>
+<div class="see"><div class="art" id="p-park"></div><div class="out" id="o-park" role="status"><p class="soft">What the battery does appears here.</p></div></div></section>
+
+<section class="step" id="buy"><div class="ask"><h2>A seller hides something</h2><p>You want to buy a used battery. The seller says it is almost new and fully paid. Ask the battery.</p>
+<fieldset class="picks" id="sellers"><legend class="unseen">What the seller hides</legend><label><input type="radio" name="seller" value="loan" checked>The loan is not paid</label><label><input type="radio" name="seller" value="stolen">It was stolen</label><label><input type="radio" name="seller" value="copy">It is a copy</label><label><input type="radio" name="seller" value="none">Nothing</label></fieldset>
+<button class="main" id="b-buy">Ask the battery</button></div>
+<div class="see"><div class="out" id="o-buy" role="status"><p class="soft">What the battery says appears here.</p></div></div></section>
+<p class="say" id="say" role="status"></p>
+
+<section><h2>It works in both directions</h2><p>Mohar also protects honest lenders, charging companies and buyers from a dishonest driver or seller.</p><div class="scroll"><table><thead><tr><th>Who is fishy</th><th>What they try</th><th>What stops them</th><th>Try it</th></tr></thead><tbody>
+<tr><th scope="row">A driver</th><td>Borrows money twice on one battery</td><td>Lenders see that the battery already carries a loan</td><td><a href="/finance" id="tofinance">Financing day</a></td></tr>
+<tr><th scope="row">A driver</th><td>Says “I have paid” with an invented bank number</td><td>He is believed at first. A number the bank never finds counts against the next claim</td><td><a href="/driver" id="todriver">Driver page</a></td></tr>
+<tr><th scope="row">A lender</th><td>Deletes a line from the record</td><td>Your browser finds the gap</td><td><a href="/three#s3">Demo, step 3</a></td></tr>
+<tr><th scope="row">A thief with the lender's keys</th><td>Stops the whole fleet</td><td>Every battery wants a second seal and 48 hours' notice</td><td><a href="/three#after">Demo, last step</a></td></tr>
+</tbody></table></div></section>
+
+<section><h2>What Mohar cannot catch</h2><div class="cols"><ul class="bul"><li>A fake dealer website that takes a booking payment</li><li>A sticker you scan with another app. Mohar never sees it</li><li>A thief with tools who takes the battery apart for its cells</li></ul><ul class="bul"><li>A thief who never visits a station</li><li>A driver who says yes without looking at the charger's screen</li><li>A battery without our program inside. It cannot prove anything</li></ul></div></section>
+
+<section><h2>What is real</h2><div class="cols"><div><h3>Real code</h3><p>The battery program, every seal and signature, the rules, the receipt, and the checks in your browser.</p></div><div><h3>Simulated</h3><p>The vehicles, the charger, the swap point and the money. The charger check is new: it runs on our server and not yet on a chip. We found reports of fake charger codes in Europe and none confirmed in India.</p></div></div>
+<p class="soft">Our demo vehicle is an e-rickshaw, because that is where it happened. We have not tried a scooter or a car.</p></section>
+</main>
+<script type="module" src="/ev.js"></script></body></html>

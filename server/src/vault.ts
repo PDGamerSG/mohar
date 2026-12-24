@@ -69,6 +69,14 @@ export class Vault {
     return { devicePublicKey: key, certificate: sign(null, Buffer.from(`MOHAR-DEVICE:${room}:${pack}:${key}`), this.#key(`${room}/audit`)).toString("hex") };
   }
 
+  /** The registry's word on a charging point: its key, its name and who gets the money. A new sticker cannot change any of them. */
+  certifyCharger(room: string, c: { id: string; name: string; payee: string }) {
+    const chargerKey = raw(this.#key(`${room}/charger/${c.id}`)).toString("hex");
+    return { chargerKey, certificate: sign(null, Buffer.from(`MOHAR-CHARGER:${JSON.stringify([room, c.id, c.name, c.payee, chargerKey])}`), this.#key(`${room}/audit`)).toString("hex") };
+  }
+  /** Simulation only: a real charger keeps this key inside itself. */
+  signOffer(room: string, id: string, offer: string) { return sign(null, Buffer.from(`MOHAR-OFFER:${offer}`), this.#key(`${room}/charger/${id}`)); }
+
   /** Link keys for the console and for each driver. */
   linkKey(room: string, who: string) { return createHmac("sha256", this.#derive("links")).update(`${room}/${who}`).digest("base64url").slice(0, 24); }
   checkLink(room: string, who: string, given: string | undefined) {
