@@ -5,6 +5,7 @@ import { objectVertex, objectFragment, sheetFragment, printVertex, printFragment
 import * as M from "./models.js";
 import { engrave, many, models, surroundings } from "./real.js";
 import { makePost, otherRide } from "./post.js";
+import { makeWires } from "./wires.js";
 
 const rgb = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255], V = (a) => new T.Vector3(...a);
 const VIOLET = rgb(0x24105c), SEAL = rgb(0x4f2ca3), GREEN = rgb(0x0c7355), PALE = rgb(0xd9ccff);
@@ -48,7 +49,7 @@ export function createNote(canvas, { still }) {
   // ---- the real things, lit like a small studio ----
   const real = new T.Scene(), sun = new T.DirectionalLight(0xfff1dc, 2.6), sky = new T.HemisphereLight(0xe6deff, 0x8d7fc0, 0.5); real.environment = surroundings(gl); real.environmentIntensity = 0.85; real.add(sun, sun.target, sky);
   gl.shadowMap.enabled = true; gl.shadowMap.autoUpdate = false; gl.shadowMap.type = T.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; const reach = (r) => { const c = sun.shadow.camera; if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 0.5; c.far = 40; c.updateProjectionMatrix(); } };
-  const station = makePost({ still, imprint }), SWAP = Object.keys(VIEWS).indexOf("swap"); real.add(station.post); let other = null, isOther = false;
+  const station = makePost({ still, imprint }), SWAP = Object.keys(VIEWS).indexOf("swap"); real.add(station.post); const wires = makeWires({ still }); real.add(wires.group); let loaded = false, other = null, isOther = false;
   const solid = new T.Group(), rolling = [], lamps = []; real.add(solid); let sign = null, copies = null; const beam = new T.Mesh(new T.ConeGeometry(0.95, 4.6, 40, 1, true).translate(0, -2.3, 0).rotateZ(1.42), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: "varying float d; void main(){ d = length(position) / 4.7; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "uniform float k; varying float d; void main(){ float a = k * 0.34 * pow(max(1.0 - d, 0.0), 1.6); gl_FragColor = vec4(vec3(1.0, 0.86, 0.5) * 1.6, a); }" })); beam.position.set(1.42, 0.755, 0); solid.add(beam);
 
   // ---- the name, behind the vehicle ----
@@ -88,13 +89,13 @@ export function createNote(canvas, { still }) {
   function size() { w = canvas.clientWidth || innerWidth; h = canvas.clientHeight || innerHeight; narrow = w / h < 0.95; dpr = Math.min(devicePixelRatio || 1, limit); gl.setPixelRatio(dpr); gl.setSize(w, h, false); rt.setSize(Math.round(w * dpr), Math.round(h * dpr)); lit.setSize(rt.width, rt.height); u.uRes.value.set(rt.width, rt.height); u.uDpr.value = dpr; shared.uPeriod.value = 4.4 * dpr; cam.aspect = w / h; }
   size(); drawOrder();
 
-  const lean = innerWidth < 820 || !!navigator.connection?.saveData, stock = models(lean); let ready = false, asked = false;
+  const lean = innerWidth < 820 || !!navigator.connection?.saveData, stock = models(lean); let asked = false;
   let tick = 0, along = 0, where = 0, travelled = 0, slow = 0, frames = 0; const point = { x: 9, y: 9, tx: 9, ty: 9 };
   function view(p) { const i = Math.min(ORDER.length - 1, Math.floor(p)), a = VIEWS[ORDER[i]], b = VIEWS[ORDER[Math.min(ORDER.length - 1, i + 1)]], t = p - i, o = {}; for (const k in a) o[k] = mix(a[k], b[k], t);
     // Groups change over in the middle of a move: the old ink fades out before the new ink comes in.
     for (const k of ["street", "order", "seal", "sheet", "letters"]) o[k] = a[k] === b[k] ? a[k] : a[k] > b[k] ? mix(a[k], b[k], smooth(0, 0.46, t)) : mix(a[k], b[k], smooth(0.52, 1, t)); return o; }
   function frame(time, dt) {
-    if (ready && !asked && along > 0.3) { asked = true; more().catch((e) => { asked = false; console.error("The seal and the fleet did not load.", e); }); }
+    if (loaded && !asked && along > 0.3) { asked = true; more().catch((e) => { asked = false; console.error("The seal and the fleet did not load.", e); }); }
     where += (along - where) * (still ? 1 : 1 - Math.exp(-dt * 7)); const v = view(where), intro = live.intro, speed = still ? 0 : live.speed;
     travelled += speed * dt * 4.2; const night = Math.min(1, live.night) * v.street;
     cam.fov = v.fov * (narrow ? 1.9 + 0.25 * v.sheet + 0.12 * v.order + v.tall[1] : Math.max(1, 1.5 / cam.aspect)); cam.position.set(...v.cam); cam.lookAt(...v.look); cam.updateProjectionMatrix();
@@ -105,7 +106,7 @@ export function createNote(canvas, { still }) {
     marks.position.x = -(travelled % 4); for (const p of passing) { const q = p.x - travelled * p.rate, s = p.span; p.m.position.x = ((((q + s / 2) % s) + s) % s) - s / 2; }
     
     solid.visible = v.street > 0.004; solid.position.copy(rick.position); for (const x of lamps) x.emissiveIntensity = live.power * (0.35 + 2.4 * night); beam.material.uniforms.k.value = night * live.power; beam.visible = night > 0.01;
-    station.post.visible = v.street > 0.004 && v.post > -14; station.post.position.set(v.post, 0, -0.9); station.set(where > SWAP - 1.2, night);
+    station.post.visible = v.street > 0.004 && v.post > -14; station.post.position.set(v.post, 0, -0.9); station.set(where > SWAP - 1.2, night); wires.set(time, rx, loaded ? v.letters * v.street : 0);
     if (sign) { sign.visible = v.letters > 0.02; sign.position.y = (1 - smooth(0, 1, v.letters)) * -6 - (1 - smooth(0.25, 1, intro)) * 6; }
     orderGroup.visible = v.order > 0.004; const sway = still ? 0 : Math.sin(time * 0.7) * 0.015; orderGroup.rotation.z = 0.05 + sway;
     for (const x of hands) { x.g.visible = v.seal > 0.004 && x.on > 0.02; const k = x.down, turn = smooth(0, 0.62, k), go = smooth(0.45, 1, k), away = (1 - x.on) * 2.4; x.g.scale.setScalar(0.66); x.g.position.set(x.spot[0] + (1 - go) * 0.06, x.spot[1] - (1 - go) * 0.5 - away, 0.045 + (1 - go) * (1.35 + (still ? 0 : Math.sin(time * 1.3) * 0.05)) + away * 0.5); x.g.rotation.set(-0.95 + turn * (Math.PI / 2 + 0.95), 0, (1 - turn) * (0.22 + (still ? 0 : Math.sin(time * 0.9) * 0.08))); }
@@ -132,7 +133,7 @@ export function createNote(canvas, { still }) {
     for (const p of M.WHEELS) { const a = add(ink.wheel, rickMat, rick), b = m.rick.wheel.clone(); a.position.set(...p); const g = new T.Group(); g.add(b); g.position.set(...p); solid.add(g); wheels.push(a, g); }
     m.rick.body.traverse((x) => { if (x.material?.userData.lamp) lamps.push(x.material); });
     other = otherRide(m.rick.body); solid.add(other.cover); other.set(isOther); sign = m.sign; sign.position.set(-0.1, 0, -3.6); sign.scale.setScalar(0.98); real.add(sign);
-    if (copies) { copies.group.visible = false; real.add(copies.group); } gl.compile(real, cam); ready = true;
+    if (copies) { copies.group.visible = false; real.add(copies.group); } gl.compile(real, cam); loaded = true;
   }
   /** The hand seals and the fleet stand three chapters further down, so they load once somebody starts to scroll. */
   async function more() {
@@ -142,7 +143,7 @@ export function createNote(canvas, { still }) {
   return {
     load, frame, size, drawOrder, goTo: (p) => (along = p), jump: (p) => (along = where = p), get at() { return where; }, live, VIEWS,
     pointer(x, y) { point.tx = (x - 0.5) * cam.aspect; point.ty = 0.5 - y; if (point.x > 5) { point.x = point.tx; point.y = point.ty; } live.lamp = [x * 2 - 1, 1 - y * 2]; },
-    intro: () => { if (still) return; gsap.to(live, { intro: 1, duration: 2.4, ease: "power2.inOut" }); gsap.to(live, { drive: 0, duration: 2.6, delay: 0.5, ease: "power3.out" }); },
+    intro: () => { if (still) return; gsap.to(live, { intro: 1, duration: 2.4, ease: "power2.inOut" }); gsap.to(live, { drive: 0, duration: 3.4, delay: 0.4, ease: "power2.out" }); },
     /** Skips the entrance, for somebody who arrives in the middle of the page. */
     here() { gsap.killTweensOf(live, "intro,drive"); live.intro = 1; live.drive = 0; },
     pose({ power, moving, night = 0 }) { gsap.killTweensOf(live, "power,colour,speed,night"); const d = still ? 0 : 0.5; gsap.to(live, { power: +power, colour: power ? 1 : 0.16, speed: +moving, night, duration: d }); },
