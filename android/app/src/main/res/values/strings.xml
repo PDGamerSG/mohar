@@ -11,6 +11,7 @@
     <string name="no">Cancel</string>
     <string name="refused">You did not confirm it. Nothing was signed.</string>
     <string name="not_scanned">No code was scanned.</string>
+    <string name="scanner_loading">The scanner is being downloaded. Try again in a moment, or type the code.</string>
     <string name="offline">No network. The app needs it once, for the first start.</string>
     <string name="again">Try again</string>
     <string name="old_view">Please update "Android System WebView" in the Play Store, then open Mohar again.</string>
