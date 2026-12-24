@@ -48,6 +48,37 @@ export async function checkCharger(x, nonce, now = Math.floor(Date.now() / 1000)
   return { genuine, checks, offer: genuine ? { id: o.id, name: o.name, payee: o.payee, price: o.price, number: await chargerNumber(o.id, nonce) } : null };
 }
 
+// ---- a company and an owner's permit. These use P-256, the kind of key that the secure chip in a phone makes ----
+export async function signedP256(key, text, signature) {
+  try { return await sub.verify({ name: "ECDSA", hash: "SHA-256" }, await sub.importKey("raw", hex(key), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]), hex(signature), enc.encode(text)); }
+  catch { return false; }
+}
+/** What each type of company may ask for, kept here as well, so that a phone does not have to take the server's word for it. */
+export const MAY = { charging: { items: ["charge", "live"], hours: 720 }, service: { items: ["live", "history", "service"], hours: 168 }, insurance: { items: ["history", "theft"], hours: 8784 }, lender: { items: ["loan", "history"], hours: 8784 }, maker: { items: ["history", "notice"], hours: 8784 } };
+/** x = the answer of /asks/:id, registry = the registry key this phone kept when the EV was added, now = seconds.
+ *  Passing means: the registry knows this company, and the company itself asked for this. The owner still has to compare the number. */
+export async function checkAsk(x, registry, now) {
+  const c = x.company, s = c.seal; let a; try { a = JSON.parse(x.ask); } catch { a = {}; }
+  const may = Object.hasOwn(MAY, c.kind) ? MAY[c.kind] : null, all = [...(a.needs ?? []), ...(a.wants ?? [])];
+  const checks = [
+    row("The registry has checked this company", !!s && s.until > now && registry === x.registryKey && await signedP256(registry, `MOHAR-COMPANY:${JSON.stringify([x.room, c.id, c.name, c.kind, c.key, s.until])}`, s.signature)),
+    row("The company itself signed this", a.kind === "ask" && a.room === x.room && a.company === c.id && await signedP256(c.key, `MOHAR-ASK:${x.ask}`, x.signature)),
+    row("It asks only for what this type of company may have", !!may && all.length > 0 && all.every((i) => may.items.includes(i)) && a.hours <= may.hours),
+    row("It is fresh and not used", !x.used && a.at + 600 > now && a.at < now + 120),
+  ];
+  return { genuine: checks.every((c) => c.ok), checks, ask: a };
+}
+/** x = a permit as the company received it. Nobody but the owner's phone can have made it, not even the server that delivers it. */
+export async function checkPermit(x, room, now) {
+  let p; try { p = JSON.parse(x.permit); } catch { p = {}; }
+  const checks = [
+    row("The registry knows this phone as the owner's", x.owner.until > now && p.room === room && await signedP256(x.registryKey, `MOHAR-OWNER:${JSON.stringify([room, p.pack, x.owner.key, x.owner.until])}`, x.owner.seal)),
+    row("That phone signed this permit", p.kind === "permit" && await signedP256(x.owner.key, `MOHAR-PERMIT:${x.permit}`, x.signature)),
+    row("It is still running", x.ended === null && p.until > now),
+  ];
+  return { genuine: checks.every((c) => c.ok), checks, permit: p };
+}
+
 const ROLE = ["payments", "lender", "service", "root", "guardian"], ACTION = ["", "ADD_CREDIT", "SCHEDULE_PAUSE", "CANCEL_PAUSE", "RELEASE", "CLEAR_TAMPER", "LIMP", "ROTATE_KEY", "UPDATE", "PROTECT", "NO_CHARGE"];
 const LIMITS = ["SCHEDULE_PAUSE", "LIMP", "NO_CHARGE"], KEYED = ["ROTATE_KEY", "UPDATE"];
 /** e = an evidence file. registry = the registry public key, obtained some other way.

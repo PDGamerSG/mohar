@@ -23,7 +23,19 @@ CREATE TABLE IF NOT EXISTS shared_members (room text PRIMARY KEY, register text 
 CREATE INDEX IF NOT EXISTS shared_members_of ON shared_members (register);
 CREATE TABLE IF NOT EXISTS shared_invites (code text PRIMARY KEY, register text NOT NULL, until int NOT NULL);
 CREATE TABLE IF NOT EXISTS shared_held (register text NOT NULL, machine text NOT NULL, room text NOT NULL, at int NOT NULL, PRIMARY KEY (register, machine));
-CREATE TABLE IF NOT EXISTS shared_asks (register text NOT NULL, machine text NOT NULL, holder text NOT NULL, asker text NOT NULL, at int NOT NULL, answer text, PRIMARY KEY (register, machine, holder, asker));`;
+CREATE TABLE IF NOT EXISTS shared_asks (register text NOT NULL, machine text NOT NULL, holder text NOT NULL, asker text NOT NULL, at int NOT NULL, answer text, PRIMARY KEY (register, machine, holder, asker));
+CREATE TABLE IF NOT EXISTS companies (room text NOT NULL, id text NOT NULL, name text NOT NULL, looks text NOT NULL, kind text NOT NULL, key text NOT NULL, status text NOT NULL, at int NOT NULL, PRIMARY KEY (room, id), UNIQUE (room, looks));
+CREATE TABLE IF NOT EXISTS owners (room text NOT NULL, pack text NOT NULL, key text NOT NULL, gen int NOT NULL, at int NOT NULL, PRIMARY KEY (room, pack));
+CREATE TABLE IF NOT EXISTS sales (room text NOT NULL, pack text NOT NULL, code text NOT NULL, until int NOT NULL, PRIMARY KEY (room, pack));
+CREATE TABLE IF NOT EXISTS asks (room text NOT NULL, id text NOT NULL, company text NOT NULL, entry text NOT NULL, signature text NOT NULL, until int NOT NULL, phone text, nonce text, declined boolean NOT NULL DEFAULT false, PRIMARY KEY (room, id));
+CREATE TABLE IF NOT EXISTS permits (
+  room text NOT NULL, id text NOT NULL, pack text NOT NULL, company text NOT NULL, owner text NOT NULL, entry text NOT NULL, signature text NOT NULL,
+  spent int NOT NULL DEFAULT 0, ended int, why text, PRIMARY KEY (room, id));
+CREATE INDEX IF NOT EXISTS permits_of ON permits (room, pack);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_permit_per_company ON permits (room, pack, company) WHERE ended IS NULL;
+CREATE TABLE IF NOT EXISTS uses (
+  room text NOT NULL, permit text NOT NULL, ref text NOT NULL, pack text NOT NULL, company text NOT NULL, at int NOT NULL, what text NOT NULL, amount int, words text, n int NOT NULL DEFAULT 1, PRIMARY KEY (room, permit, ref));
+CREATE INDEX IF NOT EXISTS uses_of ON uses (room, pack, at);`;
 
 export async function openStore(url = process.env.DATABASE_URL, dir = process.env.DATA_DIR): Promise<Store> {
   if (url) {
