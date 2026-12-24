@@ -11,7 +11,7 @@ flowchart LR
   subgraph clients["Browser and phone"]
     pages["Pages<br/>web/*.html, web/*.js"]
     checks["Signature checker<br/>web/checks.js"]
-    android["Owner's app<br/>android/"]
+    android["Android app<br/>android/"]
   end
   subgraph server["Server · one Node process"]
     app["Routes and limits<br/>server/src/app.ts"]

@@ -10,7 +10,7 @@ import { Vault } from "../src/vault.ts";
 
 test("every page shows the seal in its tab, and each icon file is served", async (t) => {
   const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
-  for (const page of ["/", "/ev", "/three", "/apps", "/staff", "/business", "/company", "/my", "/app", "/console", "/verify"]) {
+  for (const page of ["/", "/ev", "/three", "/apps", "/start", "/staff", "/business", "/company", "/my", "/app", "/console", "/verify"]) {
     const html = await (await s.app.request(page)).text(), icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g)].map((m) => m[1]!);
     assert.equal(icons.length, 3, page);
     for (const icon of icons) { const r = await s.app.request(icon); assert.equal(r.status, 200, icon); assert.match(r.headers.get("content-type") ?? "", /^image\//, icon); }
@@ -38,4 +38,17 @@ test("every app link on the apps page and the business page has an address on th
   const web = (f: string) => readFile(new URL(`../../web/${f}`, import.meta.url), "utf8"), links = await web("fleet-links.js"), known = [...links.matchAll(/\b([a-z]+): at\("/g)].map((m) => m[1]);
   const named = async (f: string, k: string) => [...(await web(f)).matchAll(new RegExp(`data-${k}="([a-z]+)"`, "g"))].map((m) => m[1]!);
   for (const name of new Set([...await named("apps.html", "open"), ...await named("apps.html", "code"), ...await named("business.html", "visit")])) assert.ok(known.includes(name), name);
+});
+
+test("every battery that a page asks for by name is in the demo fleet", async (t) => {
+  const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
+  const { room } = (await (await s.app.request("/api/rooms", { method: "POST" })).json()) as { room: string }, fleet = s.rooms.get(room)!.packs, waiting = /DL-ER-0(60\d|999)/; // 0601 and up wait at the dealer
+  for (const f of ["phone.js", "fleet-links.js", "my.js", "three.js", "ev.js", "company.js", "note/fleet.js"]) for (const [id] of (await readFile(new URL(`../../web/${f}`, import.meta.url), "utf8")).matchAll(/\b(?:DL|PUMP|METER|OXY|LOCK)-(?:[A-Z]{2}-)?\d{4}\b/g)) assert.ok(fleet.has(id) || waiting.test(id), `${f} asks for ${id}`);
+});
+
+test("the phone app opens without a network from its first page on", async () => {
+  const sw = await readFile(new URL("../../web/sw.js", import.meta.url), "utf8"), kept = [...sw.slice(sw.indexOf("SHELL"), sw.indexOf("]")).matchAll(/"(\/[^"]*)"/g)].map((m) => m[1]!);
+  for (const f of ["start.html", "app.html", "my.html"]) for (const [, src] of (await readFile(new URL(`../../web/${f}`, import.meta.url), "utf8")).matchAll(/(?:src|href)="(\/[\w-]+\.(?:js|css))"/g)) assert.ok(kept.includes(src!), `${f} needs ${src}`);
+  for (const f of ["start.js", "phone.js", "my.js", "fleet-links.js"]) for (const [, src] of (await readFile(new URL(`../../web/${f}`, import.meta.url), "utf8")).matchAll(/(?:from|import\()\s*"(\/[\w-]+\.js)"/g)) assert.ok(kept.includes(src!), `${f} needs ${src}`);
+  assert.ok(kept.includes("/start"));
 });

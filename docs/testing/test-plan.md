@@ -13,7 +13,7 @@ SKIP_DOCKER=1 scripts/verify.sh   # the same without Docker
 | --- | --- | --- |
 | `npm run test:c` | The battery program refuses strangers and never cuts a ride. Compiled with address and undefined-behaviour checks | `hostileAccepted: 0`, `cutsWhileMoving: 0`, `sketch: 13 of 13` |
 | `npm run check` | The TypeScript types fit | No output |
-| `npm test` | Rules, guardian, payments, permits, staff accounts, loans, pages | 155 pass and 1 is skipped. With Postgres and Neo4j, as on GitHub, 156 pass |
+| `npm test` | Rules, guardian, payments, permits, staff accounts, loans, pages | 160 pass and 1 is skipped. With Postgres and Neo4j, as on GitHub, 161 pass |
 | `npm run attack -- 2000` | 15 kinds of attack on the battery program | `0` in the column "got through" |
 | `scripts/docker-check.sh` | The image builds and starts with `.env.example` | `PASS  the image serves /api/health` |
 | `npm run conform -- examples/cargo-loader.json` | The battery program keeps to a declared safety profile | Every check passes |
@@ -46,7 +46,7 @@ The numbers for the server count test blocks in each file. The runner reports a 
 | [`esp32.yml`](../../.github/workflows/esp32.yml) | When `firmware/` changes | Compiles the sketch, and runs the battery tests on an emulated ESP32 |
 | [`android.yml`](../../.github/workflows/android.yml) | When `android/` changes | Unit tests, lint, and a debug build |
 
-`npm run phone -- test` plays an owner on an Android emulator, from the first scan to the end of a permit. It runs only by hand.
+`npm run phone -- test` plays an owner on an Android emulator, from the first scan to the end of a permit. `npm run phone -- crew` plays a technician, a cash agent, a driver and a hired driver, also without a network and with forged codes. Both run only by hand.
 
 ## Not tested
 

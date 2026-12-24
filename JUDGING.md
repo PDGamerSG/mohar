@@ -21,8 +21,8 @@ Each judging area of the hackathon, what to open or run, and what you should see
 | Innovation | The battery enforces fairness itself, even against the lender's own key. A second signature comes from a guardian, and a payment works with no network | [Threat model](docs/security/threat-model.md), **Drill: a thief has every lender key** in the console | The drill stops no battery |
 | Technical implementation | One C program for the ESP32, the browser and the tests | `npm run test:c` | `"hostile":4200,"hostileAccepted":0`, `"cutsWhileMoving":0`, `13 of 13 tests passed` |
 | | 15 kinds of attack | `npm run attack -- 2000` | `0` in every row of "got through" |
-| | Rules, payments, permits, staff accounts | `npm test` | 155 pass, 1 skipped. On GitHub, with Postgres and Neo4j: 156 pass |
-| Functional prototype | The live site, an [Android test build](https://github.com/PDGamerSG/mohar/releases/latest), and an app for each person on one demo fleet | [`/apps`](https://mohar.pallabdas.me/apps) | What one person does, the others see |
+| | Rules, payments, permits, staff accounts | `npm test` | 160 pass, 1 skipped. On GitHub, with Postgres and Neo4j: 161 pass |
+| Functional prototype | The live site, an [Android test build](https://github.com/PDGamerSG/mohar/releases/latest) for owners, drivers, technicians and cash agents, and an app for each person on one demo fleet | [`/apps`](https://mohar.pallabdas.me/apps) | What one person does, the others see |
 | Feasibility | About 1 KB of state in the battery, and no operating system calls. A test for any maker's firmware | [For battery makers](docs/MAKERS.md), `npm run conform -- examples/cargo-loader.json` | `18 of 18 checks passed` |
 | Scalability | Rules are fixed-time code, and the battery checks for itself | `npm run bench` | 5,344 orders sealed a second on one core of an Apple M1 Max on 24 December 2026. Your number will differ |
 | | A new kind of EV is a declared profile, not new code | [`/studio`](https://mohar.pallabdas.me/studio) | The C code refuses a profile that is too harsh |

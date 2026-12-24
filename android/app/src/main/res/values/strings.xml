@@ -13,6 +13,8 @@
     <string name="not_scanned">No code was scanned.</string>
     <string name="scanner_loading">The scanner is being downloaded. Try again in a moment, or type the code.</string>
     <string name="offline">No network. The app needs it once, for the first start.</string>
+    <string name="no_voice">This phone has no voice for this language. Add one in the phone\'s settings, under text-to-speech.</string>
+    <string name="not_saved">Nothing was saved.</string>
     <string name="again">Try again</string>
     <string name="old_view">Please update "Android System WebView" in the Play Store, then open Mohar again.</string>
     <string name="item_live">See the charge and temperature right now</string>

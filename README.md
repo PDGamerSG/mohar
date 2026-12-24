@@ -12,7 +12,7 @@ Live link: [mohar.pallabdas.me](https://mohar.pallabdas.me/)
 
 Mohar keeps dishonest people away from an electric vehicle: fake chargers, strangers with an app, unfair lenders, thieves and lying sellers. Its core is a small program inside the battery. The battery obeys only sealed orders, never cuts power while the vehicle is moving, and comes back when the driver pays, even with no network. *Mohar (मोहर) is the Hindi word for an official seal.*
 
-This repository holds the battery program in C, an ESP32 sketch, the server, the website with an app for everybody around the EV, and an Android app for owners. It was built for Baloon National Hackathon 2.0, theme "Smartify the Physical World". Judges can start with [five moments, five cheats](https://mohar.pallabdas.me/ev), then [the battery in three minutes](https://mohar.pallabdas.me/three), and use the [judge guide](JUDGING.md) to check every claim. No login is needed.
+This repository holds the battery program in C, an ESP32 sketch, the server, the website with an app for everybody around the EV, and one Android app for owners, drivers, technicians and cash agents. It was built for Baloon National Hackathon 2.0, theme "Smartify the Physical World". Judges can start with [five moments, five cheats](https://mohar.pallabdas.me/ev), then [the battery in three minutes](https://mohar.pallabdas.me/three), and use the [judge guide](JUDGING.md) to check every claim. No login is needed.
 
 ## The problem
 
@@ -117,7 +117,7 @@ Taken at 1440 × 900 in Chrome on 24 December 2026, from this version running on
 | MQTT.js | Orders to separate batteries through any broker | MIT |
 | Plain HTML, CSS and JavaScript | Every page. No framework | MIT (this repository) |
 | three.js, Lenis, GSAP | The 3D front page | MIT, MIT, GSAP standard license |
-| Kotlin and AndroidX | Owner's app, with a key in the phone's keystore | Apache-2.0 |
+| Kotlin and AndroidX | The Android app, with the owner's key in the phone's keystore | Apache-2.0 |
 | Claude, Sarvam, Gnani, Razorpay test mode (all optional) | Explanations, Hindi speech, test payments. Each has a fallback | Hosted services |
 
 ## Quick start
@@ -157,7 +157,7 @@ npm run attack     # attack the battery program and print what got through
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 156 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 161 pass |
 
 We wrote these tests ourselves. They are not a certificate. [`test.yml`](.github/workflows/test.yml) runs them and the Docker build on every push. [`esp32.yml`](.github/workflows/esp32.yml) runs the battery tests on an emulated ESP32 when the firmware changes, and [`android.yml`](.github/workflows/android.yml) tests and builds the app when it changes.
 
@@ -174,7 +174,7 @@ The live site runs on Render from [`render.yaml`](render.yaml). Every push to `m
 | `server/src/` | Rules, vault, guardian, fleet, payments, permits, staff accounts, loans, voice, API |
 | `server/test/`, `firmware/test/` | Server tests, and the C tests with the stand-in board |
 | `web/` | Every page, and `checks.js`, the signature checker shared by browser and command line |
-| `android/` | The owner's app for Android 9 and newer |
+| `android/` | The Android app for owners, drivers, technicians and cash agents, Android 9 and newer |
 | `scripts/` | Attack run, benchmark, evidence check, conformance test, company example, `verify.sh` |
 | `examples/` | A declared safety profile, and a minimal host in C for battery makers |
 | `docs/` | The guides below, the documentation PDF and the screenshots |

@@ -47,4 +47,4 @@ Keep the two keys somewhere safe. With new keys, the fleets in the database can 
 
 ## The Android app
 
-The file on the [releases page](https://github.com/PDGamerSG/mohar/releases/latest) is a debug build. To make a new one, raise `versionCode` in `android/app/build.gradle.kts`, run `./gradlew assembleDebug` in `android/`, and attach the file as `mohar-android.apk`. The page `/apps` links to that name in the latest release.
+The file on the [releases page](https://github.com/PDGamerSG/mohar/releases/latest) is a debug build. To make a new one, raise `versionCode` in `android/app/build.gradle.kts`, run `npm run phone -- test live` and `npm run phone -- crew live`, run `./gradlew assembleDebug` in `android/`, and attach the file as `mohar-android.apk`. The page `/apps` links to that name in the latest release.

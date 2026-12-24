@@ -18,7 +18,7 @@ The working pages below open with a link that carries a key after the `#`. Open 
 
 | App | For whom | What it does |
 | --- | --- | --- |
-| Owner's app, `/my` and [Android](https://github.com/PDGamerSG/mohar/releases/latest) | Somebody who owns an EV | Decides which company may use it, for what and how long. Shows every use, ends a permit, hands the EV over. English and Hindi |
+| Owner's app, `/my` | Somebody who owns an EV | Decides which company may use it, for what and how long. Shows every use, ends a permit, hands the EV over. English and Hindi |
 | Driver's app, `/app` | A driver who pays off the battery | Pays without a network, objects, reports a theft. Holds several batteries, and opens without a network |
 | Driver's page, `/driver` | The same driver | The most important things on one Hindi page, with a voice |
 | Hired driver's app, `/app` | Somebody who drives another person's vehicle | Says if it is safe to drive, never what the owner owes |
@@ -27,7 +27,7 @@ The working pages below open with a link that carries a key after the `#`. Open 
 | Simple phone, `/sms` | A driver without a smartphone | One word by text message. The page plays the phone, and no gateway is connected |
 | Battery passport, `/battery` | Buyers of a used EV | Copied, stolen, or still on a loan |
 
-The Android file is a test build from GitHub, not from the Play Store, so Android asks you to allow it. It needs Android 9 or newer.
+One [Android app](https://github.com/PDGamerSG/mohar/releases/latest) holds the apps for owners, drivers, hired drivers, technicians and cash agents. The code that somebody was given says who they are. The Android file is a test build from GitHub, not from the Play Store, so Android asks you to allow it. It needs Android 9 or newer.
 
 ## Pages for people at a desk
 

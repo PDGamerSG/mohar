@@ -28,6 +28,8 @@ What Mohar protects, from whom, how, and where that ends. This is our own analys
 | Dishonest record keeper | Changes or hides an entry | A hash chain, a count for each battery, and a signature. The browser checks them | `server/src/store.ts`, `web/checks.js` |
 | Firmware thief | Sends old, changed or broken firmware | Two seals, a hash and a version number. The battery goes back if the new version is not healthy in ten minutes | `mohar_agent.c` |
 | Text from a stranger | Hides an instruction for the AI in a name | Claude has no tool that changes anything, and never sees a key | `server/src/advisor.ts` |
+| A payment company's script gone bad | Reaches the owner's key in the Android app | The app loads nothing from other sites and lets only the owner's page use the key. A real payment opens in the browser. In a browser this script shares our address, so there it is trusted | `android/`, `Rules.kt` |
+| Forged account code | Replaces a driver's good key | A new key is tried before it is kept, and a phone with accounts asks first | `web/accounts.js`, `web/phone.js` |
 | Text from a stranger | Puts a script into a page | A Content-Security-Policy on each page, with inline scripts allowed by hash | `server/src/app.ts` |
 
 ## If something fails

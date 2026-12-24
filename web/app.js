@@ -34,6 +34,7 @@ export const guard = (say, f) => async (ev) => {
 };
 export async function speak(text, lang, speech) {
   if (speech) { await new Audio(`data:${speech.mime};base64,${speech.audio}`).play(); return `Spoken by ${speech.by}.`; }
+  if (globalThis.MoharPhone) { await (await import("/keys.js")).sayAloud(text, lang); return "Spoken by this phone."; } // a page inside the Android app has no voice
   const u = new SpeechSynthesisUtterance(text); u.lang = lang === "hi" ? "hi-IN" : "en-IN"; speechSynthesis.cancel(); speechSynthesis.speak(u);
   return "Spoken by your browser. No speech service answered.";
 }
