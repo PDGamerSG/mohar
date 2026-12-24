@@ -27,15 +27,14 @@ It does not help if the driver scans a sticker with another app, or says yes wit
 
 **Connected is not trusted.**
 
-Your phone joins any Wi-Fi. Your AI assistant reads any letter. Your door, car and pump take orders from far away. Being connected says nothing about being honest. Mohar answers three questions:
+Your AI assistant reads any letter. Your door, car and pump take orders from far away. Being connected says nothing about being honest. Mohar answers two more questions:
 
 | Question | Page | What it does |
 | --- | --- | --- |
-| What does this network learn about me? | `/wifi` | Shows which site names and messages a stranger, the owner of the Wi-Fi or your provider could read, from a recording of your own device |
 | What is my AI being told? | `/letter` | Shows text that an assistant reads and you do not see, and what happens if the assistant believes it |
 | What can it make my things do? | `/things` | Puts the rules inside the thing. A genuine key is not enough for a risky order: somebody who is there has to say yes |
 
-It does not stop all hacking, and nothing does. It shows what gets out, and it limits what a stolen key or a fooled assistant can do. Investment scams, about 77% of the reported losses from online fraud in India in 2025 ([I4C figures, in the press](https://www.fastbull.com/brokersview/news/indians-lost-over-%E2%82%B9198-billion-to-financial-fraud-in-2025-i4c-ncrp-data-show-319040)), are outside its reach. So are fake apps and shared screens.
+It does not stop all hacking, and nothing does. It limits what a stolen key or a fooled assistant can do. Investment scams, about 77% of the reported losses from online fraud in India in 2025 ([I4C figures, in the press](https://www.fastbull.com/brokersview/news/indians-lost-over-%E2%82%B9198-billion-to-financial-fraud-in-2025-i4c-ncrp-data-show-319040)), are outside its reach. So are fake apps and shared screens.
 
 We went deepest on one thing, a battery. Nobody far away should be able to switch off your things all alone.
 
@@ -68,7 +67,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, names leave a phone at a tea stall, a letter hides a line, a door waits for your yes, and nine machines answer “switch everything off”. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
+Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, a letter hides a line, a door waits for your yes, and nine machines answer “switch everything off”. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
@@ -186,15 +185,6 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Every page has a content policy, so text from an assistant or a stranger cannot load a picture or a script from another address and carry data out that way.
 - What it does not do: it cannot stop a maker who writes bad code into the machine, bring back a cloud service that was shut down, or replace a stop button on the machine. We leave out medicine doses and cameras on purpose: for the first the answer is "never", and for the second the harm is being watched.
 
-**What your Wi-Fi learns about you** (`/wifi`)
-
-- Open a recording of your own phone or laptop (`.pcap` or `.pcapng`), or our made-up sample. The page lists every site name that could be read on the way: in lookups, at the start of encrypted connections, inside the first packet of HTTP/3, and in pages without encryption. It also shows the name your device announces.
-- Choose who is looking (a stranger, another guest, the owner of the Wi-Fi, the provider) and what you turn on. In the sample, encrypted DNS alone hides none of the eight sites, because the name is sent a second time.
-- The file stays in the browser. Only the device that made the recording is read. Packets of other devices are counted and left alone, and recordings made by listening to the air are refused.
-- `web/netcheck.mjs` is one file for a Mac, Linux or Windows computer, without installation or administrator rights. It looks for a weak Wi-Fi, changed lookups, rewritten pages, opened encryption, and programs of yours that talk without encryption.
-- What it does not do: it never says that a network is safe, it cannot recognise a fake Wi-Fi with certainty, and it does not test whether guests are kept apart, because that would mean touching other people's devices. It was run on a Mac. The Linux and Windows parts are written but have not been tried on such a computer.
-- We checked the reader against first messages of a real Chrome, over TLS and HTTP/3. We have not yet tried a recording from a real phone.
-
 **What your AI reads that you do not see** (`/letter`)
 
 - Paste a message or drop a page. It shows what you see beside what an assistant may read, and marks invisible characters, comments, see-through, tiny or white text, turned reading order, links that lead elsewhere and pictures that report back. Nothing is uploaded, and nothing in the letter can run or load.
@@ -268,7 +258,7 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/src` | Battery agent and its WebAssembly surface |
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
-| `web` | Front page, Wi-Fi, letters, things, step-by-step story, working pages, and `checks.js`, the shared verifier |
+| `web` | Front page, the five EV moments, letters, things, step-by-step story, working pages, and `checks.js`, the shared verifier |
 | `web/note` | Source of the battery's page `/note`. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
 | `web/note/blender` | Python scripts that build the 3D models in Blender and export them to `web/models` |
 | `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
@@ -305,7 +295,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 134 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 133 pass and one is skipped |
+| Server tests, 24 December 2026 | 124 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 123 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 

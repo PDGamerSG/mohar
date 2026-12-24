@@ -57,7 +57,7 @@ export const ENDS = {
   "front-door": [0.78, 1.25, 1.2], "electricity-meter": [2.05, 1.75, 1.2], "gas-stove": [-2.9, 1.8, 1.15], "oxygen-machine": [-2.5, 4.9, 1.15], thermostat: [3.95, 4.75, 1.45], "solar-home": [-1.9, 7.35, -1.5],
   "ev-charger": [5.05, 1.35, 1.2], car: [6.7, 1.3, 1.6], "water-pump": [-6.1, 0.95, 2.9], "cold-room": [-14.5, 2.3, 1.12], "robot-arm": [-11.2, 2.0, 1.9], wheelchair: [-0.9, 0.75, 2.4],
 };
-/** The tea stall across the street, and the letterbox at the gate. */
+/** The tea stall across the street with its two tables, and the letterbox at the gate. */
 export const CHARGER = [3.3, 0.14, 5.5], STALL = { x: -8.6, z: 12.2 }, PHONE = [-7.15, 0.96, 13.3], READER = [-10.35, 1.05, 13.5], BOX = [1.75, 1.6, 4.62];
 
 const windowsAt = []; // filled while building: [id, x, y, z, width, height]
