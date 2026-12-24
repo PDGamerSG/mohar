@@ -8,7 +8,7 @@ export const random = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const bridge = globalThis.MoharPhone, open = new Map(); let last = 0;
 if (bridge) bridge.onmessage = (e) => { const r = JSON.parse(e.data), p = open.get(r.id); open.delete(r.id); if (p) r.ok ? p[0](r.value) : p[1](new Error(r.error)); };
 const phone = (what, more = {}) => new Promise((yes, no) => { const id = ++last; open.set(id, [yes, no]); bridge.postMessage(JSON.stringify({ id, do: what, ...more })); });
-export const inApp = !!bridge, scanCode = () => phone("scan", { lang: document.documentElement.lang });
+export const inApp = !!bridge, sayAloud = (text, lang) => phone("say", { text, lang }), scanCode = () => phone("scan", { lang: document.documentElement.lang });
 
 // ---- the browser ----
 const store = () => new Promise((yes, no) => { const r = indexedDB.open("mohar-keys", 1); r.onupgradeneeded = () => r.result.createObjectStore("keys"); r.onsuccess = () => yes(r.result); r.onerror = () => no(new Error("This browser window cannot keep a key. Leave the private window.")); });

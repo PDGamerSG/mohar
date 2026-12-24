@@ -7,8 +7,8 @@ android {
         applicationId = "me.pallabdas.mohar"
         minSdk = 28 // the first version with the system's own fingerprint window
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         // Another server for tests: ./gradlew assembleDebug -Pmohar.host=http://localhost:8787 (then: adb reverse tcp:8787 tcp:8787)
         buildConfigField("String", "HOST", "\"${providers.gradleProperty("mohar.host").getOrElse("https://mohar.pallabdas.me")}\"")
     }

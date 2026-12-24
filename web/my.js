@@ -52,7 +52,7 @@ const VIEWS = {
     return [pickEv(),
       box(h("h2", {}, t.endAll), h("p", {}, t.endAllWhy), wide(t.endAll, async () => { const r = await call()("POST", "/end-all", {}); toast(t.endedAll(r.ended)); await load(); draw(); }, "danger")),
       box(h("h2", {}, t.sell), h("p", {}, t.sellWhy), wide(t.sell, sell)),
-      box(h("h2", {}, t.add), h("p", {}, t.addWhy), inApp && wide(t.scan, async () => arrive(await scanCode()))),
+      box(h("h2", {}, t.add), h("p", {}, t.addWhy), inApp && [wide(t.scan, async () => arrive(await scanCode())), h("a", { class: "button wide", href: "/start#choose" }, t.others)]),
       ev().demo && box(h("h2", {}, t.companyPage), h("p", {}, t.companyWhy), h("a", { class: "button wide", target: "_blank", rel: "noopener", href: companyLink() }, t.companyPage)),
       box(h("h2", {}, t.key), h("p", { class: "print", id: "print" }, "…"), h("p", {}, inApp ? t.inChip : t.inBrowser), h("p", {}, t.lost)),
       box(h("p", { class: "soft" }, t.simulated))];
@@ -122,7 +122,7 @@ addEventListener("popstate", () => { if (leaving) { leaving = false; return; } i
 function draw(top = false) {
   step();
   document.documentElement.lang = lang; $("#lang").textContent = t.other; const v = $("#view");
-  if (!evs.length) { $("#tabs").hidden = true; show("#view", page ? page() : [h("div", { class: "start" }, h("img", { src: "/icons/mohar-192.png", alt: "" }), h("h1", {}, t.startHead), h("p", {}, t.startText), wide(t.tryIt, demo, "main"), inApp && wide(t.scan, async () => arrive(await scanCode())), h("p", {}, t.card), h("p", { class: "soft" }, t.simulated))]); return; }
+  if (!evs.length) { $("#tabs").hidden = true; show("#view", page ? page() : [h("div", { class: "start" }, h("img", { src: "/icons/mohar-192.png", alt: "" }), h("h1", {}, t.startHead), h("p", {}, t.startText), wide(t.tryIt, demo, "main"), inApp && [wide(t.scan, async () => arrive(await scanCode())), h("a", { class: "button wide", href: "/start#choose" }, t.others)], h("p", {}, t.card), h("p", { class: "soft" }, t.simulated))]); return; }
   $("#tabs").hidden = !!page; show("#tabs", ["ev", "uses", "more"].map((k) => h("button", { type: "button", ...(k === tab && { "aria-current": "page" }), onclick: () => { tab = k; draw(true); } }, t[k])));
   if (page) v.replaceChildren(...page().flat(Infinity).filter(Boolean));
   else if (gone) show("#view", pickEv(), box(h("h2", {}, ev().pack), h("p", {}, t.gone), wide(t.remove, async () => { keep(`mohar-my-last-${ev().room}-${ev().pack}`); evs.splice(at, 1); at = 0; s = null; gone = false; save(); await load(); draw(true); }, "main")));
@@ -134,13 +134,14 @@ $("#lang").onclick = () => { lang = lang === "hi" ? "en" : "hi"; t = T[lang]; ke
 
 /** A link or a scanned code: a card, a sale, or a company that asks. Only our own address counts. */
 async function arrive(link) {
-  const u = new URL(link, location.origin); if (u.origin !== location.origin || u.pathname !== "/my") throw new Error(lang === "hi" ? "यह Mohar का कोड नहीं है। इसे न खोलें।" : "This is not a Mohar code. Do not open it.");
+  const u = new URL(link, location.origin); if (inApp && u.origin === location.origin && u.pathname === "/app" && u.hash) { location.href = u.href; return; } if (u.origin !== location.origin || u.pathname !== "/my") throw new Error(lang === "hi" ? "यह Mohar का कोड नहीं है। इसे न खोलें।" : "This is not a Mohar code. Do not open it.");
   const q = new URLSearchParams(u.hash.slice(1)), room = q.get("room") ?? "", pack = q.get("pack") ?? ""; if (!/^[a-z2-9]{10}$/.test(room)) return;
   if (q.get("ask")) return ask(room, q.get("ask"));
   if (!/^[A-Z0-9-]{4,16}$/.test(pack)) return;
   page = () => [box(h("p", { class: "words", role: "status" }, t.adding))]; draw(true);
   try { await claim(room, pack, q.get("key"), q.get("sale")); if (q.get("company")) { ev().demo = { key: q.get("company"), registry: q.get("registry") }; save(); } s = null; tab = "ev"; await load(); } finally { page = null; draw(true); }
 }
+if (inApp) try { localStorage.setItem("mohar-app-last", "/my"); } catch { /* it starts with the choice */ }
 const link = location.href; if (location.hash) history.replaceState(null, "", "/my"); // a card key does not stay in the address
 try { me = await openKey("owner"); draw(); if (link.includes("#")) await arrive(link); } catch (e) { toast(e.message, true); }
 s ??= ev() ? kept(`mohar-my-last-${ev().room}-${ev().pack}`, null) : null; if (!page) { await load(); if (!page) draw(); }

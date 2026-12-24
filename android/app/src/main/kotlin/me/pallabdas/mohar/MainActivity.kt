@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -27,6 +28,7 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
@@ -43,14 +45,16 @@ import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.Executors
 
-/** Shows the owner app and keeps its key. The page can ask for a signature. What gives something away is shown by this app, in its own window, and signed only after a yes. */
+/** Shows the apps for owners, drivers, technicians and cash agents, and keeps the owner's key. The page can ask for a signature. What gives something away is shown by this app, in its own window, and signed only after a yes. */
 class MainActivity : FragmentActivity() {
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
     private var trouble: View? = null
     private var asking = false
     private val work = Executors.newSingleThreadExecutor()
-    private val inside = setOf("/my", "/driver", "/paper", "/battery")
+    /** The page that was really loaded. A script can change the address that a page shows, but not this. */
+    private var page: String? = null
+    private val voice by lazy { Voice(this) }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(state: Bundle?) {
@@ -75,21 +79,25 @@ class MainActivity : FragmentActivity() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return problem(getString(R.string.old_view), null)
         // Only our own site gets the object, and only its main page is answered.
         WebViewCompat.addWebMessageListener(web, "MoharPhone", setOf(BuildConfig.HOST)) { _, message, _, mainFrame, reply -> if (mainFrame) answer(message.data ?: return@addWebMessageListener, reply) }
-        web.loadUrl(linkIn(intent) ?: "${BuildConfig.HOST}/my")
+        web.loadUrl(linkIn(intent) ?: "${BuildConfig.HOST}/start")
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkIn(intent)?.let { web.loadUrl(it) } }
-    override fun onDestroy() { work.shutdown(); web.destroy(); super.onDestroy() }
+    override fun onPause() { super.onPause(); voice.stop() }
+    override fun onDestroy() { voice.close(); work.shutdown(); web.destroy(); super.onDestroy() }
 
     private fun ours(u: Uri) = BuildConfig.HOST == "${u.scheme}://${u.authority}"
-    private fun linkIn(i: Intent?) = i?.data?.takeIf { ours(it) && it.path == "/my" }?.toString()
+    private fun linkIn(i: Intent?) = i?.data?.takeIf { ours(it) && it.path in CARDS }?.toString()
 
     private inner class Pages : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            val u = request.url; if (ours(u) && u.path in inside) return false
+            val u = request.url; if (ours(u) && u.path in INSIDE) return false
+            // The payment window is a frame inside our page. Our site's own policy says which frames may be there at all.
+            if (!request.isForMainFrame && u.scheme == "https") return false
             // Everything else opens in the browser, where it cannot reach the key.
             if (u.scheme == "https" || u.scheme == "http" || u.scheme == "upi") try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) { }
             return true
         }
+        override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { page = url.toUri().takeIf(::ours)?.path; voice.stop() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) problem(getString(R.string.offline)) { web.loadUrl(request.url.toString()) }
         }
@@ -109,7 +117,9 @@ class MainActivity : FragmentActivity() {
         val m = try { JSONObject(message) } catch (_: org.json.JSONException) { return }; val id = m.optInt("id")
         fun send(ok: Boolean, value: String) = runOnUiThread { if (!isDestroyed) reply.postMessage(JSONObject().put("id", id).put("ok", ok).put(if (ok) "value" else "error", value).toString()) }
         fun later(f: () -> String) { work.execute { try { send(true, f()) } catch (e: Exception) { send(false, e.message ?: e.javaClass.simpleName) } } }
+        if (!mayAsk(page, m.optString("do"))) return send(false, "This page may not ask for that.")
         when (m.optString("do")) {
+            "say" -> voice.say(m.optString("text").take(1500), m.optString("lang"), { send(true, "") }, { send(false, inLanguage(m.optString("lang")).getString(R.string.no_voice)) })
             "key" -> later { PhoneKey.publicHex() }
             "scan" -> scan(inLanguage(m.optString("lang")), { send(true, it) }, { send(false, it) })
             "sign" -> {

@@ -11,6 +11,18 @@ sealed interface Wish {
     data object Never : Wish
 }
 
+/** Pages that stay in this app. Everything else opens in the browser. */
+val INSIDE = setOf("/start", "/my", "/app", "/driver", "/paper", "/battery")
+/** Pages that a card or a link can open: the owner's, and the one for drivers, technicians and cash agents. */
+val CARDS = setOf("/my", "/app")
+/** What a page may ask this app for. Only the owner's page gets near the key. The driver's pages load the window of a payment company, and that script is not ours. */
+fun mayAsk(page: String?, what: String): Boolean = when (what) {
+    "key", "sign" -> page == "/my"
+    "scan" -> page == "/start" || page in CARDS
+    "say" -> page in CARDS || page == "/driver"
+    else -> false
+}
+
 val ITEMS = setOf("live", "history", "theft", "loan", "charge", "service", "notice")
 private val CALL = Regex("""MOHAR-CALL:(GET|POST):/api/v1/connect/[a-z2-9]{10}/ev/([A-Z0-9-]{4,16})(/[a-z0-9/-]*)?:\d{10}:[0-9a-f]{64}""")
 

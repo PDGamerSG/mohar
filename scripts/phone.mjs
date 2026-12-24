@@ -3,6 +3,7 @@
 //   npm run phone -- start [hidden]   start it, with or without a window
 //   npm run phone -- lock             give it a PIN (1234) and a fingerprint, once after setup
 //   npm run phone -- test [live]      play an owner on it, from the first scan to the end of a permit. With "live" against the real site
+//   npm run phone -- crew [live]      play a driver, a hired driver, a technician and a cash agent on it, also without a network
 //   npm run phone -- show <text>      hold a QR code with this text in front of its camera, for example a link from /company
 //   npm run phone -- install [apk]    build and install the owner's app, or install the file you name
 //   npm run phone -- finger [n]       touch the fingerprint sensor. 1 is the owner's finger, 2 is a stranger's
@@ -96,6 +97,7 @@ const DO = {
     if (!enrolled()) throw new Error("The fingerprint was not taken."); shell("input keyevent 3"); console.log(`PIN ${PIN} and finger 1 are set.`);
   },
   async test(where) { const { ownerTest } = await import("./phone-test.mjs"); await ownerTest(where === "live" ? "https://mohar.pallabdas.me" : where ?? "http://localhost:8787"); },
+  async crew(where) { const { crewTest } = await import("./phone-crew-test.mjs"); await crewTest(where === "live" ? "https://mohar.pallabdas.me" : where ?? "http://localhost:8787"); },
   async show(text) { if (!text) throw new Error("Say what the code should hold."); camera(text); console.log("The code is in front of the camera."); },
   install(file) { console.log(install(file)); shell(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`); },
   async finger(n = "1") { await finger(n); console.log(`Finger ${n}.`); },
