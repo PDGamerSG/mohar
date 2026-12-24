@@ -43,7 +43,7 @@ Open **https://mohar.pallabdas.me/apps**. Each app opens in the browser, or on a
 
 | App | For whom | What it does |
 | --- | --- | --- |
-| [Owner's app](web/my.js), web and [Android](android/) | Somebody who owns an EV | Decides which company may use it, for what and how long |
+| [Owner's app](web/my.js) | Somebody who owns an EV | Decides which company may use it, for what and how long |
 | [Driver's app](web/phone.js) | A driver who pays off the battery | Pays without a network, objects, reports a theft |
 | Hired driver's app | Somebody who drives another person's vehicle | Says if it is safe to drive, never what the owner owes |
 | Technician's app | Repair and field work | Faults, alarms and waiting messages, without the debt |
@@ -54,7 +54,7 @@ Open **https://mohar.pallabdas.me/apps**. Each app opens in the browser, or on a
 | [Staff accounts](web/staff.js) | People at a lender | Each one signs in on their own device, and the log names who did what |
 | [Lender console](web/console.html), [guardian's desk](web/guardian.js) and [more](https://mohar.pallabdas.me/business) | People at a desk | Runs a fleet, and gives the second signature |
 
-**Android file:** [download it from the latest release](https://github.com/PDGamerSG/mohar/releases/latest). It is a test build, not a Play Store app.
+**One Android app** holds the apps for owners, drivers, hired drivers, technicians and cash agents. The code that somebody was given says who they are. [Download it from the latest release](https://github.com/PDGamerSG/mohar/releases/latest). It is a test build, not a Play Store app.
 
 ## The battery in three minutes
 
@@ -126,7 +126,7 @@ npm run dev        # then open http://localhost:8787
 | `firmware/` | Battery program in C, ESP32 sketch, Wokwi circuit |
 | `server/` | Rules, vault, guardian, payments, API |
 | `web/` | Every page |
-| `android/` | The owner app for Android |
+| `android/` | The Android app for owners, drivers, technicians and cash agents |
 
 ## Who would pay
 
