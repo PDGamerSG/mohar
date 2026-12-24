@@ -3,7 +3,9 @@ package me.pallabdas.mohar
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -31,6 +33,8 @@ import androidx.fragment.app.FragmentActivity
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -62,7 +66,12 @@ class MainActivity : FragmentActivity() {
             val bars = all.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()); val keys = all.getInsets(WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keys.bottom)); WindowInsetsCompat.CONSUMED
         }
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() } })
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() {
+            // The page knows best what "back" means. If it has nothing to close, the app goes back a page or ends.
+            web.evaluateJavascript("!!globalThis.moharBack?.()") { closed -> if (closed != "true" && !isDestroyed) { if (web.canGoBack()) web.goBack() else finish() } }
+        } })
+        // A new phone has no scanner yet. Ask for it now, so that it is there at the first scan.
+        ModuleInstall.getClient(this).installModules(ModuleInstallRequest.newBuilder().addApi(scanner).build())
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return problem(getString(R.string.old_view), null)
         // Only our own site gets the object, and only its main page is answered.
         WebViewCompat.addWebMessageListener(web, "MoharPhone", setOf(BuildConfig.HOST)) { _, message, _, mainFrame, reply -> if (mainFrame) answer(message.data ?: return@addWebMessageListener, reply) }
@@ -102,32 +111,34 @@ class MainActivity : FragmentActivity() {
         fun later(f: () -> String) { work.execute { try { send(true, f()) } catch (e: Exception) { send(false, e.message ?: e.javaClass.simpleName) } } }
         when (m.optString("do")) {
             "key" -> later { PhoneKey.publicHex() }
-            "scan" -> scan({ send(true, it) }, { send(false, it) })
+            "scan" -> scan(inLanguage(m.optString("lang")), { send(true, it) }, { send(false, it) })
             "sign" -> {
-                val text = m.optString("text"); val sign = { later { PhoneKey.sign(text) } }
+                val text = m.optString("text"); val words = inLanguage(m.optString("lang")); val sign = { later { PhoneKey.sign(text) } }
                 when (val w = wish(text)) {
                     Wish.Quiet -> sign()
                     Wish.Never -> send(false, "This app does not sign that.")
-                    is Wish.HandOver -> confirm(getString(R.string.sell), getString(R.string.sell_why, w.ev), R.string.make_code, sign) { send(false, getString(R.string.refused)) }
-                    is Wish.Permit -> confirm(getString(R.string.allow, w.company), describe(w), R.string.yes, sign) { send(false, getString(R.string.refused)) }
+                    is Wish.HandOver -> confirm(words.getString(R.string.sell), words.getString(R.string.sell_why, w.ev), words.getString(R.string.make_code), words.getString(R.string.no), sign) { send(false, words.getString(R.string.refused)) }
+                    is Wish.Permit -> confirm(words.getString(R.string.allow, w.company), describe(w, words), words.getString(R.string.yes), words.getString(R.string.no), sign) { send(false, words.getString(R.string.refused)) }
                 }
             }
             else -> send(false, "Unknown request.")
         }
     }
-    private fun describe(w: Wish.Permit): String {
+    /** The app has its own language button, so the phone's language can be another one. The page may choose the language, and never the words. */
+    private fun inLanguage(lang: String): Context = if (lang != "hi" && lang != "en") this else createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag("$lang-IN")) })
+    private fun describe(w: Wish.Permit, c: Context): String {
         val names = mapOf("live" to R.string.item_live, "history" to R.string.item_history, "theft" to R.string.item_theft, "loan" to R.string.item_loan, "charge" to R.string.item_charge, "service" to R.string.item_service, "notice" to R.string.item_notice)
-        val time = DateUtils.formatDateTime(this, w.until * 1000, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
-        val money = if (w.mostPaise > 0) listOf(getString(R.string.most, NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 0 }.format(w.mostPaise / 100.0))) else emptyList()
-        return (w.may.map { "• ${getString(names.getValue(it))}" } + money + getString(R.string.until, w.ev, time)).joinToString("\n")
+        val time = DateUtils.formatDateTime(c, w.until * 1000, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
+        val money = if (w.mostPaise > 0) listOf(c.getString(R.string.most, NumberFormat.getCurrencyInstance(Locale.forLanguageTag("en-IN")).apply { maximumFractionDigits = 0 }.format(w.mostPaise / 100.0))) else emptyList()
+        return (w.may.map { "• ${c.getString(names.getValue(it))}" } + money + c.getString(R.string.until, w.ev, time)).joinToString("\n")
     }
 
     /** Fingerprint, face or the phone's own lock. A phone without a lock gets a plain question, because then there is nothing better to ask for. */
-    private fun confirm(title: String, words: String, yesText: Int, yes: () -> Unit, no: () -> Unit) {
+    private fun confirm(title: String, words: String, yesText: String, noText: String, yes: () -> Unit, no: () -> Unit) {
         if (asking) return no(); asking = true
         val kinds = BIOMETRIC_WEAK or DEVICE_CREDENTIAL; fun end(f: () -> Unit) { if (asking) { asking = false; f() } }
         if (BiometricManager.from(this).canAuthenticate(kinds) != BiometricManager.BIOMETRIC_SUCCESS) {
-            AlertDialog.Builder(this).setTitle(title).setMessage(words).setPositiveButton(yesText) { _, _ -> end(yes) }.setNegativeButton(R.string.no) { _, _ -> end(no) }.setOnCancelListener { end(no) }.show()
+            AlertDialog.Builder(this).setTitle(title).setMessage(words).setPositiveButton(yesText) { _, _ -> end(yes) }.setNegativeButton(noText) { _, _ -> end(no) }.setOnCancelListener { end(no) }.show()
             return
         }
         BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
@@ -137,8 +148,10 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Google's scanner window. This app needs no camera permission for it, and it gets only the text of the code. */
-    private fun scan(yes: (String) -> Unit, no: (String) -> Unit) {
-        GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan()
-            .addOnSuccessListener { yes(it.rawValue ?: "") }.addOnCanceledListener { no(getString(R.string.not_scanned)) }.addOnFailureListener { no(it.message ?: getString(R.string.not_scanned)) }
+    private val scanner by lazy { GmsBarcodeScanning.getClient(this, GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()) }
+    private fun scan(words: Context, yes: (String) -> Unit, no: (String) -> Unit) {
+        val nothing = words.getString(R.string.not_scanned)
+        fun start() { scanner.startScan().addOnSuccessListener { yes(it.rawValue ?: "") }.addOnCanceledListener { no(nothing) }.addOnFailureListener { no(nothing) } }
+        ModuleInstall.getClient(this).areModulesAvailable(scanner).addOnSuccessListener { if (it.areModulesAvailable()) start() else no(words.getString(R.string.scanner_loading)) }.addOnFailureListener { start() }
     }
 }

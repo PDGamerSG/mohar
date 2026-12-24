@@ -47,7 +47,9 @@ A new card or a sale ends the old phone and every permit. An EV with an open loa
 
 **From a company's server.** `node scripts/company.mjs https://mohar.pallabdas.me` runs every step with an invented company. Each call carries `Mohar-Company` and `Mohar-Signature: time.signature`, over `MOHAR-CALL:method:path:time:sha256(body)`.
 
-**Android.** `android/` holds the app. It shows the same pages, and adds three things: the key in the phone's keystore, a scanner, and its own window before a permit or a sale is signed. That window reads the text that gets signed, asks for the fingerprint or the phone's lock, and does not trust the page. Build it with `./gradlew assembleDebug`. It needs Android 9 or newer. We tried it on an Android 15 emulator, with and without a PIN, and not on a real phone. The scanner is Google's (ML Kit), and we have not scanned a printed code with it.
+**Android.** `android/` holds the app. It shows the same pages, and adds three things: the key in the phone's keystore, a scanner, and its own window before a permit or a sale is signed. That window reads the text that gets signed, asks for the fingerprint or the phone's lock, and does not trust the page. Build it with `./gradlew assembleDebug`. It needs Android 9 or newer. The scanner is Google's (ML Kit).
+
+**The test phone.** All tests of the app run on one emulated phone, Android 16 with Google Play. It has a fingerprint, a PIN, and a camera that sees any code we hold in front of it. `npm run phone -- test` plays an owner from the first scan to the end of a permit, 14 checks in about a minute and a half, against a local server. Add `live` for the real site. `npm run phone` lists the other commands. We have not used a real phone yet.
 
 **Limits.** The registry is played by a button. In real use a person has to compare a company's papers with public records. The lender's desk can make a new card, so it can replace an owner's phone. The old phone sees it at once, but cannot prevent it. The battery's public record (heat, removals, theft yes or no) stays open to anybody who asks the battery, as a buyer needs it. What a company has already read cannot be taken back.
 

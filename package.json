@@ -18,6 +18,7 @@
     "attack": "node scripts/attack.ts",
     "bench": "node scripts/bench.ts",
     "device": "node scripts/device.ts",
+    "phone": "node scripts/phone.mjs",
     "verify": "node scripts/verify-evidence.mjs",
     "conform": "node scripts/conform.mjs"
   },
