@@ -1,5 +1,6 @@
 // Postgres in production, the same SQL on an embedded Postgres (PGlite) for local runs and tests.
 import { createHash, randomBytes } from "node:crypto";
+import { who } from "./who.ts";
 
 type Rows = Record<string, any>[];
 export interface Store {
@@ -35,7 +36,9 @@ CREATE INDEX IF NOT EXISTS permits_of ON permits (room, pack);
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_permit_per_company ON permits (room, pack, company) WHERE ended IS NULL;
 CREATE TABLE IF NOT EXISTS uses (
   room text NOT NULL, permit text NOT NULL, ref text NOT NULL, pack text NOT NULL, company text NOT NULL, at int NOT NULL, what text NOT NULL, amount int, words text, n int NOT NULL DEFAULT 1, PRIMARY KEY (room, permit, ref));
-CREATE INDEX IF NOT EXISTS uses_of ON uses (room, pack, at);`;
+CREATE INDEX IF NOT EXISTS uses_of ON uses (room, pack, at);
+CREATE TABLE IF NOT EXISTS staff (
+  room text NOT NULL, id text NOT NULL, name text NOT NULL, looks text NOT NULL, role text NOT NULL, key text, status text NOT NULL, at int NOT NULL, seen int, code text, code_until int, first boolean, PRIMARY KEY (room, id), UNIQUE (room, looks), UNIQUE (room, first));`;
 
 export async function openStore(url = process.env.DATABASE_URL, dir = process.env.DATA_DIR): Promise<Store> {
   if (url) {
@@ -52,11 +55,13 @@ export async function openStore(url = process.env.DATABASE_URL, dir = process.en
   return { kind: dir ? "embedded postgres (file)" : "embedded postgres (memory)", query: async (s, p) => (await db.query(s, p as any[])).rows as Rows, close: () => db.close() };
 }
 
-export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; /** the how-manieth entry about this battery */ n?: number; data: unknown; salt: string };
+export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; /** the how-manieth entry about this battery */ n?: number; data: unknown; /** the member of staff, or the lender's software, who caused it */ who?: string; salt: string };
 export type AuditRow = { entry: string; hash: string };
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 const link = (prev: string, entry: string) => sha256(prev + sha256(entry));
+/** What the battery, the guardian and the rules did in answer to a person is not that person's work, so it carries no name. */
+const OTHERS = /^(pack|guardian|desk|station|promise)\.|^(alert|notice|compensation|radio)$/;
 /** Append-only log. hash = SHA-256(previous hash + SHA-256(entry)), so no entry can change quietly, and an entry about
  *  another driver can be replaced by its digest without breaking the chain. The salt stops anyone guessing what it said. */
 export class AuditLog {
@@ -77,7 +82,7 @@ export class AuditLog {
   add(at: number, kind: string, pack: string | null, data: unknown) {
     const n = pack ? this.about(pack) + 1 : undefined;
     if (pack) this.#about.set(pack, n!);
-    const e: AuditEntry = { seq: this.rows.length + 1, at, kind, pack, n, data, salt: randomBytes(8).toString("hex") }, entry = JSON.stringify(e);
+    const person = OTHERS.test(kind) ? null : who(), e: AuditEntry = { seq: this.rows.length + 1, at, kind, pack, n, data, ...(person && { who: person }), salt: randomBytes(8).toString("hex") }, entry = JSON.stringify(e);
     this.#index(e, this.rows.length);
     this.rows.push({ entry, hash: link(this.head, entry) });
   }

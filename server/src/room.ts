@@ -9,6 +9,7 @@ import { CANNOT_WORK, newBook, RULING, type Appeal, type Book, type Guardian, ty
 import type { Proof } from "./link.ts";
 import type { readSms } from "./sms.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
+import { who } from "./who.ts";
 import { CASES, register } from "./cases.ts";
 import { bankSaid, claimed, dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, SMS, status, visiting, warning, type Lang } from "./words.ts";
 import type { Vault } from "./vault.ts";
@@ -51,7 +52,7 @@ export type Theft = { id: string; no: string; pack: string; at: number; words: s
 export type Application = {
   id: string; pack: string; driver: string; area: string; principal: number; dailyRent: number; at: number; code: string;
   proved: number | null; agreed: number | null; fitted: number | null; note: string; wrong?: number; decided: { at: number; ok: boolean; why: string } | null;
-  /** the lender's number and terms, if the loan was in the loan book already */ loan?: string; terms?: string;
+  /** the lender's number and terms, if the loan was in the loan book already */ loan?: string; terms?: string; /** the member of staff who wrote it down */ by?: string;
 };
 /** Batteries on the dealer's shelf. The maker's registry knows their keys. */
 export const STOCK = ["DL-ER-0601", "DL-ER-0602", "DL-ER-0603", "DL-ER-0604", "DL-ER-0605", "DL-ER-0606"];
@@ -548,7 +549,7 @@ export class Room {
     if (this.packs.has(o.pack)) throw new RoomError(409, `${o.pack} is financed already. One battery cannot carry two loans.`);
     if (this.applications.some((a) => a.pack === o.pack && !a.decided)) throw new RoomError(409, `${o.pack} already has an open application.`);
     if (!AREAS[o.area]) throw new RoomError(400, "Unknown area.");
-    const a: Application = { ...o, id: `F-${sha256(randomUUID()).slice(0, 5).toUpperCase()}`, at: this.now, code: String(1000 + (randomBytes(2).readUInt16BE(0) % 9000)), proved: null, agreed: null, fitted: null, note: "", decided: null };
+    const a: Application = { ...o, id: `F-${sha256(randomUUID()).slice(0, 5).toUpperCase()}`, at: this.now, code: String(1000 + (randomBytes(2).readUInt16BE(0) % 9000)), proved: null, agreed: null, fitted: null, note: "", decided: null, ...(who() && { by: who()! }) };
     this.applications.push(a); this.audit.add(this.now, "finance.applied", o.pack, { id: a.id, principal: o.principal, dailyRent: o.dailyRent }); this.dirty = true;
     return a;
   }
@@ -574,6 +575,7 @@ export class Room {
    *  book = how a loan from the loan book stands right now. Its machine starts with a clean clock: days that were late before do not count against the driver. */
   decideNew(id: string, ok: boolean, why: string, book?: { principal: number; paid: number; dailyRent: number; paidUntil: number }) {
     const a = this.#application(id), missing = [!a.proved && "the battery's proof", !a.agreed && "the driver's agreement", !a.fitted && "the fitting"].filter(Boolean);
+    if (a.by && a.by === who()) throw new RoomError(403, "You wrote this application down. Somebody else has to decide on it.");
     if (ok && missing.length) throw new RoomError(409, `Still missing: ${missing.join(", ")}.`);
     if (ok && this.packs.has(a.pack)) throw new RoomError(409, `${a.pack} was financed in the meantime.`);
     a.decided = { at: this.now, ok, why }; this.audit.add(this.now, ok ? "finance.approved" : "finance.refused", a.pack, { id, why }); this.dirty = true;
@@ -1003,7 +1005,7 @@ export class Room {
     const p = this.get(id), v = this.view(p), a = p.agent?.attest(), facts = { loan: p.loan, state: v };
     const report = a ? { report: a.report.toString("hex"), signature: a.signature.toString("hex"), ...this.vault.certifyDevice(this.id, id) } : p.proof ? { report: p.proof.attest[0], signature: p.proof.attest[1], ...this.vault.certifyDevice(this.id, id, p.proof.key) } : null;
     // Entries about other batteries are other people's business. They go in as digests, which keep the chain checkable.
-    const mine = (entry: string) => { const e = JSON.parse(entry); return e.pack === id || (e.pack === null && (!e.data.packs || e.data.packs.includes(id))); };
+    const mine = (entry: string) => { const e = JSON.parse(entry); return !e.kind.startsWith("staff.") && (e.pack === id || (e.pack === null && (!e.data.packs || e.data.packs.includes(id)))); }; // the names of a lender's staff are not for the driver, so these show as digests
     return {
       what: "Everything Mohar recorded for one battery, with what you need to check it yourself. Entries about other machines are digests only. Run: node scripts/verify-evidence.mjs <this file>",
       simulated: "Vehicle, radio and machine hardware are simulated.", room: this.id, pack: id, exportedAt: this.now,

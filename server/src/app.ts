@@ -24,6 +24,7 @@ import type { Store } from "./store.ts";
 import { claimed, SMS } from "./words.ts";
 import type { Vault } from "./vault.ts";
 import { Shared, sharedRoutes } from "./shared.ts";
+import { staffDesk } from "./staff.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
 const PAGES: Record<string, string> = { "/": "note.html", "/note.css": "note.css", "/note.js": "note.js", "/hour.css": "hour.css", "/apps": "apps.html", "/apps.js": "apps.js", "/apps.css": "apps.css", "/fleet-links.js": "fleet-links.js", "/business": "business.html", "/business.js": "business.js", "/business.css": "business.css", "/my": "my.html", "/my.js": "my.js", "/my.css": "my.css", "/my-words.js": "my-words.js", "/keys.js": "keys.js", "/my.webmanifest": "my.webmanifest", "/company": "company.html", "/company.js": "company.js", "/company.css": "company.css", "/ev": "ev.html", "/ev.js": "ev.js", "/ev.css": "ev.css", "/three": "three.html", "/three.js": "three.js", "/three.css": "three.css", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "ride.webp", "charger.webp", "ambulance.webp", "morning.webp", "dusk.webp", "night.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/finance": "finance.html", "/finance.js": "finance.js", "/finance.css": "finance.css", "/loans": "loans.html", "/loans.js": "loans.js", "/loans.css": "loans.css", "/loans-example.js": "loans-example.js", "/shared": "shared.html", "/shared.js": "shared.js", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/favicon.ico": "icons/favicon.ico", "/icons/favicon.svg": "icons/favicon.svg", "/icons/apple-touch-icon.png": "icons/apple-touch-icon.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/register": "register.html", "/register.js": "register.js", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
@@ -82,9 +83,10 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     if (!r.success) throw new HTTPException(400, { message: r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
     return r.data;
   };
+  const staff = staffDesk({ vault, db, open, limit, ip });
   const consoleRoom = async (c: Context) => {
     const id = c.req.param("room")!;
-    if (!vault.checkLink(id, "console", c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Lender link needed." });
+    if (!staff.me(c) && !(await staff.sharedLink(id, "console", c.req.header("x-mohar-key")))) throw new HTTPException(403, { message: "Lender link needed." });
     return open(id);
   };
   const driverRoom = async (c: Context) => {
@@ -103,7 +105,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
 
   app.onError((e, c) => {
     if (e instanceof RoomError) return c.json({ error: e.message }, e.status as 400);
-    if (e instanceof HTTPException) return c.json({ error: e.message }, e.status);
+    if (e instanceof HTTPException) return e.res ?? c.json({ error: e.message }, e.status);
     console.error(e);
     return c.json({ error: "Something went wrong on our side." }, 500);
   });
@@ -114,6 +116,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     c.header("X-Frame-Options", "DENY");
   });
   app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
+  // The people at a lender. Everything below this line knows who is calling.
+  app.use("/api/rooms/:room/*", staff.door); app.route("/api/rooms", staff.api);
   // The models shrink by a third to a half, but the network in front of us does not know their type and leaves them as they are.
   const models = new Map<string, Promise<Uint8Array<ArrayBuffer>>>(), packed = (file: string, bytes: Uint8Array) => { let b = models.get(file); if (!b) models.set(file, b = new Promise((ok, no) => brotliCompress(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }, (e, x) => (e ? no(e) : ok(new Uint8Array(x)))))); return b; };
   for (const [path, file] of Object.entries(PAGES))
@@ -246,7 +250,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     link.watch(r.id, d.id);
     return c.json({ ...d, broker: link.url });
   });
-  app.get("/api/rooms/:room/audit", async (c) => { const r = await consoleRoom(c); return c.json({ ...r.audit.verify(), rows: r.audit.rows.slice(-100).reverse().map((x) => ({ ...JSON.parse(x.entry), hash: x.hash })) }); });
+  app.get("/api/rooms/:room/audit", async (c) => { const r = await consoleRoom(c); return c.json({ ...r.audit.verify(), names: staff.me(c) ? await staff.namesOf(r.id) : {}, rows: r.audit.rows.slice(-100).reverse().map((x) => ({ ...JSON.parse(x.entry), hash: x.hash })) }); });
   app.get("/api/rooms/:room/evidence/:pack", async (c) => { const r = await consoleRoom(c), id = c.req.param("pack"); return c.json(r.evidence(id), 200, { "Content-Disposition": `attachment; filename="mohar-evidence-${r.get(id).id}.json"` }); });
   app.get("/api/rooms/:room/campaigns", async (c) => { const r = await consoleRoom(c); return c.json({ engine: graph.engine, campaigns: await graph.campaigns(r.id, r.now - 86400) }); });
   app.get("/api/rooms/:room/trace/:pack", async (c) => { const r = await consoleRoom(c); return c.json({ engine: graph.engine, ...(await graph.trace(r.id, r.get(c.req.param("pack")).id)) }); });
@@ -281,6 +285,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   const F = "/api/rooms/:room/finance";
   const financeRoom = async (c: Context, ...may: ("desk" | "field" | "second")[]) => {
     const id = c.req.param("room")!, key = c.req.header("x-mohar-key"), role = ([["desk", "console"], ["field", "technician"], ["second", "second"]] as const).find(([, who]) => vault.checkLink(id, who, key))?.[0];
+    if (staff.me(c)) return { room: await open(id), role: may.includes("second") ? "second" as const : "desk" as const }; // the rules for each role were checked at the door
+    if (role === "desk" || role === "second") await staff.sharedLink(id, role === "desk" ? "console" : "second", key);
     if (!role || (may.length && !may.includes(role))) throw new HTTPException(403, { message: role ? "Somebody else has to do this step." : "Link needed." });
     return { room: await open(id), role };
   };
@@ -336,7 +342,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   // ---- the complaints register: the lender and the guardian read the same list ----
   app.get("/api/rooms/:room/register", async (c) => {
     const id = c.req.param("room"), key = c.req.header("x-mohar-key");
-    if (!vault.checkLink(id, "console", key) && !guardian.checkDesk(id, key)) throw new HTTPException(403, { message: "Lender or guardian link needed." });
+    if (!staff.me(c) && !guardian.checkDesk(id, key) && !(await staff.sharedLink(id, "console", key))) throw new HTTPException(403, { message: "Lender or guardian link needed." });
     return c.json((await open(id)).registerJson());
   });
 
