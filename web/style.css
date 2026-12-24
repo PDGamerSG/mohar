@@ -1,7 +1,9 @@
-/* Shared look of every page. Violet is the ink of an Indian office stamp: it marks what is sealed. Red only means something went wrong. */
+/* Shared look of every page: the paper and the ink of the note on the front page. Violet is the ink of an Indian office stamp: it marks what is sealed. Red only means something went wrong. */
+@font-face { font-family: "Rozha One"; src: url(/fonts/rozha-latin.woff2) format("woff2"); font-display: swap; unicode-range: U+0000-00FF, U+2000-206F, U+20AC; }
+@font-face { font-family: "Rozha One"; src: url(/fonts/rozha-devanagari.woff2) format("woff2"); font-display: swap; unicode-range: U+0900-097F, U+200C-200D, U+20B9, U+25CC; }
 @font-face { font-family: Anek; src: url(/fonts/anek-latin.woff2) format("woff2"); font-weight: 100 800; font-stretch: 75% 125%; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200E-206F, U+20AC, U+2122, U+2212; }
 @font-face { font-family: Anek; src: url(/fonts/anek-devanagari.woff2) format("woff2"); font-weight: 100 800; font-display: swap; unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+20B9, U+25CC, U+A8E0-A8FF; }
-:root { color-scheme: light; --ink: #171b2e; --soft: #596079; --line: #d3d9e6; --paper: #f5f7fb; --card: #fff; --seal: #4f2ca3; --bad: #c42a22; --ok: #1f6b3a; --warn: #8a5a00; }
+:root { color-scheme: light; --ink: #24105c; --soft: #54437f; --line: #d3c8ee; --paper: #ece6fb; --card: #fffdf8; --seal: #4f2ca3; --bad: #b3241d; --ok: #0a6a4d; --warn: #8a5a00; --display: "Rozha One", "Noto Serif Devanagari", serif; }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 body { margin: 0; font: 16px/1.5 Anek, system-ui, "Noto Sans Devanagari", sans-serif; color: var(--ink); background: var(--paper); }
 main { max-width: 1280px; margin: 0 auto; padding: 16px; }
@@ -20,11 +22,11 @@ input, select { font: inherit; padding: 8px; min-height: 40px; border: 1px solid
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
 .scroll { overflow-x: auto; max-height: 460px; overflow-y: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 13px; color: var(--soft); position: sticky; top: 0; background: var(--card); } tr.pick { cursor: pointer; } tr.on { background: #ebe6f8; }
+th { font-size: 13px; color: var(--soft); position: sticky; top: 0; background: var(--card); } tr.pick { cursor: pointer; } tr.on { background: #e6dcfb; }
 .soft { color: var(--soft); font-size: 13px; } .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); } .ok, .bad, .warn { font-weight: 600; }
 .big { font-size: 22px; line-height: 1.4; } .code { font: 600 28px/1.3 ui-monospace, monospace; letter-spacing: .08em; }
 ul.log { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; } ul.log li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; } svg.map { width: 100%; height: auto; background: #e6edf5; border-radius: 4px; } .qr svg { width: 180px; height: 180px; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; } svg.map { width: 100%; height: auto; background: #ebe5fa; border-radius: 4px; } .qr svg { width: 180px; height: 180px; }
 .say { min-height: 1.5em; }
 #privacy { max-height: none; }
 #fleet td:first-child { white-space: nowrap; }

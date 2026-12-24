@@ -2,9 +2,9 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import { h } from "./h.js";
-import { checkEvidence } from "../checks.js";
+import { checkCharger, checkEvidence } from "../checks.js";
 import { createNote, imprint } from "./scene.js";
-import { address, call, driverKey, HIM, ME, one, open, PLAIN, R, rupees, sim, skip, time } from "./fleet.js";
+import { address, call, driverKey, GONE, HIM, ME, one, open, PLAIN, R, room, rupees, sim, skip, time } from "./fleet.js";
 
 gsap.registerPlugin(ScrollTrigger);
 const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -34,9 +34,9 @@ function lamp(x, y) { note.pointer(x / innerWidth, y / innerHeight); const r = f
 addEventListener("pointermove", (e) => lamp(e.clientX, e.clientY), { passive: true }); addEventListener("touchmove", (e) => lamp(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
 
 // ---- what each chapter shows when you come back to it ----
-const pose = { hero: { power: true, moving: true }, attack: { power: true, moving: true }, seal: { power: true, moving: true }, wait: { power: true, moving: true }, pay: { power: false, moving: false }, proof: { power: true, moving: true }, sheet: { power: true, moving: true }, end: { power: true, moving: true } };
+const pose = { hero: { power: true, moving: true }, charge: { power: true, moving: false }, attack: { power: true, moving: true }, seal: { power: true, moving: true }, wait: { power: true, moving: true }, pay: { power: false, moving: false }, swap: { power: true, moving: false, night: 1 }, proof: { power: true, moving: true }, sheet: { power: true, moving: true }, end: { power: true, moving: true } };
 let chapter = "hero", busy = false;
-function enter(name) { chapter = name; $("header").classList.toggle("light", name === "proof"); if (!busy) note.pose(pose[name]); if (name === "proof") lamp(innerWidth * 0.68, innerHeight * 0.45); }
+function enter(name) { chapter = name; $("header").classList.toggle("light", name === "proof"); if (!busy) { note.pose(pose[name]); note.ride(name === "attack" && !done.has("sealed")); } if (name === "proof") lamp(innerWidth * 0.68, innerHeight * 0.45); }
 const print = (id, head, tone, ...kids) => $(`#${id} .out`).replaceChildren(h("h3", { class: tone }, head), ...kids.flat().filter(Boolean));
 const list = (checks) => h("ul", { class: "checks" }, checks.map((c) => h("li", {}, h("b", {}, c.rule.replace(/^Guardian: /, "")), ` ${c.detail}`)));
 
@@ -44,14 +44,24 @@ const list = (checks) => h("ul", { class: "checks" }, checks.map((c) => h("li", 
 const done = new Set(); let quiet = false;
 const show = (f) => (quiet ? undefined : f());
 const need = async (...names) => { for (const n of names) if (!done.has(n)) { const was = quiet; quiet = true; try { await acts[n].run(); done.add(n); } finally { quiet = was; } } };
+/** A fresh number goes to the charger each time, so an old answer cannot be played back. The check runs in this browser. */
+const scan = async (trick) => { const nonce = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join(""), x = await call(`/api/charger/${room()}?nonce=${nonce}&trick=${trick}`); return { x, r: await checkCharger(x, nonce) }; };
 const acts = {
+  scan: { at: "charge", async run() {
+    note.peel(false); note.screen("Ready"); const { x, r } = await scan("sticker"); if (r.genuine) throw new Error("The sticker passed as genuine. Please tell us."); note.peel(true);
+    print("charge", "Do not pay", "no", h("p", {}, `This code only asks for money for “${x.sticker.asksFor}”.`), h("p", {}, "Nothing behind it can prove who it is."));
+  } },
+  under: { at: "charge", async run() {
+    const { x, r } = await scan("none"); if (!r.genuine || r.offer.number !== x.screen) throw new Error("The charger could not prove itself."); note.peel(true); note.screen(x.screen);
+    print("charge", "This one is real", "yes", h("p", {}, `Your phone says ${r.offer.number}, and so does the charger's screen.`), h("p", {}, `The charger signed its price: ${rupees(r.offer.price)} a unit, to ${r.offer.payee}.`));
+  } },
   ordinary: { at: "attack", async run() {
-    await sim(PLAIN, { mode: "drive" }); await skip(1); note.pose({ power: true, moving: true }); await note.slip("Switch off", null, true);
+    await note.ride(true); await sim(PLAIN, { mode: "drive" }); await skip(1); note.pose({ power: true, moving: true }); await note.slip("Switch off", null, true);
     const r = await call(R(`/radio/${PLAIN}`), { command: "switch_off", device: "stranger's phone" }); if (!r.on) await note.cut(); pose.attack = { power: r.on, moving: r.on };
     print("attack", "It obeyed you", "no", h("p", {}, r.wasMoving ? "The power went off while it was moving, with a passenger on board." : "The power went off."), h("p", {}, "Nobody asked who you are. This is what the batteries in the news did."));
   } },
   sealed: { at: "attack", async run() {
-    note.pose({ power: true, moving: true }); pose.attack = { power: true, moving: true }; const [r] = await Promise.all([call(R(`/radio/${HIM}`), { command: "switch_off", device: "stranger's phone" }), new Promise((x) => setTimeout(x, still ? 0 : 450))]); await note.slip("Switch off", null, r.accepted);
+    note.pose({ power: true, moving: true }); pose.attack = { power: true, moving: true }; await note.ride(false); const [r] = await Promise.all([call(R(`/radio/${HIM}`), { command: "switch_off", device: "stranger's phone" }), new Promise((x) => setTimeout(x, still ? 0 : 450))]); await note.slip("Switch off", null, r.accepted);
     const link = await address("attack"), qr = await fetch(`/api/qr?path=${encodeURIComponent(link)}`).then((x) => (x.ok ? x.text() : "")).catch(() => ""), box = h("div"); box.innerHTML = qr;
     print("attack", r.on ? "It refused you" : "It stopped", r.on ? "yes" : "no", h("p", {}, `The battery answered “${r.result}” and kept driving.`), h("div", { class: "scan" }, box, h("p", {}, "Try harder from your own phone, or ", h("a", { href: link, target: "_blank" }, "open the attack page"), ".")));
   } },
@@ -83,6 +93,11 @@ const acts = {
     if (p.on) await show(() => note.revive()); pose.pay = { power: p.on, moving: p.on };
     print("pay", p.on ? "The colour comes back" : "The battery is still off", p.on ? "yes" : "no", h("p", {}, `The battery checked the seal by itself, with no network. It answered “${r?.result ?? "nothing to deliver"}”.`));
   } },
+  ask: { at: "swap", async run() {
+    const place = "Okhla swap point"; await sim(GONE, { mode: "park" }); await call(R(`/packs/${GONE}/tamper`), {}); const { key } = await call(R(`/packs/${GONE}/driver-link`), {}), c = await call(R(`/driver/${GONE}/stolen`), { words: "Gone from the stand" }, key), s = await call(R(`/packs/${GONE}/scan`), { station: place });
+    if (!s.genuine || !s.stolen) throw new Error("The swap point did not recognise it."); note.screen("STOLEN", 1); note.alarm(true);
+    print("swap", "It gives itself away", "yes", h("p", {}, "The battery signed its own number, and that number was reported stolen."), h("p", {}, `${place} is now in the driver's case, No. ${c.no}.`));
+  } },
   check: { at: "proof", async run() {
     await need("carry"); file = JSON.stringify(await call(R(`/evidence/${ME}`))); const { checks } = await checkEvidence(JSON.parse(file)), bad = checks.filter((c) => c.ok === false), good = checks.filter((c) => c.ok); glow(JSON.parse(file).audit.rows); note.fullLamp(true); fluor.classList.remove("lamp");
     print("proof", bad.length ? `${bad.length} problem found` : "Genuine", bad.length ? "no" : "yes", h("p", {}, `${good.length} checks passed. Your browser did this, not our server.`), h("details", {}, h("summary", {}, "See every check"), h("ul", { class: "checks" }, checks.map((c) => h("li", {}, h("b", {}, `${c.what}.`), ` ${c.detail ?? ""}`)))));
@@ -94,9 +109,9 @@ const acts = {
   } },
   drill: { at: "sheet", async run() {
     const d = await call(R("/drill"), {}); note.marks(null); const wave = show(() => note.sweep()); if (!still) await new Promise((r) => setTimeout(r, 1100)); note.marks(new Set(d.planned.map((_, i) => i * 7 + 2))); await wave;
-    print("sheet", `${d.machines} attacked, ${d.stoppedNow} stopped`, d.stoppedNow ? "no" : "yes", h("p", {}, `With the lender’s keys alone, ${Object.values(d.alone).reduce((a, b) => a + b, 0)} refused. The second seal was missing.`), h("p", {}, d.planned.length ? `The thief then asked the guardian. It signed ${d.planned.length}, shown in yellow. Those people really are late, and they still get 48 hours.` : "The guardian signed none."));
+    print("sheet", `${d.machines} attacked, ${d.stoppedNow} stopped`, d.stoppedNow ? "no" : "yes", h("p", {}, `With the lender’s keys alone, ${Object.values(d.alone).reduce((a, b) => a + b, 0)} refused. The second seal was missing.`), h("p", {}, d.planned.length ? `The thief then asked the guardian. It signed ${d.planned.length}, shown in yellow. ${d.planned.length === 1 ? "That driver really is late, and still gets" : "Those drivers really are late, and still get"} 48 hours.` : "The guardian signed none."));
   } },
-  brake: { at: "sheet", async run() { await need("drill"); const f = await call(R("/freeze"), { on: true, why: "Stolen keys" }); note.marks(new Set()); print("sheet", `${f.lifted} planned stops taken back`, "yes", h("p", {}, "Nobody was stopped. The lender now replaces the stolen key, and that also needs two signatures.")); } },
+  brake: { at: "sheet", async run() { await need("drill"); const f = await call(R("/freeze"), { on: true, why: "Stolen keys" }); note.marks(new Set()); print("sheet", f.lifted ? `${f.lifted} planned ${f.lifted === 1 ? "stop" : "stops"} taken back` : "No new stop can start", "yes", h("p", {}, "Nobody was stopped. The lender now replaces the stolen key, and that also needs two signatures.")); } },
 };
 let file = null;
 const WORDS = { sealed: "Sealed", "decision.allowed": "The rules allowed it", "decision.refused": "The rules refused", "guardian.signed": "The guardian signed", "guardian.refused": "The guardian refused", payment: "Payment received" }, ACTION = { SCHEDULE_PAUSE: "a planned stop", ADD_CREDIT: "one more day", SET_CREDIT: "paid time", CANCEL_PAUSE: "the stop is lifted" };
@@ -111,7 +126,7 @@ async function perform(name) {
   if (name !== "press") print(a.at, done.size ? "Working…" : "Opening your own demo fleet…", "");
   try { await open(); await a.run(); done.add(name); } catch (e) { print(a.at, "That did not work", "no", h("p", {}, e.message)); }
   for (const [b, d] of was) b.disabled = d; const mine = $$("[data-do]", box), me = mine.findIndex((b) => b.dataset.do === name), next = mine[me + 1];
-  if (done.has(name)) { if (next) { next.disabled = false; mine[me].classList.remove("main"); next.classList.add("main"); } if (name === "press" || !["ordinary", "sealed", "drill", "check", "hide"].includes(name)) mine[me].disabled = true; }
+  if (done.has(name)) { if (next) { next.disabled = false; mine[me].classList.remove("main"); next.classList.add("main"); } if (name === "press" || !["scan", "under", "ordinary", "sealed", "drill", "check", "hide"].includes(name)) mine[me].disabled = true; }
   busy = false; if (chapter !== a.at) note.pose(pose[chapter]); if (document.activeElement === document.body) (next && !next.disabled ? next : mine[me]).focus({ preventScroll: true });
 }
 for (const b of $$("[data-do]")) if (!b.classList.contains("hold")) b.onclick = () => perform(b.dataset.do);
@@ -143,5 +158,5 @@ call("/api/capabilities").then((c) => { $("#real").append(...[`Database: ${c.dat
   fit(); addEventListener("resize", fit); const add = (x, y) => { const g = marks.length % 3 === 2, m = { x, y, r: innerWidth < 820 ? 52 : 84, c: g ? "#0c7355" : "#4f2ca3", w: g ? "Guardian" : "मोहर", t: (Math.random() - 0.5) * 0.9 }; marks.push(m); draw(m); };
   c.addEventListener("pointerdown", (e) => { const r = c.getBoundingClientRect(); add((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); }); innerWidth < 820 ? add(0.8, 0.66) : add(0.84, 0.24); }
 ScrollTrigger.create({ start: 0, end: "max", onUpdate: place, onRefresh: place });
-place(); note.frame?.(0, 0); await note.load?.().catch((e) => console.error("The 3D models did not load.", e)); place(); note.intro(); document.documentElement.classList.add("ready");
+place(); note.frame?.(0, 0); await note.load?.().catch((e) => console.error("The 3D models did not load.", e)); place(); scrollY > innerHeight * 0.5 ? note.here?.() : note.intro(); document.documentElement.classList.add("ready");
 if (location.hostname === "localhost") window.mohar = { note, perform, go }; // for checking the page by hand
