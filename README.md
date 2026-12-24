@@ -26,9 +26,9 @@ The stranger is one of many. A sticker on a charger can send your money elsewher
 | --- | --- |
 | Charger check | The charger signs its name, its price and the phone's fresh number. The driver compares four digits on its screen. A sticker or a copied code fails |
 | Sealed battery orders | The battery checks an Ed25519 signature, a counter and the role of the key on every order. A stranger with an app gets "not a sealed command" |
-| Fair limits for late payers | A stop needs the lender's seal and a guardian's seal, at least 48 hours' notice, and a parked vehicle. Paid time cannot be taken away |
+| Fair limits for late payers | A lender's stop needs the lender's seal and a guardian's seal, at least 48 hours' notice, and a parked vehicle. No order can take back paid time |
 | Payment without a network | A payment becomes a sealed order. The driver's phone carries it to the battery, or the driver types a 9-digit code |
-| Theft and resale check | A battery that was pulled out raises an alarm. A buyer can ask any battery if it is a copy, stolen, or still on a loan |
+| Theft and resale check | A battery that was pulled out raises an alarm, and cuts its own power 30 minutes later ([the one exception](#known-limits)). A buyer can ask any battery if it is a copy, stolen, or still on a loan |
 | Permits for companies | A charging company, a garage, an insurer, a lender or a maker proves who it is. Then the owner's phone signs what it may do, for how long and up to how many rupees |
 | Lender console and staff accounts | A lender runs a fleet, each person signs in on their own device, and the log names who did what |
 | A record anyone can check | Every order, warning and payment is chained to the one before it. Your own browser finds a changed or hidden entry |
@@ -60,7 +60,7 @@ flowchart TB
   carrier --> battery --> power
 ```
 
-A payment needs one seal and goes straight to the carrier. A stop also needs the guardian, which reads a report that the battery itself signed. The battery then checks the seals, the notice, the paid time and its own sensors, so the rules hold even against the lender's own key. In our break-in drill a thief with every lender key attacked 22 batteries and stopped none at once. The most the thief could do was plan three stops, only for drivers who really are late, with 48 hours' notice. Claude is not in this path: it can explain a fleet and fill in a form, and has no tool that changes anything.
+A payment needs one seal and goes straight to the carrier. A stop also needs the guardian, which reads a report that the battery itself signed. The battery then checks the seals, the notice, the paid time and its own sensors, so the rules hold even against the lender's own key. One stop needs no order at all: the battery's own removal alarm, described under [known limits](#known-limits). In our break-in drill a thief with every lender key attacked 22 batteries and stopped none at once. The most the thief could do was plan three stops, only for drivers who really are late, with 48 hours' notice. Claude is not in this path: it can explain a fleet and fill in a form, and has no tool that changes anything.
 
 [The architecture notes](docs/ARCHITECTURE.md) have the component diagram, the payment flow, the permit flow and the data model.
 
@@ -196,7 +196,7 @@ The live site runs on Render from [`render.yaml`](render.yaml). Every push to `m
 
 ## Who it helps and who would pay
 
-- **Drivers and owners:** nobody can switch them off on the road, and paid time cannot be taken away.
+- **Drivers and owners:** nobody can switch them off on the road, and no order can take back paid time.
 - **Buyers of a used EV:** the battery itself says if it is a copy, stolen, or still on a loan.
 - **Lenders and fleets:** a stop that is fair, safe on the road, and can be checked.
 - **Charging companies:** a sticker over their code no longer takes the money of customers who scan with Mohar.
@@ -208,6 +208,7 @@ Battery makers and lenders would pay per battery per month. Our working price is
 
 - **Much of the world around the code is simulated:** vehicles, sensors, temperatures, the Bluetooth radio, charging points, swap points, and the UPI bank unless Razorpay test keys are set. No money moves. The seals, rules, codes, permits, log and checks are real code.
 - **No physical board yet.** The ESP32 sketch compiles and passes its tests on a stand-in board, and the battery tests pass on an emulated ESP32. It has not run on a real one, and the phone over Bluetooth and firmware updates are not in the sketch.
+- **The removal alarm is an exception to the stop rules.** A battery that is pulled out of its vehicle cuts its own power after 30 minutes, once it is parked. This needs no seal and no notice, and it also happens inside paid time and at night. It stays off until the service desk or the guardian clears the alarm. The four-hour emergency unlock still works. It never cuts a moving vehicle, and it does not apply to an e-ambulance or a battery that is paid off.
 - **The guardian runs on our server.** It has its own key, but in real use it must be somebody the lender does not control.
 - **One master secret** makes all of the lender's keys in this prototype. A real deployment needs a hardware module.
 - **It does not stop all hacking.** Somebody with tools can rewire a battery.

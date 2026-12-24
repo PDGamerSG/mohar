@@ -5,7 +5,7 @@ What Mohar protects, from whom, how, and where that ends. This is our own analys
 ## What we protect
 
 1. **The person on the road.** Power must never go off while the vehicle is moving.
-2. **Paid time.** Nobody can take back days that are paid for.
+2. **Paid time.** No order can take back days that are paid for. The battery's own removal alarm is the exception: 30 minutes after a battery is pulled out, it cuts its power once parked, without a seal or notice.
 3. **Money at a charger.** It should reach the charger's owner.
 4. **Privacy.** A company sees only what the owner allowed. A lender sees a place to about 1 km, except during a removal alarm or a reported theft.
 5. **The record.** Nobody can change or hide an entry unseen.

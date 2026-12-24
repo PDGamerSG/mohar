@@ -67,7 +67,7 @@ const parked = (taken) => { show("#p-park", picture("battery", { on: !taken, mov
 const report = async () => { const key = await link(STOLEN, "driver"); return call(R(`/driver/${STOLEN}/stolen`), { words: "The battery is gone." }, key); };
 button("#b-park", async () => {
   await call(R(`/packs/${STOLEN}/simulate`), { mode: "park" }); await call(R(`/packs/${STOLEN}/tamper`), {}); const p = (await call(R("/state"))).packs.find((x) => x.id === STOLEN), c = await report();
-  show("#o-park", stamp(false, "Alarm"), list(line(!!p.agent.tamperedAt, "The battery noticed that it left its vehicle.", `${p.area}, ${time(p.agent.tamperedAt)}.`), line(true, "The driver reports it in the app.", `Case ${c.no}.`)), h("p", {}, "The thief can still carry it away. Next he needs power."));
+  show("#o-park", stamp(false, "Alarm"), list(line(!!p.agent.tamperedAt, "The battery noticed that it left its vehicle.", `${p.area}, ${time(p.agent.tamperedAt)}.`), line(true, "The driver reports it in the app.", `Case ${c.no}.`)), h("p", {}, "If nobody clears the alarm, the battery cuts its own power 30 minutes later. The thief can still carry it away. Next he needs power."));
   parked(true); $("#b-park").hidden = true; $("#b-scan").hidden = false;
 });
 button("#b-scan", async () => {

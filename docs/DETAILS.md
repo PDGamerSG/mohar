@@ -61,7 +61,7 @@ In July 2026, people used a free phone app to switch off e-rickshaw batteries ov
 
 Mohar makes a financed battery obey only sealed commands. The battery checks each seal itself, never cuts power while the vehicle is moving, and turns back on when the driver pays by UPI, even with no network.
 
-The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. If the company disappears, the battery keeps working.
+The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. The one stop without an order is the battery's own [removal alarm](#limits-you-should-know). If the company disappears, the battery keeps working.
 
 The same code guards an e-ambulance, which accepts no stop at all, and any EV that a maker declares.
 
@@ -107,8 +107,9 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 - Checks an Ed25519 seal on every command, plus battery number, expiry, a counter against replays, and the role of the key. A payments key cannot pause a battery.
 - Refuses any limit that the lender signed without the guardian. A new lender key and new firmware need two signatures as well.
-- Cuts power in one place only, after the vehicle has been parked for two minutes with the key off, between 10 am and 5 pm. Standing in traffic with the key on does not count as parked for the first 30 minutes. A broken sensor counts as moving.
+- Obeys a stop only after the vehicle has been parked for two minutes with the key off, between 10 am and 5 pm. Standing in traffic with the key on does not count as parked for the first 30 minutes. A broken sensor counts as moving.
 - Refuses any limit with less than 48 hours' notice, counted in hours the battery was awake. Refuses any limit inside time already paid for.
+- Raises an alarm when it is pulled out of its vehicle. If nobody clears the alarm, it cuts its own power 30 minutes later, once it is parked, at any hour.
 - Is never stopped by silence. If nobody pays and nobody sends anything, it slows down after the grace period and stays on.
 - Works with no network: 9-digit backup codes, and a four-hour emergency unlock every 30 days.
 - Accepts new firmware only if it is sealed, unchanged and newer. It installs while parked, and undoes itself if the new version does not report healthy in ten minutes.
@@ -323,6 +324,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 
 - All signing keys come from one master secret in this prototype, including the key meant to stay offline. The guardian has its own secret, but in the demo it runs in the same process. A real deployment needs a hardware module, a separate offline root key, and a guardian that the lender does not control. The best model we found is an independent dispute-resolution body that sets the rules and hears appeals, with a separate trustee holding the key. We have asked nobody, and no law gives anyone this job.
 - A guardian and a lender who work together can limit a driver who is late. They still cannot skip the notice, take back paid time or cut a moving vehicle.
+- The removal alarm is an exception to the stop rules. It needs no seal and no notice, and it also cuts a battery inside paid time and at night, 30 minutes after the battery was pulled out and once it is parked. The service desk or the guardian has to clear it: putting the battery back is not enough. A driver who takes the battery out for a good reason can be stopped by this. The four-hour emergency unlock still works. An e-ambulance and a battery that is paid off only raise the alarm.
 - The guardian checks that every battery gets the same firmware image. It does not check what is in the image.
 - If the guardian disappears, no new limit is possible. We chose that it fails towards the driver.
 - Someone with tools can bypass any electronic switch by rewiring the cells. Mohar can raise an alarm, not prevent that.

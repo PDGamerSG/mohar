@@ -29,7 +29,8 @@
 
 /* Working pages: the same air and type, less height, more table. The header stands inside the band. */
 .unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-.work .band { min-height: 0; padding: 14px var(--pad) 32px; margin-bottom: 20px; background: var(--pic) right 70% / cover no-repeat var(--air); } .band:has(+ .say) { margin-bottom: 0; }
+/* The paper runs under the words and fades into the picture, so nothing is printed over trees or stalls. */
+.work .band { min-height: 0; padding: 14px var(--pad) 32px; margin-bottom: 20px; background: linear-gradient(90deg, var(--air) 46%, color-mix(in srgb, var(--air) 70%, transparent) 58%, transparent 72%), var(--pic) right 70% / cover no-repeat var(--air); } .band:has(+ .say) { margin-bottom: 0; }
 .work .band header.top, .plain header.top { position: static; padding: 0; margin: 0 0 46px; flex-wrap: wrap; } .plain header.top { background: var(--air); padding: 14px var(--pad); margin: 0 0 20px; }
 .work .band h1 { font-size: clamp(36px, 4.4vw, 68px); max-width: 9.2em; } .work main > :not(.band) { max-width: 1480px; width: calc(100% - 2 * var(--pad)); }
 .desk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; background: var(--card); color: #24105c; border-radius: 3px; padding: 4px 16px; min-height: 48px; } .desk-bar > span:first-child { font-weight: 700; font-size: 18px; } .desk-bar a { color: var(--seal); font-weight: 600; text-underline-offset: 4px; padding: 8px 0; } .hour .desk-bar .clockbox { margin: 0; gap: 6px; } .desk-bar button, .desk-bar select { min-height: 40px; padding: 4px 12px 2px; border-width: 1px; }
