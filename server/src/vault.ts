@@ -33,7 +33,7 @@ export class Vault {
   simulatedDeviceSeed(room: string, pack: string) { return this.#derive(`${room}/device/${pack}`); }
   simulatedDevicePublic(room: string, pack: string) { return raw(this.#key(`${room}/device/${pack}`)); }
 
-  /** Seals a rules-engine decision for one machine. A limit, a key change and an update are still useless without the guardian's signature. */
+  /** Seals a rules-engine decision for one battery. A limit, a key change and an update are still useless without the guardian's signature. */
   seal(room: string, d: Decision, o: { counter: number; issued: number; expires: number; generation?: number }) {
     if (!isDecision(d)) throw new Error("the vault seals only decisions made by the rules engine");
     const body = bodyOf(d.pack, d.role, d.action, d.value, o), m = d.extra ? Buffer.concat([body, d.extra]) : body;
@@ -56,7 +56,7 @@ export class Vault {
     return String(v % 1_000_000_000n).padStart(9, "0");
   }
   auditPublic(room: string) { return raw(this.#key(`${room}/audit`)); }
-  /** count = how many entries concern this machine, facts = digest of the summary shown with them. Both are signed, so neither can be trimmed later. */
+  /** count = how many entries concern this battery, facts = digest of the summary shown with them. Both are signed, so neither can be trimmed later. */
   signAudit(room: string, head: string, pack: string, count: number, facts: string) { return sign(null, Buffer.from(`MOHAR-AUDIT:${room}:${head}:${pack}:${count}:${facts}`), this.#key(`${room}/audit`)); }
 
   /** Receipts, closing certificates and payment records: signed once, checkable by anybody, for ever. */

@@ -126,7 +126,7 @@ for (const b of $$("[data-do]")) if (!b.classList.contains("hold")) b.onclick = 
 }
 
 // ---- below the note ----
-// Each stamp has its own rosette, and the machine on it moves a little more than its paper does.
+// Each stamp has its own rosette, and the battery on it moves a little more than its paper does.
 const INKS = ["#d98a1f", "#1f8f78", "#6a4fd0", "#cf5277"];
 /** Cuts the perforations: a hole at every step along all four sides, so two joined stamps share one row of round holes. */
 function perforate(s) { const w = s.clientWidth, t = s.clientHeight, step = innerWidth < 820 ? 17 : 21, nx = Math.round(w / step), ny = Math.round(t / step), r = step * 0.29; let holes = ""; const dot = (x, y) => (holes += `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`); for (let i = 0; i <= nx; i++) { dot((i * w) / nx, 0); dot((i * w) / nx, t); } for (let i = 1; i < ny; i++) { dot(0, (i * t) / ny); dot(w, (i * t) / ny); }

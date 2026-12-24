@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mohar: a battery that stops only on a sealed order</title><meta name="description" content="Walk through how Mohar keeps strangers, thieves and even the lender from stopping an e-rickshaw."><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/story.css"></head><body>
-<header class="top"><strong><a href="/">Mohar</a></strong><nav><a href="#story">How it works</a><a href="#built">What we built</a><a href="#wider">Other machines</a><a href="#tests">Test it</a></nav><button id="play">Play the whole story</button></header>
+<header class="top"><strong><a href="/">Mohar</a></strong><nav><a href="#story">How it works</a><a href="#built">What we built</a><a href="#wider">For business</a><a href="#tests">Test it</a></nav><button id="play">Play the whole story</button></header>
 
 <div id="story">
 <div class="intro"><div><h1>A battery that stops only on a sealed order</h1><p>In July 2026, strangers stopped moving e-rickshaws with a free phone app. Press the buttons to see what we built instead. The drawing is an illustration. Every answer comes from the real battery code.</p></div></div>
@@ -27,7 +27,7 @@
   <g id="nonet" transform="translate(820 176)"><path d="M-16 6v-6M-5 6v-13M6 6v-20M17 6v-28M-22 10l46-36"/></g>
   <text id="plate" x="720" y="390"></text>
 </g>
-<g id="machines"></g><g id="fleet24"></g><g id="chain"></g>
+<g id="fleet24"></g><g id="chain"></g>
 <rect class="night" x="-1200" width="3840" height="400"/>
 <g id="sky-clock" transform="translate(720 34)"><text id="clock"></text></g>
 <g id="slip"><rect x="-58" y="-36" width="116" height="72" rx="3"/><text id="slipt" y="-14"></text><g id="s1" transform="translate(-30 14) rotate(-12) scale(.8)"><use href="#stampm"/></g><g id="s2" transform="translate(24 16) rotate(6) scale(.78)"><use href="#stampg"/></g><path id="cross" d="M-40-24l80 48M40-24l-80 48"/></g>
@@ -39,11 +39,11 @@
 
 <main>
 <div id="built"><h2 class="head">What we built</h2><p class="lede">Follow an order from the lender to the battery. At every stop, something can refuse it.</p><div id="map"></div></div>
-<div id="wider"><h2 class="head">Not only batteries</h2><p class="lede">Many machines are sold on credit, and many can be switched off from far away. The same code can guard them.</p>
-<ul class="doors"><li><a href="/studio">Machine studio</a> Declare when your own machine may be stopped. Then test that its firmware keeps to it.</li><li><a href="/ais156">Battery makers</a> See what we can show for India's wireless battery test, and what is still missing.</li><li><a href="/rules">Rule simulator</a> See whom a stop rule would hit, before it touches a real person.</li><li><a href="/app">Phone app</a> For the user and the technician. It opens without a network.</li><li><a href="/developers">API</a> Ask for a stop from your own software, and get every reason back.</li></ul></div>
+<div id="wider"><h2 class="head">If you build or run EVs</h2><p class="lede">The same rules, as tools for battery makers, lenders and fleets.</p>
+<ul class="doors"><li><a href="/studio">Battery studio</a> Declare when your own battery may be stopped. Then test that its firmware keeps to it.</li><li><a href="/ais156">Battery makers</a> See what we can show for India's wireless battery test, and what is still missing.</li><li><a href="/rules">Rule simulator</a> See whom a stop rule would hit, before it touches a real person.</li><li><a href="/app">Phone app</a> For the user and the technician. It opens without a network.</li><li><a href="/developers">API</a> Ask for a stop from your own software, and get every reason back.</li></ul></div>
 <div id="tests"><h2 class="head">Test it yourself</h2>
 <div class="duo"><div><h3>Attack the battery code now</h3><p>Sends forged, replayed, changed and random orders to the same code that we build for the ESP32 chip.</p><div class="row"><button id="test">Run self-test</button><span class="say" id="tsay" role="status"></span></div></div>
-<div><h3>Take over a demo fleet</h3><p>You get 24 simulated batteries, a water pump, a power meter and an oxygen machine. Be the lender, the driver or the attacker.</p><div class="row"><button class="main" id="start">Start demo fleet</button><a class="button" href="/verify">Check an evidence file</a><span class="say" id="ssay" role="status"></span></div></div></div>
+<div><h3>Take over a demo fleet</h3><p>You get 24 simulated e-rickshaws and one e-ambulance. Be the lender, the driver or the attacker.</p><div class="row"><button class="main" id="start">Start demo fleet</button><a class="button" href="/verify">Check an evidence file</a><span class="say" id="ssay" role="status"></span></div></div></div>
 <div id="result" class="scroll"></div>
 <h3>What is real and what is simulated</h3><div id="caps">Loading…</div></div>
 </main>

@@ -29,13 +29,12 @@
 .one { white-space: nowrap; } .unseen { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 
 
-.phone-card { background: #fff; color: #171b2e; border-radius: 18px; padding: 18px 20px 20px; width: min(100%, 25rem); margin: 0 0 18px; box-shadow: 0 18px 50px rgb(5 8 35 / .45); } .phone-card p { margin: 0 0 4px; } .phone-card .q { font-size: 30px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; margin: 2px 0 10px; } .phone-card .says { color: #596079; font-size: 16px; margin: 0 0 16px; }
-.phone-card .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .phone-card .btn { justify-content: center; border-radius: 10px; } .phone-card .btn.main { background: var(--seal); border-color: var(--seal); color: #fff; }
 
 .tags { list-style: none; margin: 0; padding: 0; position: sticky; bottom: 0; height: 0; } .tags li { position: fixed; left: 0; top: 0; white-space: nowrap; font-size: 16px; line-height: 1.15; background: #fff; color: #171b2e; padding: 7px 11px 5px; border-radius: 3px; border-left: 5px solid #1f6b3a; opacity: 0; will-change: transform; } .tags li.no { border-color: var(--bad); } .tags li b { display: block; } .tags li.up { opacity: 1; }
 
 .rest { position: relative; z-index: 2; background: #f5f7fb; color: var(--ink); overflow: clip; } .front .fine { margin: 0; padding: 22px var(--gap); max-width: 80ch; color: var(--soft); font-size: 16px; }
 .front .rest section { border: 0; background: none; border-radius: 0; margin: 0; padding: clamp(44px, 8vh, 96px) var(--gap); } .rest h2 { font-size: clamp(34px, 4.6vw, 70px); line-height: .96; letter-spacing: -.03em; font-weight: 720; font-stretch: 88%; margin: 0 0 24px; text-wrap: balance; } .rest p { max-width: 60ch; margin: 0 0 18px; }
+.help dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 34px 48px; } .help dt { font-size: 26px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; margin-bottom: 8px; } .help dd { margin: 0 0 6px; max-width: 40ch; } .help a { color: var(--seal); font-weight: 700; text-underline-offset: 5px; display: inline-block; padding: 6px 0; }
 .proof { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px 6vw; align-items: center; } .proof img { width: 100%; height: auto; mix-blend-mode: multiply; }
 .front .rest .limits { background: var(--marigold); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 6vw; } .limits ul { list-style: none; margin: 0; padding: 0; } .limits li { padding: 0 0 14px; max-width: 56ch; }
 .more ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 22px 44px; } .more a { display: block; color: var(--seal); font-weight: 750; font-size: 24px; line-height: 1.15; text-underline-offset: 5px; padding: 4px 0; } .more span { color: var(--soft); }
@@ -46,7 +45,7 @@
 @media (max-width: 820px) {
   .front { font-size: 17px; } .bar { padding: 8px 16px; flex-wrap: nowrap; gap: 0 10px; } .bar .home { font-size: 22px; padding: 6px 0; } .bar nav { gap: 0 13px; font-size: 15px; padding: 0 11px; white-space: nowrap; } .bar nav a { padding: 8px 0; }
   .ch .text { width: auto; box-sizing: border-box; padding: 44svh 16px 24px; justify-content: flex-end; } .front main::before { inset: 36svh 0 0; width: auto; background: linear-gradient(0deg, var(--air) 78%, transparent); opacity: .96; }
-  .ch h1 { font-size: clamp(52px, 17vw, 80px); margin-bottom: 14px; } .ch h2 { font-size: clamp(34px, 10vw, 48px); margin-bottom: 12px; } .ch p { margin-bottom: 14px; line-height: 1.42; } .answer { font-size: 18px; min-height: 2.8em; } .phone-card { padding: 14px 16px 16px; } .phone-card .q { font-size: 25px; }
+  .ch h1 { font-size: clamp(52px, 17vw, 80px); margin-bottom: 14px; } .ch h2 { font-size: clamp(34px, 10vw, 48px); margin-bottom: 12px; } .ch p { margin-bottom: 14px; line-height: 1.42; } .answer { font-size: 18px; min-height: 2.8em; }
   .proof, .front .rest .limits { grid-template-columns: minmax(0, 1fr); } .proof img { max-width: 300px; } .tags li { font-size: 13px; padding: 4px 7px 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .front *, .front *::after { transition: none !important; } }

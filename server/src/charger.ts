@@ -18,7 +18,7 @@ export const OFFER_SECONDS = 120;
 export const screenNumber = (id: string, nonce: string) => String(createHash("sha256").update(`MOHAR-SCREEN:${id}:${nonce}`).digest().readUInt32BE() % 10_000).padStart(4, "0");
 
 /** Everything the phone hears after scanning the code at the first charger, with one trick played on it.
- *  `screen` is what the driver sees with their own eyes on the machine in front of them. */
+ *  `screen` is what the driver sees with their own eyes on the battery in front of them. */
 export function answer(vault: Vault, room: string, nonce: string, trick: Trick, now: number) {
   const here = CHARGERS[0]!, screen = (c: Charger) => screenNumber(c.id, nonce);
   // A plain payment sticker. Nothing behind it can sign, so there is nothing to check.

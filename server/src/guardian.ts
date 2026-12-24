@@ -1,5 +1,5 @@
-// The second key. A lender can only ask for a limit; this decides whether to add the signature the machine wants to see.
-// It believes the machine's own signed report, not the lender, and keeps its own count. Alone it can help a user, never limit one.
+// The second key. A lender can only ask for a limit; this decides whether to add the signature the battery wants to see.
+// It believes the battery's own signed report, not the lender, and keeps its own count. Alone it can help a user, never limit one.
 // In this demo it runs in the same process as the lender's server, with its own master key and its own book. In real use
 // somebody else must run it: for example a dispute-resolution body for the rules and appeals, and a trustee that holds the key.
 import { createHmac, createPublicKey, hkdfSync, randomUUID, sign, timingSafeEqual, verify } from "node:crypto";
@@ -22,7 +22,7 @@ export type Appeal = {
 export type Ask = { id: string; pack: string; action: Limit; at: number };
 const AGAIN = 30 * DAY;
 export const RULING = 14 * DAY; // time for the lender to put its records right after the user was right
-/** What the guardian remembers about one fleet. machines.sent = the protection date the machine was last told. */
+/** What the guardian remembers about one fleet. machines.sent = the protection date the battery was last told. */
 export type Book = {
   machines: Record<string, { key: string; profile: Profile; plan: Loan["plan"]; counter: number; sent: number }>;
   signed: { pack: string; at: number }[]; shields: Record<string, Partial<Record<Shield, number>>>; images: Record<string, string>;
@@ -41,7 +41,7 @@ export class Guardian {
   #key(room: string) { return privateKey(Buffer.from(hkdfSync("sha256", this.#master, "mohar-guardian-v1", room, 32))); }
   publicKey(room: string) { return publicKey(this.#key(room)); }
 
-  /** Learns a machine's own public key and its safety profile once, when it is built. A second key for the same number is refused. */
+  /** Learns a battery's own public key and its safety profile once, when it is built. A second key for the same number is refused. */
   enrol(b: Book, pack: string, key: Buffer, profile: Profile, plan: Loan["plan"]) {
     const known = b.machines[pack], hex = key.toString("hex");
     if (known) return known.key === hex;
@@ -53,7 +53,7 @@ export class Guardian {
   cosign(room: string, b: Book, token: Uint8Array, status: Signed | null, now: number): { ok: boolean; checks: Check[]; token: Buffer | null } {
     const t = Buffer.from(token), body = t.subarray(0, -64), action = t[21]!, value = t.readUInt32LE(36), pack = t.toString("utf8", 4, 20).replace(/\0+$/, ""), m = b.machines[pack];
     const checks: Check[] = [], check = (rule: string, ok: boolean, detail: string) => { checks.push({ rule, ok, detail }); return ok; };
-    if (!check("The guardian knows this machine", !!m, m ? "Its key was recorded when it was built." : "Never seen.") || !m) return { ok: false, checks, token: null };
+    if (!check("The guardian knows this battery", !!m, m ? "Its key was recorded when it was built." : "Never seen.") || !m) return { ok: false, checks, token: null };
     if (action === ACTION.ROTATE_KEY) check("Not the guardian's own key, and not root", value < 3, `Key slot ${value}.`);
     else if (action === ACTION.UPDATE) {
       // Everyone gets the same image, so nobody can be sent a special one.
@@ -61,17 +61,17 @@ export class Guardian {
       check("The same firmware image for everyone", known === hash, `Version ${value}, ${hash.slice(0, 12)}…`);
     } else if (action === ACTION.SCHEDULE_PAUSE || action === ACTION.LIMP || action === ACTION.NO_CHARGE) {
       const s = status && this.#read(m.key, pack, status), late = s ? daysOverdue(s.creditUntil, now) : 0, what: Limit = action === ACTION.LIMP ? "LIMP" : action === ACTION.NO_CHARGE ? "NO_CHARGE" : "SCHEDULE_PAUSE", gate = GATES[m.plan][what];
-      check("A fresh report, signed by the machine itself", !!s && s.at <= now + 60 && now - s.at < HOUR, s ? `From ${Math.round((now - s.at) / 60)} minutes ago.` : "None.");
-      check("It still runs the safety profile it was built with", !!s && s.profile === profileHash(m.profile), !s ? "Unknown." : s.profile === profileHash(m.profile) ? "The machine signed the same one." : "It signed another one.");
-      check(`The machine itself says ${gate} days unpaid`, !!s && !s.released && late >= gate, !s ? "Unknown." : s.released ? "It is fully paid." : `It says ${late}.`);
+      check("A fresh report, signed by the battery itself", !!s && s.at <= now + 60 && now - s.at < HOUR, s ? `From ${Math.round((now - s.at) / 60)} minutes ago.` : "None.");
+      check("It still runs the safety profile it was built with", !!s && s.profile === profileHash(m.profile), !s ? "Unknown." : s.profile === profileHash(m.profile) ? "The battery signed the same one." : "It signed another one.");
+      check(`The battery itself says ${gate} days unpaid`, !!s && !s.released && late >= gate, !s ? "Unknown." : s.released ? "It is fully paid." : `It says ${late}.`);
       if (m.plan === "loan" && what === "SCHEDULE_PAUSE") check("The milder limit ran for a week first", !!s && s.limpAt > 0 && now - s.limpAt >= STEP_DOWN, "On a loan it comes first.");
-      if (m.profile.onlySlower) check("Slower, never off", what !== "SCHEDULE_PAUSE", what !== "SCHEDULE_PAUSE" ? "The milder limit." : "This machine may never be stopped.");
+      if (m.profile.onlySlower) check("Slower, never off", what !== "SCHEDULE_PAUSE", what !== "SCHEDULE_PAUSE" ? "The milder limit." : "This battery may never be stopped.");
       const until = this.shieldUntil(b, pack);
       check("Nobody asked the guardian for protection", until <= now, until > now ? `Yes: ${Object.keys(b.shields[pack] ?? {}).join(", ")}.` : "No request.");
       b.signed = b.signed.filter((x) => now - x.at < DAY);
       const others = new Set(b.signed.map((x) => x.pack).filter((x) => x !== pack)).size, most = fleetCap(Object.keys(b.machines).length);
       check("The guardian's own count for today", others < most, `${others} of at most ${most} signed in 24 hours.`);
-      check(`${m.profile.notice / HOUR} hours, and at an hour when help is near`, value >= now + m.profile.notice && daytime(value, m.profile) === value && m.profile.mayLimit, m.profile.mayLimit ? "Checked against the machine's own profile." : "Never, for this machine.");
+      check(`${m.profile.notice / HOUR} hours, and at an hour when help is near`, value >= now + m.profile.notice && daytime(value, m.profile) === value && m.profile.mayLimit, m.profile.mayLimit ? "Checked against the battery's own profile." : "Never, for this battery.");
       if (b.desk && checks.every((c) => c.ok)) {
         const yes = b.agreed[pack] === what;
         if (yes) delete b.agreed[pack];
@@ -101,7 +101,7 @@ export class Guardian {
     if (yes) b.agreed[a.pack] = a.action;
     return a;
   }
-  /** One open appeal for each machine. Asking again returns the same one. */
+  /** One open appeal for each battery. Asking again returns the same one. */
   appeal(b: Book, pack: string, reason: Appeal["reason"], words: string, now: number, days: number | null = null) {
     const open = b.appeals.find((a) => a.pack === pack && !a.ruling);
     if (open) return { appeal: open, fresh: false };
@@ -114,12 +114,12 @@ export class Guardian {
   /** Things the guardian may do on its own. All of them are in the user's favour. */
   help(room: string, b: Book, pack: string, action: "CANCEL_PAUSE" | "RELEASE" | "CLEAR_TAMPER" | "PROTECT", value: number, now: number) {
     const m = b.machines[pack];
-    if (!m) throw new Error("the guardian does not know this machine");
+    if (!m) throw new Error("the guardian does not know this battery");
     const body = bodyOf(pack, "guardian", action satisfies Action, value, { counter: ++m.counter, issued: now, expires: FOREVER });
     return Buffer.concat([body, sign(null, body, this.#key(room))]);
   }
   shieldUntil(b: Book, pack: string) { return Math.max(0, ...Object.values(b.shields[pack] ?? {})); }
-  /** Notes a reason to protect somebody, or takes it back (until = 0). Returns the new end if the machine has to be told. */
+  /** Notes a reason to protect somebody, or takes it back (until = 0). Returns the new end if the battery has to be told. */
   shield(b: Book, pack: string, why: Shield, until: number): number | null {
     const s = (b.shields[pack] ??= {}), m = b.machines[pack];
     if (until) s[why] = until; else delete s[why];

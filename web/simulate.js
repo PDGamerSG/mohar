@@ -25,7 +25,7 @@ function people(seed) {
 const cache = new Map();
 
 /** rule: daysLate, noticeHours, waitsForUse, daytimeOnly, knowsPayment, brake (most stops asked for in a day, or 0 = no brake).
- *  hours: the machine's profile, for its allowed hours. outage: replay the bad week too. */
+ *  hours: the battery's profile, for its allowed hours. outage: replay the bad week too. */
 export function simulate(rule, { hours, outage = false, seed = 7 }) {
   if (!cache.has(seed)) cache.set(seed, people(seed));
   const all = cache.get(seed), state = all.map(() => ({ real: 0, seen: 0, due: 0, off: false })), end = START + DAYS * DAY, asked = [];

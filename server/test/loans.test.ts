@@ -44,12 +44,12 @@ test("a list of 1,000 loans loads, with a reason for each bad line", async (t) =
   const look = (await list(text, "?check=1")).json; assert.equal(look.stored, false); assert.equal((await v1("/loans")).json.totals.loans, 0, "a check stores nothing");
   const r = await list(text); assert.equal(r.status, 200); assert.deepEqual([r.json.stored, r.json.lines, r.json.added, r.json.refused], [true, 1000, 988, 12]);
   const why = Object.fromEntries(r.json.problems.map((p: any) => [p.line, p.reasons.map((x: any) => `${x.field}: ${x.why}`).join(" ")]));
-  for (const [line, want] of [[59, /total: "much" is not an amount/], [120, /first due: 31\/02\/2026 is not a day/], [205, /paid: Missing\. Write 0/], [266, /DL-ER-0412 is financed already/], [333, /spreadsheet shortened/], [404, /We do not take phone or Aadhaar/], [470, /Write day, week or month/], [535, /More was paid than/], [592, /more than the whole loan/], [657, /machine: Missing/], [802, /same machine is on line 803/], [803, /same machine is on line 802/]] as const) assert.match(why[line] ?? "no reason", want);
+  for (const [line, want] of [[59, /total: "much" is not an amount/], [120, /first due: 31\/02\/2026 is not a day/], [205, /paid: Missing\. Write 0/], [266, /DL-ER-0412 is financed already/], [333, /spreadsheet shortened/], [404, /We do not take phone or Aadhaar/], [470, /Write day, week or month/], [535, /More was paid than/], [592, /more than the whole loan/], [657, /machine: Missing/], [802, /same battery is on line 803/], [803, /same battery is on line 802/]] as const) assert.match(why[line] ?? "no reason", want);
   const again = (await list(text)).json; assert.deepEqual([again.added, again.updated, again.same, again.refused], [0, 0, 988, 12], "the same list twice changes nothing");
   // Page by page, every loan once.
   const got: string[] = []; for (let next: string | null = ""; next !== null;) { const p: any = (await v1(`/loans?limit=300&after=${encodeURIComponent(next)}`)).json; got.push(...p.loans.map((l: any) => l.loan)); next = p.next; } assert.equal(got.length, 988); assert.equal(new Set(got).size, 988);
   const late = (await v1("/loans?late=1&limit=500")).json; assert.ok(late.totals.late > 100 && late.totals.late < 200); assert.equal(late.loans.length, late.totals.late); assert.ok(late.loans.every((l: any, i: number) => l.daysLate > 0 && l.overdue > 0 && (!i || late.loans[i - 1].daysLate >= l.daysLate))); assert.equal(late.totals.overdue, late.loans.reduce((n: number, l: any) => n + l.overdue, 0));
-  assert.equal(room().packs.size, 27, "a loan in the book connects no machine"); assert.equal((await db.query("SELECT count(*)::int AS n FROM loans WHERE room = $1", [f.room]))[0]!.n, 988);
+  assert.equal(room().packs.size, 25, "a loan in the book connects no battery"); assert.equal((await db.query("SELECT count(*)::int AS n FROM loans WHERE room = $1", [f.room]))[0]!.n, 988);
   const log = room().audit.rows.map((x) => x.entry).filter((e) => e.includes("loans.imported")); assert.equal(log.length, 1); assert.doesNotMatch(log[0]!, /Asha/);
 });
 
@@ -79,7 +79,7 @@ test("late loans by days: the same groups and totals as the lender's own sheet",
     assert.deepEqual(got.map((l) => l.loan).sort(), [...where].filter(([, g]) => (want === "1" ? g !== "none" : g === want)).map(([id]) => id).sort(), want); assert.ok(got.every((l, i) => l.group === where.get(l.loan) && (!i || got[i - 1].daysLate >= l.daysLate)));
   }
   assert.match((await v1("/loans?late=60")).json.error, /1-30, 31-60, 61-90, over-90/); assert.equal((await v1("/loans?late=1&after=L-10001")).status, 400);
-  const read = (await v1("/loans", undefined, f.eventsKey)).json; assert.deepEqual(read.totals.groups, totals.groups, "an auditor's key sees the totals"); assert.equal(room().packs.size, 27);
+  const read = (await v1("/loans", undefined, f.eventsKey)).json; assert.deepEqual(read.totals.groups, totals.groups, "an auditor's key sees the totals"); assert.equal(room().packs.size, 25);
 });
 
 test("what a list may not do: change terms for the worse, lose a payment, move a loan, or carry extra data", async (t) => {
@@ -99,7 +99,7 @@ test("a payment counts once, and never more than is left", async (t) => {
   const pay = (amount: number, reference: string) => v1("/loans/P-1/payments", { amount, reference }); assert.equal((await v1("/loans/P-1")).json.daysLate, 9);
   const all = await Promise.all(Array.from({ length: 5 }, () => pay(2_000_00, "UTR-1"))); assert.equal(all.filter((x) => x.json.again === false).length, 1); assert.deepEqual([all[4]!.json.loan.paid, all[4]!.json.loan.daysLate], [2_000_00, 0]);
   assert.match((await pay(1_000_00, "UTR-1")).json.error, /was used for ₹2,000/); assert.match((await pay(4_000_00, "UTR-2")).json.error, /Only ₹3,000 is left/); assert.equal((await pay(3_000_00, "UTR-2")).json.loan.state, "paid"); assert.equal((await v1("/loans")).json.totals.open, 0);
-  assert.equal((await list(`${HEAD}\nP-2,UP-ER-701,Bilal,5000,1000,week,${iso(room().now)},0`)).json.added, 1, "a paid loan frees its machine"); assert.equal((await v1("/loans/NONE/payments", { amount: 1, reference: "x" })).status, 404);
+  assert.equal((await list(`${HEAD}\nP-2,UP-ER-701,Bilal,5000,1000,week,${iso(room().now)},0`)).json.added, 1, "a paid loan frees its battery"); assert.equal((await v1("/loans/NONE/payments", { amount: 1, reference: "x" })).status, 404);
 });
 
 test("from the book to the machine: proof, the driver's yes, a second person, and then a clean clock", async (t) => {

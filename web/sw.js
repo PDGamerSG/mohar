@@ -1,4 +1,4 @@
-// Keeps the phone app usable without a network. It stores the app's own files only. Answers about machines are never stored here:
+// Keeps the phone app usable without a network. It stores the app's own files only. Answers about batteries are never stored here:
 // the app keeps the last one itself, so it can say how old it is.
 const CACHE = "mohar-phone-10", SHELL = ["/app", "/my", "/my.js", "/my.css", "/my-words.js", "/my.webmanifest", "/keys.js", "/checks.js", "/phone.js", "/phone.css", "/app.js", "/pay.js", "/near.js", "/agent.wasm", "/art.js", "/art.css", "/style.css", "/app.webmanifest", "/icons/mohar-192.png", "/fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

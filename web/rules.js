@@ -19,10 +19,10 @@ function draw() {
   $("#o-late").textContent = days(Number(f.late.value)); $("#o-notice").textContent = Number(f.notice.value) ? `${f.notice.value} hours'` : "no";
   cancelAnimationFrame(queued); queued = requestAnimationFrame(() => {
     const o = { hours: live.hours, outage: f.outage.checked }, a = simulate(read(), o), b = simulate(OURS, o), bad = a.marks[0] + a.marks[1] + a.marks[2];
-    $("#verdict").textContent = bad ? `${n(bad)} of ${n(a.stops)} stops would hit somebody who had paid, was using the machine, or could not get help` : `${n(a.stops)} stops, all of people who were late, at a time when the machine was idle`; $("#verdict").className = `verdict ${bad ? "bad" : "ok"}`;
+    $("#verdict").textContent = bad ? `${n(bad)} of ${n(a.stops)} stops would hit somebody who had paid, was using the battery, or could not get help` : `${n(a.stops)} stops, all of people who were late, at a time when the battery was idle`; $("#verdict").className = `verdict ${bad ? "bad" : "ok"}`;
     show("#chart", bars([["Your rule", a], ["Mohar's rule", b]]), h("div", { class: "legend" }, MARKS.map((m, k) => h("span", {}, h("i", { class: `m${k}` }), m))));
     const row = (t, x, y) => h("tr", {}, h("td", {}, t), h("td", {}, n(x)), h("td", {}, n(y)));
-    show("#table", row(`Stops in ${DAYS} days, ${MACHINES} machines`, a.stops, b.stops), ...MARKS.map((m, k) => row(`of these, ${m}`, a.marks[k], b.marks[k])), row("Hours off for people who had paid", a.hoursLost, b.hoursLost), row("Paid during the notice, so never stopped", a.paidInTime, b.paidInTime));
+    show("#table", row(`Stops in ${DAYS} days, ${MACHINES} batteries`, a.stops, b.stops), ...MARKS.map((m, k) => row(`of these, ${m}`, a.marks[k], b.marks[k])), row("Hours off for people who had paid", a.hoursLost, b.hoursLost), row("Paid during the notice, so never stopped", a.paidInTime, b.paidInTime));
   });
 }
 $("#rule").oninput = draw; $("#harsh").onclick = () => set(HARSH); $("#ours").onclick = () => set(OURS); set(HARSH);

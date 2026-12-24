@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node server/src/main.ts",
     "dev": "node --watch --env-file-if-exists=.env server/src/main.ts",
-    "build:web": "esbuild web/note/main.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/note.js && esbuild web/house/main.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/house.js",
+    "build:web": "esbuild web/note/main.js --bundle --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/note.js && esbuild web/house/main.js --bundle --external:/app.js --minify --format=esm --target=es2022 --legal-comments=inline --outfile=web/house.js",
     "check": "tsc --noEmit",
     "test": "node --test \"server/test/*.test.ts\"",
     "test:c": "sh firmware/test/run.sh",
@@ -25,7 +25,6 @@
     "@anthropic-ai/sdk": "^1.25.0",
     "@electric-sql/pglite": "^0.6.4",
     "@hono/node-server": "^2.1.13",
-    "@modelcontextprotocol/server": "^2.6.0",
     "hono": "^5.0.5",
     "mqtt": "^5.18.1",
     "neo4j-driver": "^6.3.2",

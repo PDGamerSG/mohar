@@ -1,4 +1,4 @@
-// The shared register: invite a lender, answer their questions, and see which machines two lenders finance.
+// The shared register: invite a lender, answer their questions, and see which batteries two lenders finance.
 import { h, $, show, api, guard, room, key, time } from "/app.js";
 if (!room || !key) location.replace("/");
 const S = `/api/rooms/${room}/shared`, second = new URLSearchParams(location.hash.slice(1)).get("second"), KEEP = `mohar-second-lender-${room}`, BATTERY = "DL-ER-0602";

@@ -21,9 +21,9 @@ const KINDS = ["battery", "pump", "meter", "care", "custom"];
 export async function checkPassport(x, nonce) {
   const key = hex(x.devicePublicKey), r = hex(x.report), n = (i) => u32(r, 22 + 4 * i);
   const checks = [
-    row("The registry vouches for this machine's key", await certified(x, x.registryKey)),
-    row("The machine holds that key right now", x.nonce === nonce && await signed(key, join(enc.encode("MHRWHO"), idBytes(x.pack), hex(nonce)), hex(x.proof)), "It signed a random number this page made up a moment ago."),
-    row("The machine signed this record itself", r.length === 98 && idText(r.slice(0, 6)) === "MHRPAS" && idText(r.slice(6, 22)) === x.pack && await signed(key, r, hex(x.signature))),
+    row("The registry vouches for this battery's key", await certified(x, x.registryKey)),
+    row("The battery holds that key right now", x.nonce === nonce && await signed(key, join(enc.encode("MHRWHO"), idBytes(x.pack), hex(nonce)), hex(x.proof)), "It signed a random number this page made up a moment ago."),
+    row("The battery signed this record itself", r.length === 98 && idText(r.slice(0, 6)) === "MHRPAS" && idText(r.slice(6, 22)) === x.pack && await signed(key, r, hex(x.signature))),
   ];
   return {
     genuine: checks.every((c) => c.ok), checks,
@@ -92,8 +92,8 @@ export async function checkEvidence(e, registry) {
     prev = await sha(prev + (r.entry ? await sha(r.entry) : r.digest));
   }
   const own = log.filter((x) => x.pack === e.pack), count = e.audit.entriesAboutThisMachine, gap = own.findIndex((x, i) => x.n !== i + 1);
-  checks.push(row("No log entry was changed, removed or reordered", rows.length > 0 && !broken && prev === e.audit.head, broken ? `Entry ${broken} is out of place.` : `${rows.length} entries, ${rows.length - log.length} of them about other machines and shown only as digests.`));
-  checks.push(row("Nothing about this machine is hidden", gap < 0 && own.length === count, gap < 0 && own.length === count ? `All ${count} entries are here.` : `${own.length} of ${count} are here.`));
+  checks.push(row("No log entry was changed, removed or reordered", rows.length > 0 && !broken && prev === e.audit.head, broken ? `Entry ${broken} is out of place.` : `${rows.length} entries, ${rows.length - log.length} of them about other batteries and shown only as digests.`));
+  checks.push(row("Nothing about this battery is hidden", gap < 0 && own.length === count, gap < 0 && own.length === count ? `All ${count} entries are here.` : `${own.length} of ${count} are here.`));
   checks.push(row("Mohar signed the end of this log and the summary", await signed(hex(e.audit.publicKey), enc.encode(`MOHAR-AUDIT:${e.room}:${e.audit.head}:${e.pack}:${count}:${await sha(JSON.stringify({ loan: e.loan, state: e.state }))}`), hex(e.audit.signature))));
   checks.push(registry ? row("The signing key is the one you expected", registry.toLowerCase() === e.audit.publicKey) : row("The signing key is the one you expected", null, `Not checked. Compare this fingerprint with the lender's published one: ${await fingerprint(e.audit.publicKey)}.`));
 
@@ -116,8 +116,8 @@ export async function checkEvidence(e, registry) {
   checks.push(row("Every sealed command follows a rules decision", !noRule, `${noRule} without one.`));
   checks.push(row("Every limit gave at least 48 hours", !short, `${limits} limits, ${short} too short.`));
 
-  // The machine's own testimony. Its log chain is recomputed from the events and compared with the head it signed.
-  if (!e.packReport) checks.push(row("The machine's own signed report is in the file", false, "It is missing. Without it nobody can tell what the machine really did."));
+  // The battery's own testimony. Its log chain is recomputed from the events and compared with the head it signed.
+  if (!e.packReport) checks.push(row("The battery's own signed report is in the file", false, "It is missing. Without it nobody can tell what the battery really did."));
   else {
     const p = e.packReport, r = hex(p.report), events = own.filter((x) => x.kind === "pack.event"), total = u32(r, 22), order = events.every((x, i) => x.data.seq === i + 1), taken = {};
     let head = new Uint8Array(32), odd = 0;
@@ -129,11 +129,11 @@ export async function checkEvidence(e, registry) {
       if (kind === 1 && result === 0) taken[ACTION[detail]] = (taken[ACTION[detail]] ?? 0) + 1;
     }
     const extra = Object.keys(taken).filter((a) => taken[a] > (sent[a] ?? 0));
-    checks.push(row("The registry vouches for the machine's key", await certified({ ...p, room: e.room, pack: e.pack }, e.audit.publicKey)));
-    checks.push(row("The machine signed its own log position", idText(r.slice(0, 6)) === "MHRLOG" && idText(r.slice(6, 22)) === e.pack && await signed(hex(p.devicePublicKey), r, hex(p.signature)), `${total} events on the machine.`));
-    checks.push(row("The log holds every event the machine counted", order && events.length === total, `${events.length} of ${total}.`));
-    checks.push(row("Every event reads exactly as the machine wrote it", !odd && toHex(head) === toHex(r.slice(30, 62)), "Its log was recomputed here from the events in this file."));
-    checks.push(row("Every command the machine obeyed is in this log", !extra.length, extra.length ? `It obeyed ${extra.join(", ")} that the lender does not show. A key may be in the wrong hands.` : "None came from somewhere else."));
+    checks.push(row("The registry vouches for the battery's key", await certified({ ...p, room: e.room, pack: e.pack }, e.audit.publicKey)));
+    checks.push(row("The battery signed its own log position", idText(r.slice(0, 6)) === "MHRLOG" && idText(r.slice(6, 22)) === e.pack && await signed(hex(p.devicePublicKey), r, hex(p.signature)), `${total} events on the battery.`));
+    checks.push(row("The log holds every event the battery counted", order && events.length === total, `${events.length} of ${total}.`));
+    checks.push(row("Every event reads exactly as the battery wrote it", !odd && toHex(head) === toHex(r.slice(30, 62)), "Its log was recomputed here from the events in this file."));
+    checks.push(row("Every command the battery obeyed is in this log", !extra.length, extra.length ? `It obeyed ${extra.join(", ")} that the lender does not show. A key may be in the wrong hands.` : "None came from somewhere else."));
   }
   return { ok: checks.every((c) => c.ok !== false), checks };
 }

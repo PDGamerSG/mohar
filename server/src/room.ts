@@ -29,7 +29,7 @@ type Pending = { token: string; action: string; at: number; until: number };
 /** What a maker declared: the safety profile, and what to call things on screen. */
 export type Custom = { title: string; busyWord: string; profile: Profile };
 type PackData = {
-  id: string; kind: "mohar" | "legacy" | "remote"; machine: Kind; /** only for a maker's own machine */ custom: Custom | null; driver: string; lang: Lang; area: string; lat: number; lng: number; heading: number;
+  id: string; kind: "mohar" | "legacy" | "remote"; machine: Kind; /** only for a maker's own battery */ custom: Custom | null; driver: string; lang: Lang; area: string; lat: number; lng: number; heading: number;
   mode: Mode; speed: number; leg: number; online: boolean; reachable: boolean; sensorsOk: boolean; removed: boolean; loan: Loan;
   counters: number[]; generations: number[]; codesIssued: number; pending: Pending[]; logHead: string; logSeq: number; logOk: boolean;
   legacyOn: boolean; strandedAt: number | null; paidWhileOff: number | null; paidByCode: boolean; remoteView: View | null; remoteSeen: number;
@@ -67,7 +67,7 @@ export type Alert = { id: string; at: number; kind: "attack" | "tamper" | "stole
 type Pack = PackData & { agent: PackAgent | null };
 export type Link = { send(room: string, pack: string, token: Buffer): boolean };
 
-/** What a fleet remembers, besides its machines and its log. One list for saving and loading, so nothing new is forgotten on a restart. */
+/** What a fleet remembers, besides its batteries and its log. One list for saving and loading, so nothing new is forgotten on a restart. */
 const KEPT = ["now", "speed", "seed", "attempts", "notices", "alerts", "restores", "limits", "frozen", "rollout", "book", "gone", "visits", "cash", "stuck", "thefts", "applications", "areas", "tally"] as const satisfies readonly (keyof Room)[];
 
 export class Room {
@@ -111,10 +111,8 @@ export class Room {
       });
     }
     r.packs.get("DL-ER-0412")!.mode = "drive";
-    // The same agent in three other machines that are sold on credit or prepaid. All three are late.
-    r.#add("PUMP-0101", { machine: "pump", driver: "Savitri", area: "Najafgarh", credit: t - 4 * DAY, loan: loanOf({ principal: 1_20_000_00, dailyRent: 120_00 }) });
-    r.#add("METER-0201", { machine: "meter", driver: "Abdul", area: "Najafgarh", credit: t - 3 * DAY, loan: loanOf({ principal: 50_000_00, paid: 0, dailyRent: 60_00 }) });
-    r.#add("OXY-0301", { machine: "care", driver: "Kamla", area: "Najafgarh", credit: t - 40 * DAY, loan: loanOf({ principal: 45_000_00, dailyRent: 90_00 }) });
+    // An e-ambulance, also bought on credit and late. Its battery accepts no stop at all.
+    r.#add("DL-AM-0301", { machine: "care", driver: "Kamla", area: "Najafgarh", credit: t - 40 * DAY, loan: loanOf({ principal: 45_000_00, dailyRent: 90_00 }) });
     return r;
   }
   #add(id: string, o: Partial<PackData> & { loan: Loan; driver: string; area: string; credit?: number }) {
@@ -242,7 +240,7 @@ export class Room {
   // ---- firmware rollout: one battery first, then a few, then the rest; it stops by itself if one fails --------------
   startRollout(kind: Rollout["kind"]) {
     if (this.rollout?.state === "running") throw new RoomError(409, "A rollout is already running.");
-    // A machine somebody breathes with is updated by a technician who stands next to it, never from here.
+    // A battery somebody breathes with is updated by a technician who stands next to it, never from here.
     const packs = [...this.packs.values()].filter((p) => p.agent && p.online && p.machine !== "care" && !p.agent.view().fwState).sort((a, b) => Number(a.mode === "drive") - Number(b.mode === "drive")).map((p) => p.id);
     const version = packs.reduce((v, id) => Math.max(v, this.get(id).agent!.view().fwVersion), 0) + 1, waves = [packs.slice(0, 1)];
     for (let done = 1, size = 4; done < packs.length; done += size, size *= 10) waves.push(packs.slice(done, done + size)); // each group is at most ten times the last one
@@ -317,7 +315,7 @@ export class Room {
       this.audit.add(this.now, "notice", p.id, { hours, what, takesEffect: at, delivered: n.delivered, text: n.text });
       if (!n.delivered && what !== "credit") {
         const r = this.#act(p, cancel(p.id, "A warning could not be delivered."));
-        this.#alert("undelivered", `${p.id}: the driver could not be reached, so ${r.delivery === RESULTS[0] ? "the limit was lifted" : "the limit must be lifted, but the machine has not confirmed that yet"}.`, [p.id]);
+        this.#alert("undelivered", `${p.id}: the driver could not be reached, so ${r.delivery === RESULTS[0] ? "the limit was lifted" : "the limit must be lifted, but the battery has not confirmed that yet"}.`, [p.id]);
         return;
       }
     }
@@ -332,7 +330,7 @@ export class Room {
     this.audit.add(this.now, d.ok ? "decision.allowed" : "decision.refused", p.id, { action: d.action, checks: d.checks, ...(d.ok && { value: d.value }) });
     this.dirty = true;
     if (!d.ok) return { ok: false as const, action: d.action, checks: d.checks, delivery: null };
-    // What helps the user never expires: a paid day must still count when the machine comes back after a month.
+    // What helps the user never expires: a paid day must still count when the battery comes back after a month.
     const slot = ROLES.indexOf(d.role as (typeof ROLES)[number]), two = TWO_KEYS.has(d.action), until = d.action === "UPDATE" ? this.now + 7 * DAY : two && d.action !== "ROTATE_KEY" ? this.now + DAY : FOREVER;
     let token: Buffer = this.vault.seal(this.id, d, { counter: ++p.counters[slot]!, issued: this.now, expires: until, generation: p.generations[slot]! });
     let checks = d.checks;
@@ -350,12 +348,12 @@ export class Room {
     this.dirty = true;
     return this.#deliver(p, { token: token.toString("base64url"), action, at: this.now, until });
   }
-  /** The machine's own signed word about where it stands. */
+  /** The battery's own signed word about where it stands. */
   #status(p: Pack): Signed | null {
     if (p.agent) return p.online ? p.agent.status() : null;
     return p.proof && { report: Buffer.from(p.proof.status[0], "hex"), signature: Buffer.from(p.proof.status[1], "hex") };
   }
-  /** Asks the guardian to protect a user, or to end that. The guardian tells the machine itself, with its own key. */
+  /** Asks the guardian to protect a user, or to end that. The guardian tells the battery itself, with its own key. */
   #shield(p: Pack, why: Shield, until: number) {
     const end = this.guardian.shield(this.book, p.id, why, until);
     if (end === null) return;
@@ -375,7 +373,7 @@ export class Room {
     const p = this.get(id);
     p.online = online;
     if (!online) return;
-    // Only things that help the user, key changes and updates ever wait here. The guardian signs no limit for a machine it cannot hear.
+    // Only things that help the user, key changes and updates ever wait here. The guardian signs no limit for a battery it cannot hear.
     for (const t of p.pending.splice(0)) if (t.until >= this.now) this.#deliver(p, t);
     this.#minute();
   }
@@ -473,7 +471,7 @@ export class Room {
   }
   answerAppeal(id: string, words: string) {
     const a = this.book.appeals.find((x) => x.pack === id && !x.ruling);
-    if (!a) throw new RoomError(409, "There is no open appeal for this machine.");
+    if (!a) throw new RoomError(409, "There is no open appeal for this battery.");
     if (a.answer) throw new RoomError(409, "You answered this already. The guardian decides now.");
     a.answer = { at: this.now, words }; this.audit.add(this.now, "appeal.answered", id, { words }); this.dirty = true;
     return a;
@@ -500,7 +498,7 @@ export class Room {
    *  Days on which nobody could work do not count. In a payment outage the rent still counts, but no limit can start. */
   protectArea(area: string, why: "flood" | "curfew" | "payments down", days: number) {
     const hit = [...this.packs.values()].filter((p) => (area === "everywhere" || p.area === area) && this.book.machines[p.id] && !this.view(p)?.released);
-    if (!hit.length) throw new RoomError(404, "No machine there.");
+    if (!hit.length) throw new RoomError(404, "No battery there.");
     this.audit.add(this.now, "area.protected", null, { area, why, days, machines: hit.length });
     let waiting = 0;
     for (const p of hit) {
@@ -600,7 +598,7 @@ export class Room {
   /** The driver is credited the moment the receipt exists. If the agent keeps the money, that is between the agent and the lender. */
   takeCash(o: { id: string; pack: string; amount: number }) {
     const again = this.cash.find((c) => c.id === o.id); if (again) return { again: true, paper: this.receiptFor(again), days: 0, receipt: "" };
-    const p = this.get(o.pack), v = this.#need(p); if (v.released) throw new RoomError(409, "This machine is fully paid. Take no money.");
+    const p = this.get(o.pack), v = this.#need(p); if (v.released) throw new RoomError(409, "This battery is fully paid. Take no money.");
     const left = p.loan.principal - p.loan.paid; if (o.amount > left) throw new RoomError(409, `Only ₹${left / 100} is left to pay. Take no more than that.`);
     const hour = ((this.now + 19800) % DAY) / HOUR;
     const c: Cash = { id: o.id, no: sha256(`${this.id}/${o.id}`).slice(0, 8).toUpperCase(), pack: o.pack, agent: AGENT.id, amount: o.amount, at: this.now, settledAt: null, planned: !!p.visit && p.visit.from <= this.now && this.now <= p.visit.until, late: hour < 8 || hour >= 19 };
@@ -614,9 +612,9 @@ export class Room {
    *  after a reference nobody ever found. The bank's answer decides whether it counts, not the lender and not the user. */
   claimPaid(id: string, ref: string, amount: number) {
     const p = this.get(id), v = this.#need(p), known = this.stuck.find((x) => x.ref === ref);
-    if (v.released) throw new RoomError(409, "This machine is fully paid.");
+    if (v.released) throw new RoomError(409, "This battery is fully paid.");
     if (known && known.pack === id && known.state !== "returned") return known;
-    if (known) { this.audit.add(this.now, "bank.claim-refused", id, { ref, why: known.pack === id ? "returned" : "used for another machine" }); this.dirty = true; throw new RoomError(409, known.pack === id ? "The bank sent this money back to you. Please pay again." : "This reference was already given for another machine. Appeal if that is wrong."); }
+    if (known) { this.audit.add(this.now, "bank.claim-refused", id, { ref, why: known.pack === id ? "returned" : "used for another battery" }); this.dirty = true; throw new RoomError(409, known.pack === id ? "The bank sent this money back to you. Please pay again." : "This reference was already given for another battery. Appeal if that is wrong."); }
     const lately = this.stuck.filter((x) => x.pack === id && this.now - x.at < 30 * DAY), protects = lately.length < 2 && !lately.some((x) => x.state === "silent");
     const x: Stuck = { id: randomUUID(), pack: id, ref, amount, at: this.now, until: this.now + BANK_DAYS * DAY, protects, state: "waiting", endedAt: null };
     this.stuck.push(x); this.audit.add(this.now, "bank.claimed", id, { ref, amount, protects, until: x.until });
@@ -641,28 +639,28 @@ export class Room {
   // ---- a stolen machine ----------------------------------------------------------------------------------------
   theft(id: string) { return this.thefts.find((x) => x.pack === id && !x.backAt) ?? null; }
   /** Reporting a theft opens the exact place and warns every station and buyer. It stops nothing and protects from nothing:
-   *  a false report must not switch a machine off, and must not be a way around a limit either. */
+   *  a false report must not switch a battery off, and must not be a way around a limit either. */
   reportStolen(id: string, words: string) {
     const p = this.get(id), open = this.theft(id); if (open) return open;
-    if (!p.agent) throw new RoomError(409, "This machine cannot be recognised, so a station could not find it.");
+    if (!p.agent) throw new RoomError(409, "This battery cannot be recognised, so a station could not find it.");
     const cid = randomUUID(), x: Theft = { id: cid, no: sha256(`${this.id}/${cid}`).slice(0, 8).toUpperCase(), pack: id, at: this.now, words, fir: null, place: [p.lat, p.lng], placeAt: this.now, seen: [], backAt: null };
     this.thefts.push(x); this.audit.add(this.now, "theft.reported", id, { no: x.no, words }); this.audit.add(this.now, "location.exact", id, { why: "reported stolen by its user" });
     this.#alert("tamper", `${id} was reported stolen in ${p.area}. Case ${x.no}.`, [id]); this.dirty = true;
     return x;
   }
-  theftFir(id: string, fir: string) { const x = this.theft(id); if (!x) throw new RoomError(409, "No theft is open for this machine."); x.fir = fir; this.audit.add(this.now, "theft.police-number", id, { no: x.no, fir }); this.dirty = true; return x; }
+  theftFir(id: string, fir: string) { const x = this.theft(id); if (!x) throw new RoomError(409, "No theft is open for this battery."); x.fir = fir; this.audit.add(this.now, "theft.police-number", id, { no: x.no, fir }); this.dirty = true; return x; }
   /** It is back. The days without it go to the guardian, who decides whether they count. */
   theftBack(id: string) {
-    const x = this.theft(id), p = this.get(id); if (!x) throw new RoomError(409, "No theft is open for this machine.");
+    const x = this.theft(id), p = this.get(id); if (!x) throw new RoomError(409, "No theft is open for this battery.");
     const days = Math.max(1, Math.min(31, Math.ceil((this.now - x.at) / DAY)));
     x.backAt = this.now; this.audit.add(this.now, "theft.found", id, { no: x.no, days }); this.dirty = true;
     const busy = this.book.appeals.some((a) => a.pack === id && !a.ruling), ask = !busy && !this.view(p)!.released;
     if (ask) this.appeal(id, "stolen", `Case ${x.no}${x.fir ? `, police number ${x.fir}` : ", no police number"}`, days);
     return { days, asked: ask };
   }
-  /** For the police and the insurer. It says how to recognise the machine and where it was seen, and nothing about the debt. */
+  /** For the police and the insurer. It says how to recognise the battery and where it was seen, and nothing about the debt. */
   theftFile(id: string) {
-    const x = this.thefts.findLast((t) => t.pack === id), p = this.get(id); if (!x) throw new RoomError(409, "No theft was reported for this machine.");
+    const x = this.thefts.findLast((t) => t.pack === id), p = this.get(id); if (!x) throw new RoomError(409, "No theft was reported for this battery.");
     if (!x.backAt && p.online) { x.place = [p.lat, p.lng]; x.placeAt = this.now; this.dirty = true; }
     this.audit.add(this.now, "theft.file", id, { no: x.no });
     return this.#paper({ kind: "theft", no: x.no, pack: id, user: p.driver, area: p.area, at: x.at, words: x.words.slice(0, 200), fir: x.fir, alarm: this.view(p)?.tamperedAt || null, place: x.place.map((n) => n.toFixed(4)).join(", "), placeAt: x.placeAt, seen: x.seen.slice(-5), backAt: x.backAt, issued: this.now });
@@ -705,7 +703,7 @@ export class Room {
   papersGiven(id: string) { const p = this.get(id); if (!p.closedAt) throw new RoomError(409, "This contract is still open."); p.papersAt = this.now; this.audit.add(this.now, "papers.given", id, { daysAfterClosing: Math.floor((this.now - p.closedAt) / DAY) }); this.dirty = true; return { ok: true }; }
 
   // ---- the technician's phone ----------------------------------------------------------------------------------
-  /** Work that needs somebody next to the machine. No debt and no exact place: a technician needs neither. */
+  /** Work that needs somebody next to the battery. No debt and no exact place: a technician needs neither. */
   workJson() {
     const jobs: { pack: string; what: "carry" | "removed" | "hot" | "fault" | "sensor" | "log"; machine: Kind; title: string | null; user: string; area: string; on: boolean; tokens: string[] }[] = [];
     for (const p of this.packs.values()) {
@@ -734,7 +732,7 @@ export class Room {
       const next = p.generations[slot]! + 1, r = this.#act(p, rotate(p.id, slot, this.vault.issuerPublic(this.id, role, next)));
       if (!r.ok) continue;
       results[p.id] = r.delivery;
-      // A machine that is offline gets the new key first and everything sealed with it afterwards, in order. Its count starts again.
+      // A battery that is offline gets the new key first and everything sealed with it afterwards, in order. Its count starts again.
       if (r.delivery === RESULTS[0] || p.pending.some((t) => t.action === "ROTATE_KEY")) { p.generations[slot] = next; p.counters[slot] = 0; }
     }
     return results;
@@ -780,14 +778,14 @@ export class Room {
   }
 
   // ---- the guardian's desk, and the two worst days -------------------------------------------------------------
-  /** Somebody at this address needs the machine to live. Protected at once; the doctor's note can follow. Once in half a year. */
+  /** Somebody at this address needs the battery to live. Protected at once; the doctor's note can follow. Once in half a year. */
   medical(id: string) {
     const p = this.get(id), until = this.now + 30 * DAY; this.#need(p);
     if (p.medicalAt !== null && this.now - p.medicalAt < 180 * DAY) throw new RoomError(409, "This was already used in the last 180 days. Call the service desk.");
     p.medicalAt = this.now; this.#shield(p, "medical", until);
     return { until, text: medical(p.lang, until), en: medical("en", until) };
   }
-  /** The company is bankrupt, hacked or gone. The guardian tells every machine: no limits any more. */
+  /** The company is bankrupt, hacked or gone. The guardian tells every battery: no limits any more. */
   companyGone() {
     if (this.gone) throw new RoomError(409, "Already done. The guardian does not take this back.");
     this.gone = true; this.audit.add(this.now, "company.gone", null, {});
@@ -924,10 +922,10 @@ export class Room {
     return { genuine: true, stolen };
   }
 
-  // ---- a maker's own machine -----------------------------------------------------------------------------------
+  // ---- a maker's own battery -----------------------------------------------------------------------------------
   /** Builds one simulated machine from a declared profile. The C code decides whether the profile is acceptable. */
   addCustom(c: Custom, late = 3) {
-    if ([...this.packs.values()].filter((p) => p.custom).length >= 6) throw new RoomError(409, "This demo fleet already has 6 declared machines.");
+    if ([...this.packs.values()].filter((p) => p.custom).length >= 6) throw new RoomError(409, "This demo fleet already has 6 declared batteries.");
     const fault = profileFault(c.profile);
     if (fault) throw new RoomError(422, FAULTS[fault]!);
     const id = `NEW-${sha256(randomUUID()).slice(0, 6).toUpperCase()}`;
@@ -998,14 +996,14 @@ export class Room {
     return { lang: lang ?? p.lang, text: say(lang ?? p.lang), en: say("en") };
   }
   evidence(id: string) {
-    // The machine signs its newest event, so the log must hold that event too, even if it happened a second ago.
+    // The battery signs its newest event, so the log must hold that event too, even if it happened a second ago.
     const q = this.get(id); if (q.agent) { this.#collect(q, q.agent.brief(), (from, last) => q.agent!.eventsAfter(from, last)); this.dirty = true; }
     const p = this.get(id), v = this.view(p), a = p.agent?.attest(), facts = { loan: p.loan, state: v };
     const report = a ? { report: a.report.toString("hex"), signature: a.signature.toString("hex"), ...this.vault.certifyDevice(this.id, id) } : p.proof ? { report: p.proof.attest[0], signature: p.proof.attest[1], ...this.vault.certifyDevice(this.id, id, p.proof.key) } : null;
     // Entries about other batteries are other people's business. They go in as digests, which keep the chain checkable.
     const mine = (entry: string) => { const e = JSON.parse(entry); return e.pack === id || (e.pack === null && (!e.data.packs || e.data.packs.includes(id))); };
     return {
-      what: "Everything Mohar recorded for one machine, with what you need to check it yourself. Entries about other machines are digests only. Run: node scripts/verify-evidence.mjs <this file>",
+      what: "Everything Mohar recorded for one battery, with what you need to check it yourself. Entries about other machines are digests only. Run: node scripts/verify-evidence.mjs <this file>",
       simulated: "Vehicle, radio and machine hardware are simulated.", room: this.id, pack: id, exportedAt: this.now,
       ...facts, issuerKeys: ROLES.map((r, i) => ({ role: r, generation: p.generations[i], publicKey: this.vault.issuerPublic(this.id, r, p.generations[i]).toString("hex") })),
       packReport: report,

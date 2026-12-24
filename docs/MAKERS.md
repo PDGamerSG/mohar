@@ -1,10 +1,10 @@
-# Putting the agent into your machine
+# Putting the agent into your EV battery
 
-For makers of batteries, battery controllers, pumps, cold stores and other machines that are sold on credit.
+For makers of EV batteries and battery controllers that are sold on credit.
 
 ## First, what the agent must never do
 
-Safety comes before permission. A cell protection circuit, a fire cut-off, an over-temperature switch and an emergency stop button act by themselves, at once. **Do not route them through the agent.** The agent answers one question only: may this machine be limited for an unpaid bill, right now?
+Safety comes before permission. A cell protection circuit, a fire cut-off, an over-temperature switch and an emergency stop button act by themselves, at once. **Do not route them through the agent.** The agent answers one question only: may this battery be limited for an unpaid bill, right now?
 
 Wire the agent's relay in series with your safety circuit, so that either can switch off and neither can switch the other back on.
 
@@ -15,25 +15,25 @@ Wire the agent's relay in series with your safety circuit, so that either can sw
 | Memory | About 1 KB of RAM for the state, and the same in flash. Code size depends on your compiler |
 | Clock | Seconds since 1970. It must survive a power cut |
 | Random numbers | 32 good random bytes, once, in the factory |
-| Sensors | Something that shows when the machine is in use: speed, flow, weight or current |
+| Sensors | Something that shows when the battery is in use: speed or current |
 | Radio | Any. The agent does not trust it |
 
 The code is C99, with no memory allocation and no operating system calls. Copy `firmware/src/mohar_agent.c`, `firmware/src/mohar_agent.h` and the four Monocypher files from `firmware/vendor/monocypher`.
 
 ## Four steps
 
-1. **Declare your machine** in the [studio](https://mohar.pallabdas.me/studio). It tells you at once if a rule is too harsh, and gives you a profile file.
+1. **Declare your battery** in the [studio](https://mohar.pallabdas.me/studio). It tells you at once if a rule is too harsh, and gives you a profile file.
 2. **Copy [`examples/minimal_host.c`](../examples/minimal_host.c)** and replace the five functions marked HARDWARE. That file is compiled and run in our tests.
 3. **Test your firmware** on your own computer: `npm run conform -- profile.json -- ./my-firmware`. Your program answers three questions in JSON lines. [`scripts/firmware-example.mjs`](../scripts/firmware-example.mjs) shows how.
 4. **Save the report** and keep it with the firmware version you tested.
 
 ## Rules that are easy to break
 
-- **Read the sensors at least every ten seconds.** A longer silence counts as "in use", so the machine will not stop.
-- **Say so when a sensor fails.** Pass `sensors_ok = 0`. The machine then counts as in use.
-- **Save the state after every logged event.** `log_seq` changes when something happened. If the state is lost, the machine forgets that it was paid.
+- **Read the sensors at least every ten seconds.** A longer silence counts as "in use", so the battery will not stop.
+- **Say so when a sensor fails.** Pass `sensors_ok = 0`. The battery then counts as in use.
+- **Save the state after every logged event.** `log_seq` changes when something happened. If the state is lost, the battery forgets that it was paid.
 - **Never wipe the state because you cannot read it.** After an update with another layout, keep the power on and ask for service.
-- **Make the device key on the machine.** Pass random bytes to `mohar_init` once and forget them. Only the public half leaves the machine.
+- **Make the device key on the battery.** Pass random bytes to `mohar_init` once and forget them. Only the public half leaves the battery.
 - **Pass messages on unread.** Do not add a second way to switch the relay, not even for testing. The old Bluetooth switch-off command was exactly that.
 
 ## What a pass does not show
