@@ -157,7 +157,7 @@ npm run attack     # attack the battery program and print what got through
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 161 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 162 pass |
 
 We wrote these tests ourselves. They are not a certificate. [`test.yml`](.github/workflows/test.yml) runs them and the Docker build on every push. [`esp32.yml`](.github/workflows/esp32.yml) runs the battery tests on an emulated ESP32 when the firmware changes, and [`android.yml`](.github/workflows/android.yml) tests and builds the app when it changes.
 

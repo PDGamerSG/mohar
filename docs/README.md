@@ -18,4 +18,4 @@ Start with the [README](../README.md) for what Mohar is and how to run it. Then 
 | Fix a problem | [Troubleshooting](TROUBLESHOOTING.md) |
 | Look up a word | [Glossary](glossary.md) |
 
-The PDF is printed from [`src/documentation.html`](src/documentation.html).
+The PDF is printed from [`src/documentation.html`](src/documentation.html) by [`src/build.mjs`](src/build.mjs), which names the tools and fonts it needs. Its diagrams are in [`diagrams/`](diagrams/) and open in [Excalidraw](https://excalidraw.com).

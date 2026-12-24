@@ -93,7 +93,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 ### Take over the fleet yourself
 
 1. Open `/business` and press **Open the lender console**. It opens your own demo fleet. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
-2. Skip three days. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
+2. Press **Skip 1 day** three times. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**, then **Skip 3 h** until the simulated clock is between 10 am and 5 pm. The power goes off after two minutes parked in those hours.
 3. Open the driver page and pay. The power returns.
 4. Press **Send the same stop to both**. An e-rickshaw waits until it is parked. An e-ambulance refuses.
 5. Press **Drill: a thief has every lender key**. Nothing stops.
@@ -312,7 +312,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 161 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 160 pass and one is skipped |
+| Server tests, 24 December 2026 | 162 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 161 pass and one is skipped |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
