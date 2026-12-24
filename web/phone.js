@@ -6,6 +6,7 @@ import { picture } from "/art.js";
 import { payRent } from "/pay.js";
 import { connect } from "/near.js";
 import { inApp, scanCode } from "/keys.js";
+import { sendAll, weigh } from "/accounts.js";
 
 const T = {
   hi: { machine: "बैटरी", help: "मदद", bag: "थैला", more: "और", work: "काम", on: "चालू है", off: "बंद है", capped: "सीमित है", unknown: "अभी पता नहीं", offline: (t) => `नेटवर्क नहीं है। यह जानकारी ${t} की है।`, never: "नेटवर्क नहीं है। यह फ़ोन अभी इस बैटरी के बारे में कुछ नहीं जानता।",
@@ -20,7 +21,7 @@ const T = {
     cannot: "मैं काम नहीं कर सकता", cannotWhy: "बैटरी ख़राब हो, गाड़ी ज़ब्त हो या आप बीमार हों, तो उन दिनों का किराया न गिना जाए। रक्षक फ़ैसला करता है। माफ़ी नहीं, समझौता उतने दिन आगे बढ़ता है।", howMany: "कितने दिन?", askDays: "दिन माँगें", granted: (n) => `${n} दिन नहीं गिने जाएँगे।`, away: { fault: "बैटरी ख़राब है", seized: "गाड़ी ज़ब्त हो गई", ill: "मैं बीमार या घायल हूँ", family: "घर में मौत या आपात स्थिति" },
     reasons: { paid: "मैंने पैसे दे दिए हैं", amount: "रक़म गलत है", agreed: "ज़्यादा समय तय हुआ था", broken: "बैटरी काम नहीं करती", other: "कुछ और" }, sos: "4 घंटे आपातकालीन अनलॉक", sosWhy: "30 दिन में एक बार, मुफ़्त। असली बैटरी पर यह बटन बैटरी पर ही होता है और बिना नेटवर्क चलता है।", sosOk: "4 घंटे के लिए चालू।", sosNo: "यह पहले ही इस्तेमाल हो चुका है।", needNet: "इसके लिए नेटवर्क चाहिए।",
     codes: "बिना नेटवर्क के कोड", codesWhy: "बैटरी के कीपैड पर टाइप करें। हर कोड एक दिन देता है।", noCodes: "कोई कोड नहीं।", carry: "बैटरी के लिए सीलबंद संदेश", carryWhy: (n) => `बैटरी पर नेटवर्क नहीं है। यह फ़ोन ${n} संदेश ले जा रहा है। बैटरी के पास जाकर भेजें।`, carryBtn: "ब्लूटूथ से भेजें", carrySim: "इस डेमो में ब्लूटूथ हमारा सर्वर बनता है, इसलिए नेटवर्क चाहिए।", taken: "बैटरी ने मान लिया।", refused: "बैटरी ने मना किया", waiting: "भेजने के लिए रखा है", empty: "थैला खाली है।",
-    mine: "इस फ़ोन पर", add: "बैटरी जोड़ने के लिए उसका लिंक या QR कोड खोलें।", remove: "इस फ़ोन से हटाएँ", install: "फ़ोन पर ऐप लगाएँ", installHow: "ब्राउज़र के मेन्यू में “होम स्क्रीन पर जोड़ें” चुनें।", full: "पूरा पेज खोलें", demo: "डेमो बैटरी से आज़माएँ", scan: "कोड स्कैन करें", others: "दूसरे ऐप", foreign: "यह Mohar का कोड नहीं है। इसे न खोलें।", hello: "आपकी बैटरी, आपका हिसाब, आपका हक़", helloWhy: "किराया दें, रोक की वजह जानें, और गलत लगे तो स्वतंत्र रक्षक से अपील करें। नेटवर्क न हो तब भी ऐप खुलता है।",
+    mine: "इस फ़ोन पर", add: "बैटरी जोड़ने के लिए उसका लिंक या QR कोड खोलें।", remove: "इस फ़ोन से हटाएँ", install: "फ़ोन पर ऐप लगाएँ", installHow: "ब्राउज़र के मेन्यू में “होम स्क्रीन पर जोड़ें” चुनें।", full: "पूरा पेज खोलें", demo: "डेमो बैटरी से आज़माएँ", scan: "कोड स्कैन करें", others: "दूसरे ऐप", badKey: "यह कोड काम नहीं करता। कुछ नहीं बदला गया। कंपनी से नया कोड माँगें।", addThis: "इसे अपने फ़ोन में जोड़ें?", addWhy: "जोड़ने के बाद यहाँ दिया किराया इसी बैटरी का होगा। सिर्फ़ अपनी बैटरी या अपना काम जोड़ें।", yes: "जोड़ें", no: "रद्द करें", foreign: "यह Mohar का कोड नहीं है। इसे न खोलें।", hello: "आपकी बैटरी, आपका हिसाब, आपका हक़", helloWhy: "किराया दें, रोक की वजह जानें, और गलत लगे तो स्वतंत्र रक्षक से अपील करें। नेटवर्क न हो तब भी ऐप खुलता है।",
     near: "बैटरी से जुड़ें", nearWhy: "ब्लूटूथ से सीधे बैटरी से पूछें। सिर्फ़ आपका फ़ोन पढ़ सकता है।", nearOk: "असली बैटरी है। जवाब सिर्फ़ इस फ़ोन के लिए है।", nearBad: "यह आपकी बैटरी नहीं है। इसे चार्ज न करें।", soc: "चार्ज", heat: "तापमान", noWork: "अभी कोई काम नहीं।", job: { fault: "ख़राब बताई गई है", carry: "नेटवर्क नहीं है, संदेश रुके हैं", removed: "अपनी जगह से हटाई गई", hot: "बहुत गरम", sensor: "सेंसर ख़राब", log: "लॉग में गड़बड़ी" }, genuine: "असली है या नहीं, जाँचें", note: "आपने क्या देखा?", inspected: "मैंने बैटरी अपनी आँखों से जाँची", save: "दौरा दर्ज करें", saved: "दौरा दर्ज हो गया।", tech: "टेक्नीशियन" },
   en: { machine: "Battery", help: "Help", bag: "Bag", more: "More", work: "Work", on: "is on", off: "is off", capped: "is limited", unknown: "not known yet", offline: (t) => `No network. This is what your phone knew on ${t}.`, never: "No network, and this phone knows nothing about this battery yet.",
     pay: "Pay rent", day: (n) => `${n} day${n === 1 ? "" : "s"}`, payNow: (r) => `Pay ${r} by UPI`, simulated: "This is a demo. No money moves.", payOffline: "Paying needs a network.", spare: "Buy a one-day code to keep", spareWhy: "A code works on the battery even without a network.", listen: "Listen", stopAt: (t) => `A stop is planned for ${t}`, notWhile: "It never stops while you are using it.", waits: "The stop is due, but the battery is waiting for a safe moment.", paidUntil: (t) => `Rent is paid until ${t}`, yours: "Everything is paid. The battery is yours.", due: (r) => `${r} due`,
@@ -34,7 +35,7 @@ const T = {
     cannot: "I cannot work", cannotWhy: "If the battery is broken, the vehicle was seized or you are ill, those days should not count. The guardian decides. Nothing is forgiven: the contract ends that many days later.", howMany: "How many days?", askDays: "Ask for the days", granted: (n) => `${n} day${n === 1 ? "" : "s"} will not count.`, away: { fault: "The battery is broken", seized: "The authorities took my vehicle", ill: "I am ill or injured", family: "A death or an emergency in my family" },
     reasons: { paid: "I have already paid", amount: "The amount is wrong", agreed: "We agreed on more time", broken: "The battery does not work", other: "Something else" }, sos: "Emergency unlock for 4 hours", sosWhy: "Free, once in 30 days. On a real battery this button is on the battery and needs no network.", sosOk: "On for 4 hours.", sosNo: "It was used already.", needNet: "This needs a network.",
     codes: "Codes for no network", codesWhy: "Type one on the battery's keypad. Each gives one day.", noCodes: "No codes.", carry: "Sealed messages for the battery", carryWhy: (n) => `The battery has no network. This phone carries ${n} message${n === 1 ? "" : "s"} for it. Go near the battery and send.`, carryBtn: "Send over Bluetooth", carrySim: "In this demo our server plays the Bluetooth radio, so it needs a network.", taken: "The battery accepted it.", refused: "The battery refused", waiting: "Waiting to be sent", empty: "The bag is empty.",
-    mine: "On this phone", add: "To add a battery, open its link or scan its QR code.", remove: "Remove from this phone", install: "Install the app", installHow: "Choose “Add to Home Screen” in your browser's menu.", full: "Open the full page", demo: "Try it with demo batteries", scan: "Scan a code", others: "Other apps", foreign: "This is not a Mohar code. Do not open it.", hello: "Your battery, your account, your rights", helloWhy: "Pay rent, see why a stop is planned, and appeal to an independent guardian if it is wrong. The app opens without a network too.",
+    mine: "On this phone", add: "To add a battery, open its link or scan its QR code.", remove: "Remove from this phone", install: "Install the app", installHow: "Choose “Add to Home Screen” in your browser's menu.", full: "Open the full page", demo: "Try it with demo batteries", scan: "Scan a code", others: "Other apps", badKey: "This code does not work. Nothing was changed. Ask the lender for a new one.", addThis: "Add this to your phone?", addWhy: "Rent that you pay here would count for this battery. Add only what is yours or your work.", yes: "Add it", no: "Cancel", foreign: "This is not a Mohar code. Do not open it.", hello: "Your battery, your account, your rights", helloWhy: "Pay rent, see why a stop is planned, and appeal to an independent guardian if it is wrong. The app opens without a network too.",
     near: "Connect to the battery", nearWhy: "Ask the battery itself, over Bluetooth. Only your phone can read the answer.", nearOk: "This is the genuine battery. The answer is for this phone only.", nearBad: "This is not your battery. Do not charge it.", soc: "Charge", heat: "Temperature", noWork: "No work right now.", job: { fault: "Reported broken", carry: "No network, messages are waiting", removed: "Removed from its place", hot: "Too hot", sensor: "Sensor is broken", log: "Its log does not add up" }, genuine: "Check that it is genuine", note: "What did you see?", inspected: "I inspected the battery myself", save: "Save the visit", saved: "Visit saved.", tech: "Technician" },
 };
 const NAME = { hi: { battery: "बैटरी", care: "ई-एम्बुलेंस", custom: "बैटरी" }, en: { battery: "Battery", care: "E-ambulance", custom: "Battery" } };
@@ -48,17 +49,27 @@ const t = () => T[mem.lang], idOf = (m) => `${m.room}/${m.role === "user" ? m.pa
 const when = (s) => new Date(s * 1000).toLocaleString(mem.lang === "hi" ? "hi-IN" : "en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", numberingSystem: "latn" });
 const nameOf = (p) => p.custom?.title ?? p.title ?? NAME[mem.lang][p.machine];
 function remember(m) { const i = mem.machines.findIndex((x) => idOf(x) === idOf(m)); if (i < 0) mem.machines.push(m); else mem.machines[i] = m; mem.current = idOf(m); keep(); }
-/** A link adds a battery. The key is taken out of the address bar at once. */
-function takeLink(hash = location.hash) {
+/** What a link says. Nothing is believed yet. */
+function fromLink(hash) {
   const q = new URLSearchParams(hash.slice(1)), room = q.get("room"), key = q.get("key"), pack = q.get("pack"), role = { tech: "tech", collect: "collect", hired: "hired" }[q.get("role")];
-  if (!/^[a-z2-9]{10}$/.test(room ?? "") || !key || (!pack && !role)) return false;
-  remember(role ? { room, key, role, ...(role === "hired" && { pack }) } : { room, key, pack, role: "user" }); history.replaceState(null, "", "/app"); return true;
+  if (!/^[a-z2-9]{10}$/.test(room ?? "") || !key || (!pack && !role)) return null;
+  return role ? { room, key, role, ...(role === "hired" && { pack }) } : { room, key, pack, role: "user" };
+}
+/** A question that fills the screen until somebody answers it. */
+let question = null;
+const askFirst = (m, name) => new Promise((done) => { const L = t(), end = (x) => () => { question = null; draw(true); done(x); }; question = () => h("section", { class: "box" }, h("h2", {}, L.addThis), h("p", { class: "words" }, h("b", {}, name)), h("p", {}, L.addWhy), btn(L.yes, end(true), true), btn(L.no, end(false))); draw(true); scrollTo(0, 0); });
+/** Adds an account from a link or a code. The key is tried first, so a forged code cannot take the place of a good key. On a phone that has accounts already, the person decides. */
+async function add(m) {
+  const had = mem.machines.find((x) => idOf(x) === idOf(m)); if (had?.key !== m.key) {
+    const { verdict, state } = await weigh(() => call(base(m), undefined, m)); if (verdict !== "good") throw new Error(verdict === "refused" ? t().badKey : t().needNet);
+    const name = m.role === "tech" ? t().tech : m.role === "collect" ? t().agentIs("A-7") : m.role === "hired" ? `${t().hired}, ${m.pack}` : `${state.pack.driver}, ${m.pack}`; if (!had && mem.machines.length && !(await askFirst(m, name))) return;
+  }
+  remember(m); tab = HOME[m.role]; draw(true); flush(); await refresh();
 }
 /** A code from the scanner. An owner's card opens the owner's app, everything that is not ours opens nothing. */
 async function arrive(link) {
   let u; try { u = new URL(link); } catch { throw new Error(t().foreign); } if (u.origin !== location.origin || !["/app", "/my"].includes(u.pathname)) throw new Error(t().foreign);
-  if (u.pathname === "/my") { location.href = u.href; return; } if (!takeLink(u.hash)) throw new Error(t().foreign);
-  tab = HOME[me().role]; draw(true); await refresh();
+  if (u.pathname === "/my") { location.href = u.href; return; } const m = fromLink(u.hash); if (!m) throw new Error(t().foreign); await add(m);
 }
 
 // ---- talking to the server ----
@@ -94,11 +105,9 @@ let flushing = false;
 async function flush() {
   if (flushing) return; flushing = true;
   try {
-    while (mem.outbox.length) {
-      const o = mem.outbox[0], m = mem.machines.find((x) => idOf(x) === o.to);
-      if (m) try { await call(o.path, o.body, m); toast(`${o.label} ✓`); } catch (e) { if (e instanceof NoNetwork || e.status >= 500 || e.status === 429) return; toast(`${o.label}: ${e.message}`, true); }
-      mem.outbox.shift(); keep();
-    }
+    const sent = mem.outbox.slice(), { left, told } = await sendAll(sent, async (o) => { const m = mem.machines.find((x) => idOf(x) === o.to); if (m) await call(o.path, o.body, m); });
+    // Something new can have been put into the bag while these were on their way.
+    mem.outbox = [...left, ...mem.outbox.filter((o) => !sent.includes(o))]; keep(); const last = told.at(-1); if (last) toast(last.error ? `${last.item.label}: ${last.error.message}` : `${last.item.label} ✓`, !!last.error);
   } finally { flushing = false; draw(true); refresh(); }
 }
 
@@ -107,7 +116,8 @@ const btn = (text, f, main = false) => h("button", { type: "button", class: `wid
 let days = 1;
 function machineView(k) {
   const s = k.s, p = s.pack, a = p.agent, L = t(), late = a.creditUntil <= s.now;
-  const pay = async (channel) => { const r = await payRent(base(), { days: channel === "code" ? 1 : days, channel, razorpayKey: s.razorpayKey, pack: p.id, call: (u, b) => call(u, b) }); if (!r.already) toast(r.receipt); await refresh(); };
+  const pay = async (channel) => { if (inApp && s.provider !== "simulated") { location.href = `/driver-pay#room=${me().room}&pack=${me().pack}&key=${me().key}`; return; } // real money moves in the browser, because its window is not ours
+    const r = await payRent(base(), { days: channel === "code" ? 1 : days, channel, razorpayKey: s.razorpayKey, pack: p.id, call: (u, b) => call(u, b) }); if (!r.already) toast(r.receipt); await refresh(); };
   return [
     h("section", { class: "hero" }, picture(p.machine, { on: p.on, moving: p.on && p.speed > 0, sealed: true, label: `${nameOf(p)} ${p.on ? "on" : "off"}` }),
       h("h1", { class: `state ${p.on ? "" : "bad"}` }, `${nameOf(p)} ${!p.on ? L.off : a.limited ? L.capped : L.on}`),
@@ -196,6 +206,7 @@ function draw(force = false) {
   const sig = JSON.stringify([m, tab, mem.lang, offline, mem.outbox.length, k?.s.jobs ?? k?.s.list ?? (m?.role === "hired" ? k?.s && { ...k.s, now: 0 } : null) ?? [k?.s.pack && { ...k.s.pack, lat: 0, lng: 0, soc: 0, temp: 0, agent: { ...k.s.pack.agent, clock: 0, stoppedAt: 0, usedMah: 0, temp: 0, logSeq: 0, logHead: 0, warmSeconds: 0 } }, k?.s.codes, k?.s.explain.text]]);
   // While somebody is typing, a background refresh must not take the words away.
   if (!force && (sig === drawn || document.activeElement?.closest?.("form"))) return; drawn = sig;
+  if (question) { $("#tabs").hidden = true; show("#view", question()); return; }
   $("#tabs").hidden = !m; show("#tabs", !m ? null : tabs.map((x) => h("button", { type: "button", ...(x === tab && { "aria-current": "page" }), onclick: () => { tab = x; draw(true); scrollTo(0, 0); } }, `${L[x]}${x === "bag" && bagCount(k) ? ` (${bagCount(k)})` : ""}`)));
   show("#view", !m ? startView() : tab === "more" ? moreView() : tab === "bag" ? bagView(k) : !k ? h("section", { class: "box" }, h("p", { class: "words" }, L.unknown)) : tab === "work" ? workView(k) : tab === "collect" ? collectView(k) : tab === "drive" ? hiredView(k) : tab === "help" ? helpView(k) : machineView(k));
 }
@@ -206,6 +217,7 @@ $("#lang").onclick = () => { mem.lang = mem.lang === "hi" ? "en" : "hi"; keep();
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); askInstall = e; draw(tab === "more"); });
 addEventListener("offline", () => { setOffline(true); draw(true); }); addEventListener("online", () => { flush(); refresh(); });
 if (inApp) { try { localStorage.setItem("mohar-app-last", "/app"); } catch { /* it starts with the choice */ } globalThis.moharBack = () => { const first = HOME[me()?.role ?? "user"]; if (!me() || tab === first) return false; tab = first; draw(true); scrollTo(0, 0); return true; }; }
-takeLink(); draw(true); flush(); refresh(); setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+const link = fromLink(location.hash); if (location.hash) history.replaceState(null, "", "/app"); // a key does not stay in the address
+draw(true); flush(); refresh(); if (link) add(link).catch((e) => toast(e.message, true)); setInterval(() => { if (!document.hidden) refresh(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { flush(); refresh(); } });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/app" }).catch((e) => console.error("offline support:", e.message));

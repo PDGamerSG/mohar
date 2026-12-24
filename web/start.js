@@ -34,5 +34,5 @@ $("#lang").onclick = () => { lang = lang === "hi" ? "en" : "hi"; try { localStor
 if (!inApp) location.replace("/apps");
 else if (location.hash !== "#choose" && last() === "/my" && evs.length) location.replace("/my");
 else if (location.hash !== "#choose" && last() === "/app" && crew.length) location.replace("/app");
-else draw();
+else { history.replaceState(null, "", "/start#choose"); draw(); } // so that Back from an app leads here, and not into the same app again
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js", { scope: "/start" }).catch((e) => console.error("offline support:", e.message));

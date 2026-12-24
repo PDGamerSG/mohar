@@ -16,6 +16,7 @@
 import { h, $, show, api, guard, room, pack, key, time, rupees, speak } from "/app.js";
 import { picture } from "/art.js";
 import { payRent } from "/pay.js";
+import { inApp, saveFile } from "/keys.js";
 const two = (hi, en) => [hi, h("small", {}, en)]; let drawn = "";
 if (!room || !pack || !key) location.replace("/business");
 const D = `/api/rooms/${room}/driver/${pack}`; let s;
@@ -31,6 +32,7 @@ async function refresh() {
 }
 const price = () => s && show("#pay", two(`${rupees(s.pack.loan.dailyRent * Number($("#days").value))} UPI से दें`, "Pay by UPI")); $("#days").onchange = price;
 async function pay(days, channel) {
+  if (inApp && s.provider !== "simulated") { location.href = `/driver-pay${location.hash}`; return; } // real money moves in the browser, because its window is not ours
   const r = await payRent(D, { days, channel, razorpayKey: s.razorpayKey, pack, onOrder: (o) => say(`${rupees(o.amount)}…`) });
   if (r.already) { say("This payment was already counted."); return r; }
   say(r.receipt, "ok"); $("#say").lang = r.lang; await refresh(); return r;
@@ -75,8 +77,11 @@ async function privacy() {
   const p = await api(`${D}/privacy`);
   show("#privacy", p.notice.map((n, i) => h("li", {}, h("b", {}, `${n.what} (${p.noticeEn[i].what})`), h("br"), n.why, " ", h("span", { class: "soft" }, `${p.noticeEn[i].why} Kept: ${p.noticeEn[i].kept}.`), " ", n.choice && h("button", { onclick: guard("#dsay", async () => { await api(`${D}/consent`, { item: n.item, on: !p.given[n.item] }); $("#dsay").textContent = p.given[n.item] ? "सहमति वापस ली गई / Consent taken back." : "सहमति दी गई / Consent given."; await privacy(); await refresh(); }) }, p.given[n.item] ? two("सहमति वापस लें", "Take back") : two("सहमति दें", "Agree")))));
 }
-$("#mine").onclick = guard("#dsay", async () => { const d = await api(`${D}/my-data`); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)])), download: `my-data-${pack}.json` }).click(); });
-$("#proof").onclick = guard("#dsay", async () => { const e = await api(`${D}/evidence`); h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(e, null, 1)])), download: `mohar-evidence-${pack}.json` }).click(); show("#dsay", "Anyone can check it: ", h("a", { href: "/verify", target: "_blank" }, "open the checker")); });
+/** A page inside the Android app cannot download, so the app asks where the file should go. */
+const file = async (name, what) => { const text = JSON.stringify(what, null, 1); if (inApp) return saveFile(name, text); h("a", { href: URL.createObjectURL(new Blob([text])), download: name }).click(); };
+if (inApp) for (const id of ["#mic", "#wmic"]) $(id).hidden = true; // the app does not ask for the microphone
+$("#mine").onclick = guard("#dsay", async () => { await file(`my-data-${pack}.json`, await api(`${D}/my-data`)); if (inApp) $("#dsay").textContent = "फ़ाइल सेव हो गई / The file is saved."; });
+$("#proof").onclick = guard("#dsay", async () => { await file(`mohar-evidence-${pack}.json`, await api(`${D}/evidence`)); show("#dsay", "Anyone can check it: ", h("a", { href: "/verify", target: "_blank" }, "open the checker")); });
 $("#pass").href = `/battery#room=${room}&pack=${pack}`;
 $("#tongue").onchange = guard("#say", refresh);
 api("/api/capabilities").then((c) => $("#tongue").append(...Object.entries(c.languages).map(([k, v]) => h("option", { value: k }, v)))).catch(() => {});

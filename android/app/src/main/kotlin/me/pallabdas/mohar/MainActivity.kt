@@ -15,6 +15,7 @@ import android.view.Gravity
 import android.view.View
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -23,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -41,6 +43,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -71,6 +74,8 @@ class MainActivity : FragmentActivity() {
             v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keys.bottom)); WindowInsetsCompat.CONSUMED
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() {
+            // The words about a missing network belong to a page that never came. Back leaves both.
+            if (calm()) { if (web.canGoBack()) web.goBack() else finish(); return }
             // The page knows best what "back" means. If it has nothing to close, the app goes back a page or ends.
             web.evaluateJavascript("!!globalThis.moharBack?.()") { closed -> if (closed != "true" && !isDestroyed) { if (web.canGoBack()) web.goBack() else finish() } }
         } })
@@ -81,7 +86,7 @@ class MainActivity : FragmentActivity() {
         WebViewCompat.addWebMessageListener(web, "MoharPhone", setOf(BuildConfig.HOST)) { _, message, _, mainFrame, reply -> if (mainFrame) answer(message.data ?: return@addWebMessageListener, reply) }
         web.loadUrl(linkIn(intent) ?: "${BuildConfig.HOST}/start")
     }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkIn(intent)?.let { web.loadUrl(it) } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); linkIn(intent)?.let { calm(); web.loadUrl(it) } }
     override fun onPause() { super.onPause(); voice.stop() }
     override fun onDestroy() { voice.close(); work.shutdown(); web.destroy(); super.onDestroy() }
 
@@ -91,23 +96,25 @@ class MainActivity : FragmentActivity() {
     private inner class Pages : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val u = request.url; if (ours(u) && u.path in INSIDE) return false
-            // The payment window is a frame inside our page. Our site's own policy says which frames may be there at all.
-            if (!request.isForMainFrame && u.scheme == "https") return false
             // Everything else opens in the browser, where it cannot reach the key.
             if (u.scheme == "https" || u.scheme == "http" || u.scheme == "upi") try { startActivity(Intent(Intent.ACTION_VIEW, u)) } catch (_: ActivityNotFoundException) { }
             return true
         }
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+            if (foreign(request.url.toString(), BuildConfig.HOST)) WebResourceResponse("text/plain", "utf-8", 403, "Not from Mohar", emptyMap(), ByteArrayInputStream(ByteArray(0))) else null
         override fun onPageStarted(view: WebView, url: String, icon: Bitmap?) { page = url.toUri().takeIf(::ours)?.path; voice.stop() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) problem(getString(R.string.offline)) { web.loadUrl(request.url.toString()) }
         }
     }
+    /** Takes the words about a problem away. True if there were any. */
+    private fun calm(): Boolean { val t = trouble ?: return false; root.removeView(t); trouble = null; return true }
     private fun problem(words: String, again: (() -> Unit)?) {
-        trouble?.let(root::removeView); val space = (24 * resources.displayMetrics.density).toInt()
+        calm(); val space = (24 * resources.displayMetrics.density).toInt()
         trouble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(space, space, space, space); setBackgroundColor(Color.WHITE); isClickable = true
             addView(TextView(context).apply { text = words; textSize = 19f; setTextColor(Color.rgb(23, 27, 46)); gravity = Gravity.CENTER; setPadding(0, 0, 0, space) })
-            if (again != null) addView(Button(context).apply { setText(R.string.again); setOnClickListener { root.removeView(trouble); trouble = null; again() } })
+            if (again != null) addView(Button(context).apply { setText(R.string.again); setOnClickListener { calm(); again() } })
         }
         root.addView(trouble)
     }
@@ -119,6 +126,7 @@ class MainActivity : FragmentActivity() {
         fun later(f: () -> String) { work.execute { try { send(true, f()) } catch (e: Exception) { send(false, e.message ?: e.javaClass.simpleName) } } }
         if (!mayAsk(page, m.optString("do"))) return send(false, "This page may not ask for that.")
         when (m.optString("do")) {
+            "save" -> save(m.optString("name"), m.optString("text"), { send(true, "") }, { send(false, inLanguage(m.optString("lang")).getString(R.string.not_saved)) })
             "say" -> voice.say(m.optString("text").take(1500), m.optString("lang"), { send(true, "") }, { send(false, inLanguage(m.optString("lang")).getString(R.string.no_voice)) })
             "key" -> later { PhoneKey.publicHex() }
             "scan" -> scan(inLanguage(m.optString("lang")), { send(true, it) }, { send(false, it) })
@@ -155,6 +163,17 @@ class MainActivity : FragmentActivity() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = end(yes)
             override fun onAuthenticationError(code: Int, text: CharSequence) = end(no)
         }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setDescription(words).setAllowedAuthenticators(kinds).setConfirmationRequired(true).build())
+    }
+
+    /** A page inside an app cannot download. So Android asks the person where the file should go, and this app writes it there. */
+    private var file: Triple<String, () -> Unit, () -> Unit>? = null
+    private val place = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { where ->
+        val (text, yes, no) = file ?: return@registerForActivityResult; file = null
+        if (where == null) no() else work.execute { try { contentResolver.openOutputStream(where)!!.use { it.write(text.toByteArray()) }; yes() } catch (_: Exception) { no() } }
+    }
+    private fun save(name: String, text: String, yes: () -> Unit, no: () -> Unit) {
+        if (file != null) return no(); file = Triple(text, yes, no)
+        try { place.launch(name.filter { it.isLetterOrDigit() || it in "-_." }.take(60).ifEmpty { "mohar.json" }) } catch (_: ActivityNotFoundException) { file = null; no() }
     }
 
     /** Google's scanner window. This app needs no camera permission for it, and it gets only the text of the code. */
