@@ -40,7 +40,7 @@ export async function openStore(url = process.env.DATABASE_URL, dir = process.en
   return { kind: dir ? "embedded postgres (file)" : "embedded postgres (memory)", query: async (s, p) => (await db.query(s, p as any[])).rows as Rows, close: () => db.close() };
 }
 
-export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; /** the how-manieth entry about this machine */ n?: number; data: unknown; salt: string };
+export type AuditEntry = { seq: number; at: number; kind: string; pack: string | null; /** the how-manieth entry about this battery */ n?: number; data: unknown; salt: string };
 export type AuditRow = { entry: string; hash: string };
 export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -51,15 +51,15 @@ export class AuditLog {
   rows: AuditRow[] = [];
   #unsaved = 0;
   #about = new Map<string, number>();
-  /** Where to find one machine's entries, and which payments were counted, so nobody has to read the whole log for it. */
+  /** Where to find one battery's entries, and which payments were counted, so nobody has to read the whole log for it. */
   #of = new Map<string, number[]>(); #paid = new Set<string>();
   #index(e: AuditEntry, row: number) { if (e.pack) { const l = this.#of.get(e.pack); if (l) l.push(row); else this.#of.set(e.pack, [row]); } if (e.kind === "payment.captured") this.#paid.add((e.data as { ref: string }).ref); }
-  /** Everything about one machine, oldest first. */
+  /** Everything about one battery, oldest first. */
   entries(pack: string): AuditEntry[] { return (this.#of.get(pack) ?? []).map((i) => JSON.parse(this.rows[i]!.entry)); }
-  /** The newest entries of one kind about one machine, oldest first. */
+  /** The newest entries of one kind about one battery, oldest first. */
   latest(pack: string, kind: string, most: number): AuditEntry[] { const out: AuditEntry[] = [], l = this.#of.get(pack) ?? []; for (let i = l.length - 1; i >= 0 && out.length < most; i--) { const { entry } = this.rows[l[i]!]!; if (entry.includes(`"kind":"${kind}"`)) { const e = JSON.parse(entry) as AuditEntry; if (e.kind === kind) out.unshift(e); } } return out; }
   paid(ref: string) { return this.#paid.has(ref); }
-  /** How many entries concern this machine. They are numbered, so leaving one out shows. */
+  /** How many entries concern this battery. They are numbered, so leaving one out shows. */
   about(pack: string) { return this.#about.get(pack) ?? 0; }
   get head() { return this.rows.at(-1)?.hash ?? "0".repeat(64); }
   add(at: number, kind: string, pack: string | null, data: unknown) {

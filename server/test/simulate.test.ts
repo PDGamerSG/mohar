@@ -23,7 +23,7 @@ test("the simulator: same rule, same numbers; each safeguard removes the harm it
   const used = simulate({ ...harsh, knowsPayment: true, waitsForUse: true }, { hours }); assert.equal(used.marks[1], 0);
 });
 
-test("when payment records stand still, the brake and the machine's own count hold", () => {
+test("when payment records stand still, the brake and the battery's own count hold", () => {
   const bad = simulate(harsh, { hours, outage: true }), braked = simulate({ ...harsh, brake: fleetCap(MACHINES) }, { hours, outage: true });
   assert.ok(bad.marks[0] > simulate(harsh, { hours }).marks[0]); assert.ok(braked.marks[0] < bad.marks[0]);
   assert.equal(simulate(ours, { hours, outage: true }).marks[0], 0);

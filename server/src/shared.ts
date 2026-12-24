@@ -46,7 +46,7 @@ export class Shared {
   #owes(r: Room, machine: string) { const p = r.packs.get(machine); return !!p && !p.closedAt && p.loan.paid < p.loan.principal; }
   async #room(id: string) { try { return await this.#open(id); } catch (e) { if (e instanceof HTTPException && e.status === 404) return null; throw e; } }
 
-  /** Which other lenders have an open loan on this machine right now. Their own account is read, so a loan that is paid is gone at once. */
+  /** Which other lenders have an open loan on this battery right now. Their own account is read, so a loan that is paid is gone at once. */
   async #others(register: string, me: string, machine: string): Promise<Claim[]> {
     const out: Claim[] = [], held = (await this.#db.query(`SELECT room, at FROM shared_held WHERE register = $1 AND machine = $2 AND room <> $3`, [register, machine, me]))[0];
     if (held) {
@@ -81,7 +81,7 @@ export class Shared {
     }
   }
   #log(r: Room, kind: string, machine: string, more = {}) { r.audit.add(r.now, kind, null, { packs: [machine], ...more }); r.dirty = true; }
-  /** Before somebody writes an application. If the machine is this lender's own, the fleet has a better answer than the register. */
+  /** Before somebody writes an application. If the battery is this lender's own, the fleet has a better answer than the register. */
   async before(r: Room, machine: string) {
     if (r.packs.has(machine) || r.applications.some((a) => a.pack === machine && !a.decided)) return;
     try { await this.check(r, machine); } finally { if (r.dirty) await r.save(this.#db); }
@@ -95,10 +95,10 @@ export class Shared {
     try { return f(); } catch (e) { if (mine[0]) await this.#db.query(`DELETE FROM shared_held WHERE register = $1 AND machine = $2 AND room = $3`, [register, machine, r.id]); throw e; }
   }
 
-  /** The other lender's question. "No" frees the machine for others. A "no" cannot be taken back, because somebody may have paid out money since. */
+  /** The other lender's question. "No" frees the battery for others. A "no" cannot be taken back, because somebody may have paid out money since. */
   async answer(r: Room, machine: string, open: boolean) {
     const register = await this.#register(r.id), x = register ? await this.#db.query(`UPDATE shared_asks SET answer = $4 WHERE register = $1 AND machine = $2 AND holder = $3 AND (answer IS NULL OR answer = 'yes') RETURNING asker`, [register, machine, r.id, open ? "yes" : "no"]) : [];
-    if (!x[0]) throw new RoomError(404, "There is no open question about this machine.");
+    if (!x[0]) throw new RoomError(404, "There is no open question about this battery.");
     this.#log(r, "shared.answered", machine, { open });
   }
   async json(r: Room) {
@@ -106,7 +106,7 @@ export class Shared {
     const lenders = (await this.#db.query(`SELECT count(*)::int AS n FROM shared_members WHERE register = $1`, [register]))[0]!.n as number, asks = await this.#asks(register, "holder", r.id), seen = new Set<string>();
     const mine = new Map<string, string | null>(r.applications.filter((a) => a.decided?.ok && this.#owes(r, a.pack)).map((a) => [a.pack, a.loan ?? null]));
     for (const l of (await this.#loans.all(r.id)) as BookLoan[]) { const { loan } = this.#loans.live(r, l); if (loan.paid < loan.total) mine.set(l.machine, l.id); }
-    // If three lenders ask about one machine, the holder sees one question. A loan that was paid since needs no answer.
+    // If three lenders ask about one battery, the holder sees one question. A loan that was paid since needs no answer.
     const questions = asks.filter((a) => !seen.has(a.machine) && seen.add(a.machine) && mine.has(a.machine)).map((a) => ({ machine: a.machine, answer: asks.find((b) => b.machine === a.machine && b.answer)?.answer ?? null }));
     const hits = (await this.#db.query(`SELECT DISTINCT machine FROM (SELECT l.machine FROM loans l JOIN shared_members m ON m.room = l.room WHERE m.register = $1 AND l.room <> $2 AND l.paid < l.total AND l.machine = ANY($3) UNION SELECT machine FROM shared_held WHERE register = $1 AND room <> $2 AND machine = ANY($3)) AS x ORDER BY machine LIMIT 100`, [register, r.id, [...mine.keys()]])) as { machine: string }[];
     const twice: { machine: string; loan: string | null; how: Claim["how"] }[] = [];

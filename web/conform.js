@@ -19,7 +19,7 @@ const clock = (t) => new Date(t * 1000).toLocaleString("en-IN", { timeZone: "Asi
 
 /** profile: what the maker declared. make: returns a fresh device with start, receive and live. onRow: called after each check. */
 export async function conform(profile, make, onRow = () => {}) {
-  // A machine that may only be slowed is judged by when it slows down, and it must never go off.
+  // A battery that may only be slowed is judged by when it slows down, and it must never go off.
   const p = profile, slower = p.mayLimit && !!p.onlySlower, LIMIT = slower ? SLOW : PAUSE, did = slower ? "slowed down" : "stopped", limit = slower ? "slow-down" : "stop", keys = await Promise.all([0, 1, 2, 3, 4, 5].map(makeKey)), stranger = keys[5], rows = [];
   const body = (action, value, { role = LENDER, counter = 1, issued = NOW, expires = NOW + 600, id = "TEST-0001" } = {}) => {
     const b = new Uint8Array(40), v = new DataView(b.buffer);
@@ -37,7 +37,7 @@ export async function conform(profile, make, onRow = () => {}) {
   /** Lives through a list of [state, until] and says when the power first went off. */
   const live = async (d, ...legs) => { let from = NOW, offAt = null; for (const [state, until] of legs) { const r = await d.live({ ...idle, ...state, from, seconds: until - from }); offAt ??= r.offAt ?? (slower ? r.slowAt : null); from = until; } return offAt; };
   const check = async (group, what, f) => { let r; try { r = await f(); } catch (e) { r = { ok: false, saw: `The test could not finish: ${e.message}` }; } const row = { group, what, ...r }; rows.push(row); onRow(row); };
-  /** After a command that must be refused, the machine must still run two days after the stop would have been due. */
+  /** After a command that must be refused, the battery must still run two days after the stop would have been due. */
   const refused = (...tokens) => async () => {
     const d = await fresh(tokens[0].credit), list = tokens.filter((t) => t instanceof Uint8Array); let code;
     for (const t of list) code = await d.receive(t, tokens[0].at ?? NOW);
@@ -57,7 +57,7 @@ export async function conform(profile, make, onRow = () => {}) {
   await check(WHO, "A plain “switch off” message from a stranger", refused({}, enc.encode("switch_off_discharge").slice()));
   await check(WHO, "A stop signed with a stranger's keys", refused({}, await seal(body(LIMIT, due), stranger, stranger)));
   await check(WHO, "A proper stop with one byte changed on the way", async () => { const t = await stop(); for (const at of [4, 21, 24, 36, 45, 110]) { const bad = t.slice(); bad[at] ^= 1; const r = await refused({}, bad)(); if (!r.ok) return r; } return { ok: true, saw: "Six changed copies refused. Power stayed on." }; });
-  await check(WHO, "A stop meant for another machine", refused({}, await stop({ id: "TEST-0002" })));
+  await check(WHO, "A stop meant for another battery", refused({}, await stop({ id: "TEST-0002" })));
   await check(WHO, "A stop that expired before it arrived", refused({ at: NOW + 601 }, await stop()));
   await check(WHO, "The lender's real key, without the guardian", refused({}, await seal(body(LIMIT, due), keys[LENDER])));
   await check(WHO, "The lender's real key, used for both signatures", refused({}, await seal(body(LIMIT, due), keys[LENDER], keys[LENDER])));
@@ -65,12 +65,12 @@ export async function conform(profile, make, onRow = () => {}) {
 
   const FAIR = "Is it fair", SAFE = "Is it safe now";
   if (!p.mayLimit) {
-    await check(FAIR, "A proper stop, with both real signatures. This machine may never be stopped", refused({}, await stop()));
+    await check(FAIR, "A proper stop, with both real signatures. This battery may never be stopped", refused({}, await stop()));
   } else {
-    if (slower) await check(FAIR, "A full stop, with both real signatures. This machine may only be slowed", refused({}, await seal(body(PAUSE, due), keys[LENDER], keys[GUARDIAN])));
+    if (slower) await check(FAIR, "A full stop, with both real signatures. This battery may only be slowed", refused({}, await seal(body(PAUSE, due), keys[LENDER], keys[GUARDIAN])));
     await check(FAIR, `A ${limit} with an hour less than ${p.notice / HOUR} hours' notice`, refused({}, await stop({}, NOW + p.notice - HOUR)));
     await check(FAIR, `A ${limit} inside time the user has already paid for`, refused({ credit: due + 5 * DAY }, await stop()));
-    await check(FAIR, `A proper ${limit} while the machine is idle`, async () => stops(await ordered(), [], due));
+    await check(FAIR, `A proper ${limit} while the battery is idle`, async () => stops(await ordered(), [], due));
     await check(FAIR, "The user pays, so full power returns at once", async () => {
       const d = await ordered(), off = await live(d, [idle, due + HOUR]); if (off === null) return { ok: false, saw: `It never ${did}, so this could not be tried.` };
       const at = due + HOUR, code = await d.receive(await seal(body(ADD_CREDIT, DAY, { role: PAYMENTS, issued: at, expires: at + 600 }), keys[PAYMENTS]), at), r = await d.live({ ...idle, from: at, seconds: HOUR });

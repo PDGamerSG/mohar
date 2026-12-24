@@ -3,11 +3,11 @@
 import { PROFILES, type Profile } from "./agent.ts";
 export const DAY = 86400, HOUR = 3600, NOTICE = 2 * DAY;
 export const ACTION = { ADD_CREDIT: 1, SCHEDULE_PAUSE: 2, CANCEL_PAUSE: 3, RELEASE: 4, CLEAR_TAMPER: 5, LIMP: 6, ROTATE_KEY: 7, UPDATE: 8, PROTECT: 9, NO_CHARGE: 10 } as const;
-/** These can take something away from the user, so the machine also wants the guardian's signature. */
+/** These can take something away from the user, so the battery also wants the guardian's signature. */
 export const TWO_KEYS: ReadonlySet<string> = new Set(["SCHEDULE_PAUSE", "LIMP", "NO_CHARGE", "ROTATE_KEY", "UPDATE"]);
 export const FOREVER = 0xffff_ffff;
 export type Action = keyof typeof ACTION;
-/** Every command a machine can be sent, in plain words. The type makes a new command without a description a compile error. */
+/** Every command a battery can be sent, in plain words. The type makes a new command without a description a compile error. */
 export const COMMANDS: Record<Action, { name: string; signers: string; does: string }> = {
   ADD_CREDIT: { name: "Add paid time", signers: "Payments key", does: "Extends the paid time and lifts unpaid limits. At most 31 days at once." },
   NO_CHARGE: { name: "Block charging", signers: "Lender and guardian together", does: "Refuses to charge from a date at least 48 hours ahead. It does not stop a ride." },
@@ -17,7 +17,7 @@ export const COMMANDS: Record<Action, { name: string; signers: string; does: str
   PROTECT: { name: "Protect the user", signers: "Guardian", does: "Blocks every limit until a date." },
   RELEASE: { name: "Release", signers: "Lender or guardian", does: "Ends the lender's control for good." },
   CLEAR_TAMPER: { name: "Clear the removal alarm", signers: "Service desk or guardian", does: "Ends the alarm after an inspection." },
-  ROTATE_KEY: { name: "Replace a key", signers: "Root key and guardian together", does: "Replaces one of the public keys the machine trusts." },
+  ROTATE_KEY: { name: "Replace a key", signers: "Root key and guardian together", does: "Replaces one of the public keys the battery trusts." },
   UPDATE: { name: "Offer firmware", signers: "Root key and guardian together", does: "Names one newer image by its hash. It is installed only at rest and undone if it fails." },
 };
 export type Role = "payments" | "lender" | "service" | "root" | "guardian";
@@ -53,7 +53,7 @@ function decide(pack: string, role: Role, action: Action, value: number, checks:
   return d;
 }
 
-export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // unpaid time after which the machine starts the milder limit by itself. It never stops by itself
+export const GRACE = { rental: 7 * DAY, loan: 90 * DAY };          // unpaid time after which the battery starts the milder limit by itself. It never stops by itself
 export const GATES = { rental: { NO_CHARGE: 2, LIMP: 2, SCHEDULE_PAUSE: 2 }, loan: { NO_CHARGE: 30, LIMP: 30, SCHEDULE_PAUSE: 60 } }; // days past due
 /** The numbers the simulator compares a draft rule with. */
 export const liveRules = () => ({ daysLate: GATES.rental.SCHEDULE_PAUSE, noticeHours: PROFILES.battery.notice / HOUR });
@@ -64,7 +64,7 @@ const STEP_DOWN = 7 * DAY;
 export const fleetCap = (size: number) => Math.max(3, Math.floor(size / 10));
 
 /** First moment at or after t when help can be reached in India: 10:00 to 17:00, and for an electricity meter 10:00 to 14:00, never on a Sunday.
- *  The hours come from the machine's own profile, and the machine checks them again. */
+ *  The hours come from the battery's own profile, and the battery checks them again. */
 export function daytime(t: number, { open, close, workdays }: Profile = PROFILES.battery) {
   const IST = 19800, s = (t + IST) % DAY;
   let at = s < open ? t + open - s : s < close ? t : t + DAY - s + open;
@@ -76,19 +76,19 @@ export function restrict(o: { pack: string; action: Limit; facts: PackFacts; loa
   const profile = o.profile ?? PROFILES.battery, { facts, loan, fleet, now } = o, overdue = facts.released ? 0 : daysOverdue(facts.creditUntil, now), gate = GATES[loan.plan][o.action];
   const at = daytime(now + profile.notice + HOUR, profile), capped = facts.limpAt > 0 && now - facts.limpAt >= STEP_DOWN, most = fleetCap(fleet.size);
   return decide(o.pack, "lender", o.action, at, [
-    { rule: "A machine that may be limited", ok: profile.mayLimit, detail: !profile.mayLimit ? "Someone's health depends on it. No stop command exists for it." : "Yes." },
-    ...(profile.onlySlower ? [{ rule: "Slower, never off", ok: o.action !== "SCHEDULE_PAUSE", detail: o.action !== "SCHEDULE_PAUSE" ? "The milder limit is allowed." : "This machine may be slowed but never stopped. Its user can keep working." }] : []),
-    ...(o.action === "NO_CHARGE" ? [{ rule: "A machine that charges", ok: o.charges !== false, detail: o.charges === false ? "This machine has no battery to charge." : "It keeps running until the battery is empty." }] : []),
-    { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this machine." },
+    { rule: "A battery that may be limited", ok: profile.mayLimit, detail: !profile.mayLimit ? "Someone's health depends on it. No stop command exists for it." : "Yes." },
+    ...(profile.onlySlower ? [{ rule: "Slower, never off", ok: o.action !== "SCHEDULE_PAUSE", detail: o.action !== "SCHEDULE_PAUSE" ? "The milder limit is allowed." : "This battery may be slowed but never stopped. Its user can keep working." }] : []),
+    ...(o.action === "NO_CHARGE" ? [{ rule: "A battery that charges", ok: o.charges !== false, detail: o.charges === false ? "This battery has no battery to charge." : "It keeps running until the battery is empty." }] : []),
+    { rule: "Consent on record", ok: loan.consentAt !== null, detail: loan.consentAt ? "Driver agreed to remote limits at sign-up." : "No signed consent for this battery." },
     { rule: "Contract still open", ok: !facts.released, detail: facts.released ? "Fully paid. Lender control has ended." : "Balance is still due." },
     { rule: `At least ${gate} days past due`, ok: overdue >= gate, detail: `${overdue} days past due on a ${loan.plan} plan.` },
     { rule: "No open dispute", ok: !loan.disputeOpen, detail: loan.disputeOpen ? "The user has appealed. The guardian must decide first." : "None." },
-    { rule: "No payment on its way", ok: !o.waiting, detail: o.waiting ? "Paid already. The machine is offline and has not heard yet." : "None." },
+    { rule: "No payment on its way", ok: !o.waiting, detail: o.waiting ? "Paid already. The battery is offline and has not heard yet." : "None." },
     { rule: "No promise to pay running", ok: !loan.promise, detail: loan.promise ? "The driver gave a payment date that has not passed yet." : "None." },
     ...(loan.plan === "loan" && o.action === "SCHEDULE_PAUSE" ? [{ rule: "Speed cap tried first for 7 days", ok: capped, detail: capped ? "The milder step did not work." : "On a loan the milder step comes first. It lets the driver keep earning." }] : []),
-    { rule: "The machine can answer now", ok: !o.offline, detail: o.offline ? "It is offline. The guardian signs only against a fresh report from the machine itself." : "Yes." },
+    { rule: "The battery can answer now", ok: !o.offline, detail: o.offline ? "It is offline. The guardian signs only against a fresh report from the battery itself." : "Yes." },
     { rule: "Fleet brake", ok: !fleet.frozen && fleet.limitedToday < most, detail: fleet.frozen ? "All limits are frozen for this fleet." : `${fleet.limitedToday} of at most ${most} batteries limited in 24 hours.` },
-    { rule: `${profile.notice / HOUR} hours' notice, daytime only`, ok: true, detail: "Starts only while it is not in use. The machine checks the notice and the hours again itself." },
+    { rule: `${profile.notice / HOUR} hours' notice, daytime only`, ok: true, detail: "Starts only while it is not in use. The battery checks the notice and the hours again itself." },
   ]);
 }
 
@@ -105,7 +105,7 @@ export function payment(o: { pack: string; loan: Loan; amount: number }): (Decis
   if (done) out.push(release(o.pack, o.loan));
   return out;
 }
-/** Days that do not count: the machine was broken or seized, the user was ill, the area was flooded. Nothing is forgiven and
+/** Days that do not count: the battery was broken or seized, the user was ill, the area was flooded. Nothing is forgiven and
  *  nothing is added. The paid time moves on by these days, and the contract ends that much later. */
 export const EXCUSE_MAX = 31;
 export const excuse = (pack: string, days: number, why: string) =>

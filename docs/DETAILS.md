@@ -23,20 +23,9 @@ The short version is the [README](../README.md). This file has every feature, te
 
 It does not help if the driver scans a sticker with another app, or says yes without looking. The charger is simulated on our server (`server/src/charger.ts`), and the check runs in the browser (`web/checks.js`). No money moves. Fake codes on chargers were [reported across Europe](https://ftnnews.com/travel-news/technology/qr-code-scam-at-ev-charging-stations-spreads-across-europe/). We found no confirmed case in India.
 
-## The same idea at home
+## The battery inside
 
-**Connected is not trusted.**
-
-Your AI assistant reads any letter. Your door, car and pump take orders from far away. Being connected says nothing about being honest. Mohar answers two more questions:
-
-| Question | Page | What it does |
-| --- | --- | --- |
-| What is my AI being told? | `/letter` | Shows text that an assistant reads and you do not see, and what happens if the assistant believes it |
-| What can it make my things do? | `/things` | Puts the rules inside the thing. A genuine key is not enough for a risky order: somebody who is there has to say yes |
-
-It does not stop all hacking, and nothing does. It limits what a stolen key or a fooled assistant can do. Investment scams, about 77% of the reported losses from online fraud in India in 2025 ([I4C figures, in the press](https://www.fastbull.com/brokersview/news/indians-lost-over-%E2%82%B9198-billion-to-financial-fraud-in-2025-i4c-ncrp-data-show-319040)), are outside its reach. So are fake apps and shared screens.
-
-We went deepest on one thing, a battery. Nobody far away should be able to switch off your things all alone.
+We went deepest on the battery. Nobody far away should be able to switch off your EV all alone.
 
 In July 2026, people used a free phone app to switch off e-rickshaw batteries over Bluetooth while the vehicles were moving. The batteries obeyed anyone in range.
 
@@ -44,7 +33,7 @@ Mohar makes a financed battery obey only sealed commands. The battery checks eac
 
 The lender cannot stop it alone either. A limit needs a second signature from an independent guardian, 48 hours' notice, and time that is not already paid for. The battery enforces all three, even against the lender's own key. If the company disappears, the battery keeps working.
 
-The same code guards a water pump, an electricity meter, an oxygen machine, and any machine a maker declares. A second, more general guard decides about any order to any thing.
+The same code guards an e-ambulance, which accepts no stop at all, and any EV that a maker declares.
 
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
@@ -54,7 +43,7 @@ Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Guided story: an order needs two seals before the battery accepts it](images/story.png)
 
-![Lender console: a stop is due, but the pump keeps running because it is watering](images/console.png)
+![Lender console: the fleet, with the reason for every planned stop](images/console.png)
 
 ## Try it
 
@@ -67,7 +56,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, a letter hides a line, a door waits for your yes, and nine machines answer “switch everything off”. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
+Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, a stranger switches off an ordinary e-rickshaw, a paid battery comes back without a network, and a stolen one is caught at a swap point. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
@@ -76,7 +65,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 1. Open `/note` and press **Lender** at the top. It opens your own demo fleet. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
 2. Skip three days. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
 3. Open the driver page and pay. The power returns.
-4. Press **Send the same stop to all four**. A battery, a water pump, an electricity meter and an oxygen machine each answer in their own way.
+4. Press **Send the same stop to both**. An e-rickshaw waits until it is parked. An e-ambulance refuses.
 5. Press **Drill: a thief has every lender key**. Nothing stops.
 6. Scan the QR code with another phone and attack. Battery DL-ER-0430 is an ordinary one and stops. The sealed ones refuse.
 7. Press **Send firmware that crashes** and skip three hours. One battery tries it, goes back to its old version, and the rollout stops by itself.
@@ -97,39 +86,37 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Keeps a chained log and signs it with a key made on the battery. A copied label cannot sign.
 - Gives live data only after a login. The phone shows a signed pass and proves it holds the key. The battery proves itself in the same step, and encrypts the answer for that phone (`firmware/src/mohar_login.c`). The parts are standard, from Monocypher. The exchange is our own and no outside expert has reviewed it.
 
-**The same agent on other machines**
+**When an EV may be stopped**
 
-| Machine | When it may stop |
+| Vehicle | When it may stop |
 | --- | --- |
-| Battery | Parked two minutes with the key off, 10 am to 5 pm |
-| Water pump | Ten minutes idle, never during a watering turn, 10 am to 5 pm |
-| Electricity meter | 10 am to 2 pm, never on Sunday |
-| Care machine, such as an oxygen concentrator | Never. It accepts no limit at all, and an unknown machine type is treated this way |
-| A machine you declare | When its own safety profile allows it. A maker can also declare "slower, never off": no signature can then stop it completely |
+| E-rickshaw | Two minutes parked with the key off, 10 am to 5 pm |
+| E-ambulance | Never. It accepts no limit at all, and an unknown kind of battery is treated this way |
+| An EV you declare | When its own safety profile allows it. A maker can also declare "slower, never off": no signature can then stop it completely |
 
-**Your own machine type.** A maker declares when the machine is in use, how long it must rest, the hours, and the notice. The C code holds a floor under every profile: at least 48 hours' notice, two minutes' rest, and only between 10 am and 5 pm. A machine that cannot sense use gets a window of at most four hours, on working days. A profile below the floor is not used, and the machine is then never stopped. The profile is set once, at first start. No command can change it. Its hash is part of the machine's signed status, so the guardian refuses a machine that swapped its rules. A profile is still the maker's word: the code cannot know whether "in use" was measured honestly.
+**Your own battery type.** A maker declares when the battery is in use, how long it must rest, the hours, and the notice. The C code holds a floor under every profile: at least 48 hours' notice, two minutes' rest, and only between 10 am and 5 pm. A battery that cannot sense use gets a window of at most four hours, on working days. A profile below the floor is not used, and the battery is then never stopped. The profile is set once, at first start. No command can change it. Its hash is part of the battery's signed status, so the guardian refuses a battery that swapped its rules. A profile is still the maker's word: the code cannot know whether "in use" was measured honestly.
 
-**Machine studio** (`/studio`)
+**Battery studio** (`/studio`)
 
-- Fill in a form, and see in plain words when your machine may be stopped. The real C code says at once if a rule is too harsh.
+- Fill in a form, and see in plain words when your battery may be stopped. The real C code says at once if a rule is too harsh.
 - Test firmware against the declared rules. The test treats firmware as a closed box: up to 18 checks on who sent the stop, whether it is fair and whether it is safe now. Two faulty examples are included, and they fail.
 - Makers start with [MAKERS.md](MAKERS.md) and a small example host in C.
-- Test your own firmware on your own computer. Nothing is uploaded: `npm run conform -- examples/cold-store.json -- ./my-firmware`. The protocol is three questions in JSON lines, described at the top of `scripts/conform.mjs`.
+- Test your own firmware on your own computer. Nothing is uploaded: `npm run conform -- examples/cargo-loader.json -- ./my-firmware`. The protocol is three questions in JSON lines, described at the top of `scripts/conform.mjs`.
 - A pass is a self-test report, not a certificate. It can be saved as one readable page.
 
 **Rule simulator** (`/rules`)
 
-- Change a stop rule and see whom it would hit before anyone uses it: people who had already paid, who were using the machine, or who were stopped at night. A switch adds four days in which payment records stand still.
+- Change a stop rule and see whom it would hit before anyone uses it: people who had already paid, who were using the battery, or who were stopped at night. A switch adds four days in which payment records stand still.
 - The fleet is invented, from a fixed seed. It compares rules with each other and does not predict real payments. Mohar's own column reads its limits from the live rules engine.
 
 **The guardian** (`server/src/guardian.ts`)
 
-- Holds its own key. It signs a limit only against a fresh report signed by the machine itself, and only if that report shows enough unpaid days.
-- Keeps its own count: at most a tenth of the fleet, or three machines, in 24 hours.
-- On its own it can only help a driver: protect during an appeal, a promise to pay or a medical need, and free every machine if the company disappears.
+- Holds its own key. It signs a limit only against a fresh report signed by the battery itself, and only if that report shows enough unpaid days.
+- Keeps its own count: at most a tenth of the fleet, or three batteries, in 24 hours.
+- On its own it can only help a driver: protect during an appeal, a promise to pay or a medical need, and free every battery if the company disappears.
 - Has a desk of its own (`/guardian`). Its link key comes from the guardian's secret, so the lender's server cannot make one. In the demo you get both links, because one visitor plays every part.
-- Hears appeals. The user objects from the phone, and the machine is protected at once. The lender may answer but cannot close the appeal. The guardian reads both sides and the machine's own report, then decides with a written reason. Without an answer from the lender it can only decide for the user. A user who was right gets two weeks of protection and money back for lost hours. A second appeal within 30 days of a lost one is heard, but does not block the lender meanwhile.
-- Can grant days that do not count. If the machine is broken, the vehicle was seized, or the user is ill or bereaved, the user asks from the phone and is protected at once. Nothing is forgiven: the contract ends that many days later. A fault also goes on the technician's list, and the desk sees how long the repair took.
+- Hears appeals. The user objects from the phone, and the battery is protected at once. The lender may answer but cannot close the appeal. The guardian reads both sides and the battery's own report, then decides with a written reason. Without an answer from the lender it can only decide for the user. A user who was right gets two weeks of protection and money back for lost hours. A second appeal within 30 days of a lost one is heard, but does not block the lender meanwhile.
+- Can grant days that do not count. If the battery is broken, the vehicle was seized, or the user is ill or bereaved, the user asks from the phone and is protected at once. Nothing is forgiven: the contract ends that many days later. A fault also goes on the technician's list, and the desk sees how long the repair took.
 - Can protect a whole area at once: a flood, a curfew, or a payment outage. In an outage rent still counts, but no limit can start.
 - Can require a person to agree to every stop. The notice then counts from that yes.
 
@@ -140,7 +127,7 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Rentals can be limited after 2 days late. On a loan, a speed cap needs 30 days, and a pause needs 60 days and a week of the speed cap first.
 - Fleet brake: at most a tenth of the fleet (or three batteries) can be limited in a day, and one button takes every planned limit back.
 - A dispute or a promise to pay lifts the limit and blocks new ones. A warning that cannot be delivered lifts the limit too. A battery with no network hears this only when the driver's phone carries the message to it.
-- A machine that is offline cannot be limited, because the guardian needs its fresh report.
+- A battery that is offline cannot be limited, because the guardian needs its fresh report.
 - If power returns more than an hour after payment, or a limit was wrong, the driver is credited ₹250 for each started hour.
 - The lender sees a driver's place to about 1 km. The exact place opens only during a removal alarm, and that is logged.
 - Firmware goes to one battery, then four, then the rest. A failure stops it.
@@ -153,9 +140,9 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 
 **Phone app** (`/app`)
 
-- Installs on a phone from the browser, in Hindi and English. One phone can hold several machines.
+- Installs on a phone from the browser, in Hindi and English. One phone can hold several batteries.
 - Opens without a network. It shows what it last knew and says how old that is. It holds paid codes and sealed commands, and keeps appeals and visit notes until the network returns.
-- The technician has a work list: machines with waiting messages, removed batteries, heat, broken sensors. A technician sees no debt and no exact place, and has no way to limit a machine.
+- The technician has a work list: batteries with waiting messages, removed batteries, heat, broken sensors. A technician sees no debt and no exact place, and has no way to limit a battery.
 - Paying and the simulated Bluetooth link need a network in this demo, because our server plays the radio.
 
 **Cash, simple phones and other people** (`/sms`, `/paper`, roles in `/app`)
@@ -174,23 +161,6 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - A report switches nothing off and blocks no limit, so a false one can neither harm a driver nor dodge a payment. When the battery is back, the guardian decides whether the days without it count.
 - It does not promise recovery. A thief who never visits a station and blocks the network is not seen.
 
-**Any thing, any order** (`/things`)
-
-- Doors, cars, tractors, robot arms, stoves, meters, chargers: each is one small file in `charters/` that lists its orders. Each order has one of five kinds. *Safe* always works at once. *Plain* needs one signature and stays inside limits. *Risky* needs a person who is there to say yes. *Takes away* needs the owner and the guardian, a signed reason, two days' notice and a machine at rest. *Never* means nobody.
-- The rules run inside the machine, in `firmware/src/mohar_charter.c`. An AI assistant has a key of its own. It can ask, but it can never confirm and never take a machine away. So a tricked assistant is only a tricked asker.
-- The C code refuses a file below the floor: a machine without a safe order, a notice under 48 hours, a user locked out of safety.
-- The page asks the real code in your browser for every cell of its table. The native test sends 4,000 hostile orders. None is obeyed.
-- **Connect your own AI assistant.** The page gives an address for the Model Context Protocol. The assistant reads the rules and sends orders with its own key. When an order is risky, the page asks you, and only you can say yes: the assistant never has that key. Whoever has the address can ask too, so it is for a demo and closes after an hour without use.
-- **If the assistant is fooled anyway.** The question on your phone uses the machine's own words. The assistant's reason stands below it, marked as not checked, with invisible characters made visible. Fifty questions make one card, and after a No nobody is asked again for ten minutes. Text that looks like an Aadhaar number, a card number, a PAN or an API key is stopped at the exit, and only its kind is kept. A secret in words, in a code or split over several orders passes.
-- Every page has a content policy, so text from an assistant or a stranger cannot load a picture or a script from another address and carry data out that way.
-- What it does not do: it cannot stop a maker who writes bad code into the machine, bring back a cloud service that was shut down, or replace a stop button on the machine. We leave out medicine doses and cameras on purpose: for the first the answer is "never", and for the second the harm is being watched.
-
-**What your AI reads that you do not see** (`/letter`)
-
-- Paste a message or drop a page. It shows what you see beside what an assistant may read, and marks invisible characters, comments, see-through, tiny or white text, turned reading order, links that lead elsewhere and pictures that report back. Nothing is uploaded, and nothing in the letter can run or load.
-- Ordinary Hindi, Bengali, Malayalam, Kannada, Persian and emoji use invisible joiners too. Tests make sure they raise no alarm.
-- **It does not find an order written in plain sight.** In [a study of real web pages](https://unit42.paloaltonetworks.com/ai-agent-prompt-injection/) from March 2026 that was the largest group, at 37.8%. So the page goes on: the assistant believes everything, and the exit check, the door's own code and a person still stand in the way.
-
 **Complaints register** (`/register`)
 
 - Appeals, repairs, stuck payments, thefts and papers still owed, in one list with an owner, a date and the result. The lender and the guardian open the same list with their own keys, and drivers see their own cases in the app.
@@ -208,10 +178,10 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 **Loan book** (`/loans`, `/api/v1/loans`)
 
 - A lender brings the loans they have already: as a list from a spreadsheet, or from their own software. Good lines go in. Every other line comes back with all its reasons, and can be downloaded, repaired and sent again.
-- A loan in the book gives no power over a machine. To connect one, the machine proves itself, the driver agrees, and a second person says yes. The machine then starts with a clean clock: days that were late before do not count against the driver.
+- A loan in the book gives no power over a battery. To connect one, the battery proves itself, the driver agrees, and a second person says yes. The battery then starts with a clean clock: days that were late before do not count against the driver.
 - Sending a list again can only help the driver: the total, the instalment and the payments made cannot get worse, and a due date cannot move earlier. A column we do not know, such as a phone number, is not read and not kept.
 - Payments the lender took elsewhere are reported with a reference. The same reference counts once.
-- Late loans are grouped by days, as lenders report them: 1 to 30, 31 to 60, 61 to 90, and more than 90. Each group shows its loans, the overdue money, and everything still to pay on them. The list of a group can be downloaded and put next to the lender's own sheet. A group stops no machine, and it does not replace the lender's official classification.
+- Late loans are grouped by days, as lenders report them: 1 to 30, 31 to 60, 61 to 90, and more than 90. Each group shows its loans, the overdue money, and everything still to pay on them. The list of a group can be downloaded and put next to the lender's own sheet. A group stops no battery, and it does not replace the lender's official classification.
 - `npm test` works out the groups a second time from the list itself, with separate code, and compares every total. It also loads a list of 1,000 invented loans with 12 wrong lines, and checks the reason for each.
 
 **Shared register** (`/shared`)
@@ -219,19 +189,19 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Lenders invite each other. An invitation lets in one lender, once, within a day.
 - If a battery proved itself to one lender, every other lender in the register is refused until that loan is paid. If two approve at the same moment, exactly one gets through.
 - A loan that is only written in a loan book is weaker, because anybody can write down a number. Its lender gets a question. "Still open" refuses the second loan. "Not open", or two days without an answer, lets it go on.
-- The other lender's name, the driver and the money stay private. Both lenders see which machines in their own book are financed twice.
+- The other lender's name, the driver and the money stay private. Both lenders see which batteries in their own book are financed twice.
 - It cannot know who is right if a lender answers wrongly, and it only covers lenders who joined. It does not replace CERSAI, the official registry for secured loans in India.
 
 **For other software** (`/developers`, `/api/v1`)
 
-- Read machines, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.
-- It goes through the same rules, guardian and machine as the console. A refusal lists every rule and why.
+- Read batteries, ask for a stop, take it back, follow events. A test key comes with every demo fleet, with no account.
+- It goes through the same rules, guardian and battery as the console. A refusal lists every rule and why.
 - The event feed is signed page by page. There are no webhooks, on purpose: the server never calls an address somebody typed in.
 
 **For everyone else**
 
-- `/battery`: is this machine genuine, and how was it used? The browser checks the signatures.
-- `/verify`: check a lender's evidence file without uploading it. It finds changed entries, entries hidden as "about somebody else", and commands the machine obeyed that the lender did not show. The same check runs offline with `npm run verify -- file.json`.
+- `/battery`: is this battery genuine, and how was it used? The browser checks the signatures.
+- `/verify`: check a lender's evidence file without uploading it. It finds changed entries, entries hidden as "about somebody else", and commands the battery obeyed that the lender did not show. The same check runs offline with `npm run verify -- file.json`.
 
 ## How a command travels
 
@@ -258,7 +228,7 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/src` | Battery agent and its WebAssembly surface |
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
-| `web` | Front page, the five EV moments, letters, things, step-by-step story, working pages, and `checks.js`, the shared verifier |
+| `web` | Front page, the five EV moments, step-by-step story, working pages, and `checks.js`, the shared verifier |
 | `web/note` | Source of the battery's page `/note`. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
 | `web/note/blender` | Python scripts that build the 3D models in Blender and export them to `web/models` |
 | `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
@@ -270,7 +240,7 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 
 | Real | Simulated |
 | --- | --- |
-| Battery agent, seals, codes, log chain | Vehicles, pumps, meters, motion, cells and temperatures |
+| Battery agent, seals, codes, log chain | Vehicles, chargers, motion, cells and temperatures |
 | Rules engine, vault, guardian checks, audit log, evidence check | Bluetooth radio (an HTTP endpoint anyone can reach) |
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
@@ -295,7 +265,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 124 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 123 pass and one is skipped |
+| Server tests, 24 December 2026 | 112 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 111 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 

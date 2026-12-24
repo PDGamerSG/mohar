@@ -1,4 +1,4 @@
-// Runs the real machine agent (the C code in firmware/, as WebAssembly) in a browser or in Node, one machine at a time.
+// Runs the real battery agent (the C code in firmware/, as WebAssembly) in a browser or in Node, one battery at a time.
 // "start", "receive" and "live" are all the conformance test needs from any firmware, ours or somebody else's.
 const enc = new TextEncoder();
 export const STEP = 5; // seconds between two sensor readings

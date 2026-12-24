@@ -16,29 +16,29 @@ const io = () => new Uint8Array(x.memory.buffer, IO, 1024);
 export const RESULTS = ["accepted", "not a sealed command", "bad seal", "sealed for another pack", "expired", "replayed", "role not allowed",
   "less than 48 hours' notice", "older than the latest payment", "value not allowed", "loan already closed", "wrong code", "keypad locked",
   "emergency unlock already used", "firmware is not newer", "image does not match its seal", "new firmware failed its trial",
-  "this time is already paid for", "second signature missing", "the guardian protects this user", "this machine may never be stopped", "this machine may be slowed, never stopped", "log in first"] as const;
-/** What an agent can guard. Fixed when the machine is built. "custom" is a maker's own machine, with a profile it declared. */
+  "this time is already paid for", "second signature missing", "the guardian protects this user", "this battery may never be stopped", "this battery may be slowed, never stopped", "log in first"] as const;
+/** What an agent can guard. Fixed when the battery is built. "custom" is a maker's own battery, with a profile it declared. */
 export const KINDS = ["battery", "pump", "meter", "care", "custom"] as const;
 export type Kind = (typeof KINDS)[number];
-/** When one machine may be limited. The C code holds a floor under every profile, so a maker can be kinder than ours and never harsher. */
+/** When one battery may be limited. The C code holds a floor under every profile, so a maker can be kinder than ours and never harsher. */
 export type Profile = {
   /** The reading that means "working", in tenths: 0.1 km/h, 0.1 litre a second, 0.1 of whatever the maker measures. */
   busyActivity: number;
   busyMa: number; rest: number; /** 0 = never while in use */ restInUse: number; open: number; close: number; notice: number; workdays: boolean; mayLimit: boolean;
   /** the milder limit is allowed, a full stop is not */ onlySlower: boolean;
 };
-/** As a threshold: the machine has no such sensor. */
+/** As a threshold: the battery has no such sensor. */
 export const BLIND = 0x7fff_ffff;
 export const FAULTS = ["", "The \"working\" reading must be more than zero.", "It must rest at least 2 minutes, and at most a day, before a limit starts.",
   "While it is still in use, choose \"never\", or a rest of at least 30 minutes.", "A limit may start only between 10:00 and 17:00, when help can be reached.",
-  "The notice must be at least 48 hours and at most 30 days.", "A machine that cannot sense use may be limited only on working days, in a window of at most 4 hours.",
-  "This machine already lives by other rules."] as const;
+  "The notice must be at least 48 hours and at most 30 days.", "A battery that cannot sense use may be limited only on working days, in a window of at most 4 hours.",
+  "This battery already lives by other rules."] as const;
 const words = (p: Profile) => [p.busyActivity, p.busyMa, p.rest, p.restInUse, p.open, p.close, p.notice, p.workdays ? 1 : 0, p.mayLimit ? 1 : 0, p.onlySlower ? 1 : 0];
 const putProfile = (p: Profile) => new Uint32Array(x.memory.buffer, IO, 10).set(words(p));
 /** Asks the C code. 0 = the profile is good, otherwise a number in FAULTS. */
 export const profileFault = (p: Profile) => { putProfile(p); return x.profile_fault(); };
-/** Why a planned limit has not started yet, in the machine's own words. */
-export const WAITS = ["", "the notice period is still running", "it is in use", "it is outside the allowed hours", "the guardian protects this user", "this machine has no stop command", "the emergency unlock is running"] as const;
+/** Why a planned limit has not started yet, in the battery's own words. */
+export const WAITS = ["", "the notice period is still running", "it is in use", "it is outside the allowed hours", "the guardian protects this user", "this battery has no stop command", "the emergency unlock is running"] as const;
 export const EVENTS = ["", "command", "backup code", "emergency unlock", "power off", "power on", "tamper alarm", "speed cap on", "speed cap off",
   "firmware", "heat alarm", "heat alarm over", "charging refused", "charging allowed"] as const;
 export const UPDATE_STEP = ["", "image checked", "started, on trial", "confirmed", "undone"] as const;
@@ -85,7 +85,7 @@ export class PackAgent {
     if (o.profile) { putProfile(o.profile); const fault = x.declare(this.slot); if (fault) throw new Error(FAULTS[fault]); }
     return this;
   }
-  /** The rules this machine lives by, as it holds them, and the hash it signs. */
+  /** The rules this battery lives by, as it holds them, and the hash it signs. */
   profile(): { profile: Profile; hash: string } {
     x.profile(this.slot);
     const [busyActivity, busyMa, rest, restInUse, open, close, notice, workdays, mayLimit, onlySlower] = new Uint32Array(x.memory.buffer, IO, 10) as unknown as number[];
@@ -136,7 +136,7 @@ export class PackAgent {
   updateStarted(now: number) { return x.update_started(this.slot, now); }
   updateHealthy(now: number) { return x.update_healthy(this.slot, now); }
   passport() { x.passport(this.slot); return { report: Buffer.from(io().slice(0, 98)), signature: Buffer.from(io().slice(98, 162)) }; }
-  /** Where this machine stands, signed by its own key. The guardian believes this and not the lender. */
+  /** Where this battery stands, signed by its own key. The guardian believes this and not the lender. */
   status() { x.status(this.slot); return { report: Buffer.from(io().slice(0, 94)), signature: Buffer.from(io().slice(94, 158)) }; }
   /** Login before data. The challenge is good for one try. */
   loginStart(random: Uint8Array) { io().set(random.subarray(0, 32)); x.login_start(this.slot); return Buffer.from(io().slice(0, 32)); }
@@ -170,7 +170,7 @@ export const PROFILES = (() => {
   a.dispose();
   return all;
 })();
-/** The same hash the machine signs in its status and passport. */
+/** The same hash the battery signs in its status and passport. */
 export function profileHash(p: Profile) {
   const b = Buffer.alloc(38);
   b.write("MHRPRF", 0);
@@ -179,7 +179,7 @@ export function profileHash(p: Profile) {
   return createHash("sha512").update(b).digest("hex").slice(0, 64);
 }
 
-/** Recomputes the machine's log chain. A missing, edited or reordered event changes the head, and the machine signs the head. */
+/** Recomputes the battery's log chain. A missing, edited or reordered event changes the head, and the battery signs the head. */
 export function chain(head: string, events: PackEvent[]) {
   let h = Buffer.from(head, "hex");
   for (const e of events) {

@@ -1,5 +1,5 @@
 // The loan book: loans a lender has already, with their due dates. They come in one by one over the API or as a list.
-// A loan in this book gives nobody power over a machine. That needs the machine's proof, the driver's yes and a second person.
+// A loan in this book gives nobody power over a battery. That needs the battery's proof, the driver's yes and a second person.
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -70,7 +70,7 @@ const word = (v: unknown) => (typeof v === "string" || typeof v === "number" ? S
 /** One entry per column: the names we know it by, and how to read it. raw = from software, so money is in paise. */
 const COLUMNS: { [K in keyof BookLoan]: { names: string[]; read: (v: unknown, raw: boolean) => BookLoan[K] } } = {
   id: { names: ["loan", "loanno", "loannumber", "loanid"], read: (v) => { const t = word(v).toUpperCase(); return /^\d(\.\d+)?E\+\d+$/.test(t) ? no("The spreadsheet shortened this number. Format the column as text and export it again.") : /^[A-Z0-9][A-Z0-9/_-]{0,23}$/.test(t) ? t : no("Use up to 24 letters, digits, dashes and slashes."); } },
-  machine: { names: ["machine", "machineno", "battery", "batterynumber", "serial", "serialnumber"], read: (v) => { const t = word(v).toUpperCase(); return /^[A-Z0-9-]{4,16}$/.test(t) ? t : no("A machine number has 4 to 16 letters, digits and dashes."); } },
+  machine: { names: ["machine", "machineno", "battery", "batterynumber", "serial", "serialnumber"], read: (v) => { const t = word(v).toUpperCase(); return /^[A-Z0-9-]{4,16}$/.test(t) ? t : no("A battery number has 4 to 16 letters, digits and dashes."); } },
   driver: { names: ["driver", "drivername", "name", "customer", "borrower"], read: (v) => { const t = word(v).normalize("NFC"); return /\p{N}/u.test(t) ? no("Only a name belongs here. We do not take phone or Aadhaar numbers.") : /^[\p{L}\p{M} .'’-]{2,40}$/u.test(t) ? t : no("Write a name of 2 to 40 letters."); } },
   total: { names: ["total", "totaltopay", "price"], read: (v, raw) => { const n = amount(v, raw); return n >= 1000_00 && n <= 1_00_00_000_00 ? n : no("The total must be between ₹1,000 and ₹1,00,00,000."); } },
   instalment: { names: ["instalment", "installment", "emi"], read: (v, raw) => { const n = amount(v, raw); return n >= 10_00 ? n : no("An instalment is at least ₹10."); } },
@@ -132,45 +132,45 @@ export class Loans {
   }
   async all(room: string) { return (await this.#db.query(`SELECT ${FIELDS} FROM loans WHERE room = $1 ORDER BY id COLLATE "C"`, [room])) as BookLoan[]; }
   async find(room: string, id: string) { const l = (await this.#db.query(`SELECT ${FIELDS} FROM loans WHERE room = $1 AND id = $2`, [room, id.toUpperCase()]))[0] as BookLoan | undefined; if (!l) throw new RoomError(404, "No such loan."); return l; }
-  /** The open loan on this machine, if there is one. */
+  /** The open loan on this battery, if there is one. */
   async on(room: string, machine: string) { return ((await this.#db.query(`SELECT id FROM loans WHERE room = $1 AND machine = $2 AND paid < total`, [room, machine]))[0]?.id as string | undefined) ?? null; }
 
-  /** Once the machine is connected, its own account counts: it knows payments, days that did not count, and money given back. */
+  /** Once the battery is connected, its own account counts: it knows payments, days that did not count, and money given back. */
   live(r: Room, l: BookLoan) { const p = r.packs.get(l.machine), mine = p?.loan.no === l.id ? p : null; return { mine, loan: mine ? { ...l, total: mine.loan.principal, paid: mine.loan.paid } : l }; }
   json(r: Room, row: BookLoan, names = true) {
     const { mine, loan } = this.live(r, row), { id, driver, ...l } = loan, excused = mine?.loan.excused ?? 0, { dates, ...s } = standing(loan, r.now, excused), v = mine && r.view(mine);
-    return { loan: id, ...(names && { driver }), ...l, ...s, group: groupOf(s.daysLate), /** days that did not count, for example during a repair. The lender's own sheet may not know them */ excused, state: loan.paid >= loan.total ? "paid" : mine ? "connected" : r.applications.some((a) => a.loan === id && !a.decided) ? "waiting" : "not_connected", /** the machine's own clock. It decides, not this book */ paidUntil: v ? v.creditUntil : null };
+    return { loan: id, ...(names && { driver }), ...l, ...s, group: groupOf(s.daysLate), /** days that did not count, for example during a repair. The lender's own sheet may not know them */ excused, state: loan.paid >= loan.total ? "paid" : mine ? "connected" : r.applications.some((a) => a.loan === id && !a.decided) ? "waiting" : "not_connected", /** the battery's own clock. It decides, not this book */ paidUntil: v ? v.creditUntil : null };
   }
 
   /** Good lines go in, and every other line comes back with all its reasons. Sending the same list twice changes nothing. */
   async import(r: Room, text: string, o: { csv: boolean; check: boolean }) {
     const { lines, columns, notRead } = readList(text, o.csv, r.now), book = await this.all(r.id), byId = new Map(book.map((l) => [l.id, l])), byMachine = new Map(book.filter((l) => l.paid < l.total).map((l) => [l.machine, l.id]));
-    // If two lines claim the same loan or the same machine, nobody here can know which one is right.
+    // If two lines claim the same loan or the same battery, nobody here can know which one is right.
     const seen = (k: "id" | "machine") => { const m = new Map<string, number[]>(); for (const x of lines) if (x.loan[k]) m.set(x.loan[k], [...(m.get(x.loan[k]) ?? []), x.line]); return m; }, ids = seen("id"), machines = seen("machine");
     const put: BookLoan[] = []; let added = 0, updated = 0, same = 0;
     for (const x of lines) {
       const n = x.loan, bad = (field: string, why: string) => x.reasons.push({ field, why }), twin = (m: Map<string, number[]>, v = "") => (m.get(v) ?? []).filter((i) => i !== x.line), a = twin(ids, n.id), b = twin(machines, n.machine), old = n.id ? byId.get(n.id) : undefined;
       if (a.length) bad("loan", `The same loan number is on line ${a.slice(0, 3).join(", ")}.`);
-      else if (b.length) bad("machine", `The same machine is on line ${b.slice(0, 3).join(", ")}. One machine cannot carry two loans.`);
+      else if (b.length) bad("machine", `The same battery is on line ${b.slice(0, 3).join(", ")}. One battery cannot carry two loans.`);
       if (!old && n.machine) {
         const other = byMachine.get(n.machine);
-        if (other) bad("machine", `${n.machine} already carries loan ${other}.`); else if (r.packs.has(n.machine)) bad("machine", `${n.machine} is financed already. One machine cannot carry two loans.`); else if (r.applications.some((y) => y.pack === n.machine && !y.decided)) bad("machine", `${n.machine} has an open application.`);
+        if (other) bad("machine", `${n.machine} already carries loan ${other}.`); else if (r.packs.has(n.machine)) bad("machine", `${n.machine} is financed already. One battery cannot carry two loans.`); else if (r.applications.some((y) => y.pack === n.machine && !y.decided)) bad("machine", `${n.machine} has an open application.`);
       }
       if (x.reasons.length) continue;
       const l = n as BookLoan;
       if (!old) { put.push(l); added++; continue; }
       const { mine, loan: now } = this.live(r, old);
-      if (l.machine !== old.machine) bad("machine", `This loan is on ${old.machine}. A loan cannot move to another machine.`);
+      if (l.machine !== old.machine) bad("machine", `This loan is on ${old.machine}. A loan cannot move to another battery.`);
       if (l.driver !== old.driver) bad("driver", `This loan is ${old.driver}'s. Another person needs a new loan and has to agree to it.`);
       if (l.every !== old.every) bad("every", `Agreed was one instalment a ${old.every}.`);
       if (l.instalment > old.instalment) bad("instalment", `Agreed was ${rs(old.instalment)}. It cannot go up here.`);
       if (l.firstDue < old.firstDue) bad("first due", `Agreed was ${old.firstDue}. It cannot move to an earlier day.`);
       if (l.total > old.total) bad("total", `Agreed was ${rs(old.total)}. It cannot go up here.`);
       if (l.paid < old.paid) bad("paid", `${rs(old.paid)} is recorded as paid. A payment cannot disappear.`);
-      if (mine && l.paid > now.paid) bad("paid", `The machine knows of ${rs(now.paid)}. Report the payment itself, so that the driver gets the days for it.`);
+      if (mine && l.paid > now.paid) bad("paid", `The battery knows of ${rs(now.paid)}. Report the payment itself, so that the driver gets the days for it.`);
       if (x.reasons.length) continue;
       const change = l.total !== old.total || l.instalment !== old.instalment || l.firstDue !== old.firstDue || (!mine && l.paid !== old.paid);
-      if (change && mine) { bad("loan", "The machine is connected, and the driver agreed to these terms. They stay as they are."); continue; }
+      if (change && mine) { bad("loan", "The battery is connected, and the driver agreed to these terms. They stay as they are."); continue; }
       if (change) { put.push(l); updated++; } else same++;
     }
     if (book.length + added > MOST_LOANS) throw new RoomError(409, `This test book holds ${MOST_LOANS.toLocaleString("en-IN")} loans.`);
@@ -236,7 +236,7 @@ export function loanRoutes(o: { loans: Loans; /** throws if another lender's loa
   api.post("/:id/connect", async (c) => {
     const { room } = await o.door(c), b = await read(c, z.object({ area: z.string().max(40) })), l = await loans.find(room.id, c.req.param("id")), { mine } = loans.live(room, l);
     if (mine) throw new RoomError(409, `${l.machine} is connected already.`);
-    if (l.paid >= l.total) throw new RoomError(409, "This loan is fully paid. No machine needs to be connected.");
+    if (l.paid >= l.total) throw new RoomError(409, "This loan is fully paid. No battery needs to be connected.");
     await o.before(room, l.machine);
     const { code, ...a } = room.apply({ pack: l.machine, driver: l.driver, area: b.area, principal: l.total, dailyRent: perDay(l), loan: l.id, terms: terms(l) }); await room.save(o.db);
     return c.json({ application: a.id, machine: a.pack, missing: ["the battery's proof", "the driver's agreement", "the fitting", "a second person's yes"] }, 202);
