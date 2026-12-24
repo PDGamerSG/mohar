@@ -273,7 +273,7 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
 
-The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch itself, with its Bluetooth, sensor and relay, has not run on a real board. Firmware updates are not wired up on the ESP32.
+The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch has a temperature sensor, two buttons, and lamps in place of the power switch. It listens to MQTT only: the nine-digit code, the phone and the removal alarm are in the C program and its tests, and not wired up in the sketch. It has not run on a real board. Firmware updates are not wired up on the ESP32.
 
 ## Tests
 
