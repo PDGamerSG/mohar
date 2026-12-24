@@ -12,6 +12,6 @@ test("every page has a content policy: nothing from elsewhere, and only the scri
     const r = await s.app.request(page), csp = r.headers.get("content-security-policy") ?? "", html = await r.text(); assert.match(csp, /default-src 'self'/, page); assert.doesNotMatch(/script-src [^;]*/.exec(csp)![0], /unsafe-inline|'unsafe-eval'|\*/, page);
     assert.equal((csp.match(/'sha256-/g) ?? []).length, [...html.matchAll(/<script(?![^>]*src=)/g)].length, page); assert.doesNotMatch(html, /\son[a-z]+="/, `${page} has no inline handler`); if (!["/app", "/driver", "/three"].includes(page)) assert.doesNotMatch(csp, /https:/, page);
   }
-  for (const [old, now] of [["/note", "/#battery"], ["/story", "/three"], ["/things", "/ev"]] as const) { const r = await s.app.request(old); assert.equal(r.status, 301, old); assert.equal(r.headers.get("location"), now); }
+  for (const [old, now] of [["/note", "/"], ["/story", "/three"], ["/things", "/ev"]] as const) { const r = await s.app.request(old); assert.equal(r.status, 301, old); assert.equal(r.headers.get("location"), now); }
   const x = policyFor("/ev", "<script>let a = 1</script>"); assert.notEqual(x, policyFor("/ev", "<script>let a = 2</script>"), "a changed script no longer matches");
 });

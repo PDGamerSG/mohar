@@ -1,24 +1,31 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mohar: nobody far away switches off your EV alone</title><meta name="description" content="Mohar puts the rules inside the EV battery itself. Without the right seals it obeys nobody. Press the seal yourself."><meta name="theme-color" content="#d8cff5"><link rel="icon" href="data:,"><link rel="preload" href="/fonts/rozha-devanagari.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/rozha-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/note.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mohar: keep fishy people away from your EV</title><meta name="description" content="Fake chargers, strangers with an app, unfair lenders, thieves and lying sellers. Mohar checks them before your electric vehicle, or your money, trusts them."><meta name="theme-color" content="#d8cff5"><link rel="icon" href="data:,"><link rel="preload" href="/fonts/rozha-devanagari.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/rozha-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/note.css"></head><body>
 <canvas id="note" aria-hidden="true"></canvas>
-<header><a class="brand" href="/">Mohar</a><nav aria-label="Open this demo fleet as"><a href="/console" data-visit="console">Lender</a><a href="/driver" data-visit="driver">Driver</a><a href="/attack" data-visit="attack">Attacker</a></nav></header>
+<header><a class="brand" href="/">Mohar</a><nav aria-label="Pages"><a href="/ev">Your EV</a><a href="/three">Demo</a><a href="/business">For business</a></nav></header>
 
 <main>
 <section class="ch" id="hero" data-view="hero"><div class="text">
-  <h1>Nobody far away should switch off your EV alone</h1>
-  <p>An EV battery now listens to phone apps, lenders and makers. Mohar, Hindi for an official seal, puts the rules inside the battery itself. Without the right seals, it does not obey.</p>
-  <div class="acts"><a class="btn main" href="#attack">Start with a stranger</a><a class="btn" href="/ev">See all five moments</a></div>
+  <h1>Keep fishy people off your EV</h1>
+  <p>Mohar is a small program inside the battery. It refuses strangers, thieves and unfair lenders. On your phone, it tells you when a charger or a seller is lying.</p>
+  <div class="acts"><a class="btn main" href="#charge">Start at the charger</a><a class="btn" href="/three">Three-minute demo</a></div>
+</div></section>
+
+<section class="ch" id="charge" data-view="charge"><div class="text">
+  <h2>Is this the charger’s own code?</h2>
+  <p>You stop to charge, and a bright code says “Pay here”. Anybody can print one of those and stick it over the real one.</p>
+  <div class="acts"><button class="btn main" data-do="scan">Scan the code</button><button class="btn" data-do="under" disabled>Scan the one under it</button></div>
+  <div class="out" aria-live="polite"></div>
 </div></section>
 
 <section class="ch" id="attack" data-view="attack"><div class="text">
   <h2>Be the stranger</h2>
-  <p>In July 2026, strangers switched off moving e-rickshaws with a free phone app. Now it is your turn. You stand near the road with a free app. Two e-rickshaws pass. One has an ordinary battery with no password. The other has ours. Send both the same order.</p>
-  <div class="acts"><button class="btn main" data-do="ordinary">Stop the ordinary one</button><button class="btn" data-do="sealed">Stop the sealed one</button></div>
+  <p>In July 2026, strangers switched off moving e-rickshaws with a free phone app. Now you have that app. The blue one has an ordinary battery with no password. The red one has ours. Send both the same order.</p>
+  <div class="acts"><button class="btn main" data-do="ordinary">Stop the blue one</button><button class="btn" data-do="sealed">Stop the red one</button></div>
   <div class="out" aria-live="polite"></div>
 </div></section>
 
 <section class="ch" id="seal" data-view="seal"><div class="text">
   <h2>One seal is not enough</h2>
-  <p>Ramesh is two days late with rent. You are the lender, so you may ask for a stop. An independent guardian then reads the battery’s own report. Two seals, or nothing.</p>
+  <p>Ramesh is two days late with rent. You are his lender now, so you may ask for a stop. An independent guardian then reads the battery’s own report. Two seals, or nothing.</p>
   <div class="acts"><button class="btn main hold" data-do="press"><i></i><span>Hold to press your seal</span></button></div>
   <div class="out" aria-live="polite"></div>
 </div></section>
@@ -37,10 +44,17 @@
   <div class="out" aria-live="polite"></div>
 </div></section>
 
+<section class="ch" id="swap" data-view="swap"><div class="text">
+  <h2>A stolen battery needs power too</h2>
+  <p>That night somebody pulls a battery out of a parked e-rickshaw. He takes it to a swap point and hopes that nobody asks.</p>
+  <div class="acts"><button class="btn main" data-do="ask">Let the swap point ask it</button></div>
+  <div class="out" aria-live="polite"></div>
+</div></section>
+
 <section class="ch dark" id="proof" data-view="proof"><div class="text">
   <h2>Hold it under the lamp</h2>
-  <p>A real note glows under ultraviolet light. So does this record. Every entry is locked to the one before it, and your own browser checks the file. Nothing is uploaded.</p>
-  <div class="acts"><button class="btn main" data-do="check">Check Ramesh’s record</button><button class="btn" data-do="hide" disabled>Hide one entry</button></div>
+  <p>A real note glows under ultraviolet light. So does Ramesh’s record. Every entry is locked to the one before it, and your own browser checks the file. Nothing is uploaded.</p>
+  <div class="acts"><button class="btn main" data-do="check">Check the record</button><button class="btn" data-do="hide" disabled>Hide one entry</button></div>
   <div class="out" aria-live="polite"></div>
 </div><ol class="fluor" aria-label="Entries in the record"></ol></section>
 
@@ -50,18 +64,28 @@
   <div class="acts"><button class="btn main" data-do="drill">Attack the whole fleet</button><button class="btn" data-do="brake" disabled>Take every planned stop back</button></div>
   <div class="out" aria-live="polite"></div>
 </div></section>
+
 </main>
 
 <div class="rest" id="rest" data-view="end">
 <section class="when"><div class="head"><h2>When may an EV be stopped?</h2><p>The battery decides, whoever holds the keys.</p></div>
-<dl class="block"><div class="stamp"><div class="face" style="--a:#fbdc9d;--b:#f6c9bd;--c:#e6cdf5"><canvas aria-hidden="true"></canvas><img src="/models/ride.webp" alt="An e-rickshaw with two passengers" width="1000" height="1000"><dt>On the road</dt><dd>Never. Not even with every seal.</dd></div></div><div class="stamp"><div class="face" style="--a:#c4ead7;--b:#cfe4fb;--c:#d9cdf7"><canvas aria-hidden="true"></canvas><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000"><dt>Parked</dt><dd>After two minutes with the key off, from 10 am to 5 pm.</dd></div></div><div class="stamp"><div class="face" style="--a:#d5cbfa;--b:#dfe0fb;--c:#f9d7e3"><canvas aria-hidden="true"></canvas><img src="/models/charger.webp" alt="A public charging point" width="1000" height="1000"><dt>Charging</dt><dd>Late payers may lose this first. The ride goes on.</dd></div></div><div class="stamp"><div class="face" style="--a:#f9cfc0;--b:#f7d6e4;--c:#d8cff5"><canvas aria-hidden="true"></canvas><img src="/models/ambulance.webp" alt="A white e-ambulance" width="1000" height="1000"><dt>Ambulance</dt><dd>Never. Its battery accepts no stop at all.</dd></div></div></dl>
-<ul class="doors"><li><a href="/ev">Five moments</a><span>Charging, driving, paying, parking and buying used. Play the dishonest person in each.</span></li><li><a href="/studio">Battery studio</a><span>Declare when your EV may be stopped. Then test that its firmware keeps to it.</span></li><li><a href="/ais156">Battery makers</a><span>See what we can show for India's wireless battery test, and what is still missing.</span></li><li><a href="/guardian" data-visit="guardian">Guardian's desk</a><span>Hear an appeal, grant days that do not count, protect a flooded area.</span></li><li><a href="/register" data-visit="register">Complaints register</a><span>Everything a user is waiting for, who has to act, and what is late.</span></li><li><a href="/finance" data-visit="finance">Financing day</a><span>No battery, no loan: proof, agreement and a second person before money moves.</span></li><li><a href="/sms" data-visit="sms">A simple phone</a><span>Pay, ask and appeal with one word by text message, in Hindi or English.</span></li><li><a href="/rules">Rule simulator</a><span>See whom a stop rule would hit, before it touches a real person.</span></li><li><a href="/app">Phone app</a><span>For the driver, a hired driver, the technician and the cash agent. It opens without a network.</span></li><li><a href="/developers">API</a><span>Ask for a stop from your own software, and get every reason back.</span></li></ul></section>
+<dl class="block"><div class="stamp"><div class="face" style="--a:#fbdc9d;--b:#f6c9bd;--c:#e6cdf5"><canvas aria-hidden="true"></canvas><img src="/models/ride.webp" alt="An e-rickshaw with two passengers" width="1000" height="1000"><dt>On the road</dt><dd>Never. Not even with every seal.</dd></div></div><div class="stamp"><div class="face" style="--a:#c4ead7;--b:#cfe4fb;--c:#d9cdf7"><canvas aria-hidden="true"></canvas><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000"><dt>Parked</dt><dd>After two minutes with the key off, from 10 am to 5 pm.</dd></div></div><div class="stamp"><div class="face" style="--a:#d5cbfa;--b:#dfe0fb;--c:#f9d7e3"><canvas aria-hidden="true"></canvas><img src="/models/charger.webp" alt="A public charging point" width="1000" height="1000"><dt>Charging</dt><dd>Late payers may lose this first. The ride goes on.</dd></div></div><div class="stamp"><div class="face" style="--a:#f9cfc0;--b:#f7d6e4;--c:#d8cff5"><canvas aria-hidden="true"></canvas><img src="/models/ambulance.webp" alt="A white e-ambulance" width="1000" height="1000"><dt>Ambulance</dt><dd>Never. Its battery accepts no stop at all.</dd></div></div></dl></section>
 
-<section class="test"><div><h2>Attack the battery code</h2><p>This sends forged, replayed, changed and random orders to the same code that we build for the ESP32 chip. We wrote the test ourselves. It is not a certificate.</p><button class="btn main" id="test">Run the self-test</button><p class="err" id="tsay" role="status"></p></div><div id="result" aria-live="polite"><img src="/models/battery.webp" alt="" width="1000" height="1000" loading="lazy"></div></section>
+<section class="help"><h2>How Mohar helps</h2><dl>
+<div><dt>Drivers and owners</dt><dd>Nobody can switch you off on the road. Paid time cannot be taken away. A changed receipt shows as forged.</dd><dd><a href="/ev">Try the five moments</a><br><a href="/my">Open the owner's app</a></dd></div>
+<div><dt>Buyers of a used EV</dt><dd>The battery tells you itself if it is a copy, stolen, or still on somebody's loan.</dd><dd><a href="/ev#buy">Ask a battery</a></dd></div>
+<div><dt>Charging companies</dt><dd>A sticker over your code no longer takes your customers' money, if they scan it with Mohar.</dd><dd><a href="/ev#charge">Attack a charger</a></dd></div>
+<div><dt>Lenders and fleets</dt><dd>You can still ask for a stop. It is fair, it is safe on the road, and it holds up when somebody checks it.</dd><dd><a href="/business#lend">See a lender's day</a></dd></div>
+<div><dt>Battery makers</dt><dd>One small C program refuses strangers. See how far it goes against India's new wireless battery test.</dd><dd><a href="/business#build">See the maker's tools</a></dd></div>
+</dl></section>
+
+<section class="test" id="battery"><div><h2>Attack the battery code</h2><p>This sends forged, replayed, changed and random orders to the same code that we build for the ESP32 chip. We wrote the test ourselves. It is not a certificate.</p><button class="btn main" id="test">Run the self-test</button><p class="err" id="tsay" role="status"></p></div><div id="result" aria-live="polite"><img src="/models/battery.webp" alt="" width="1000" height="1000" loading="lazy"></div></section>
+
+<section class="limits"><h2>What we do not stop</h2><div><p>Nobody can stop every trick, and we do not claim to.</p><ul><li><b>A fake dealer website.</b> If you pay a booking there, nothing here sees it.</li><li><b>A sticker you scan with another app.</b> Mohar can only check what it is asked.</li><li><b>A thief with tools.</b> He can take a battery apart for its cells.</li><li><b>A battery without our program.</b> It cannot prove anything.</li></ul></div></section>
 
 <section class="honest"><h2>What is real, and what is not yet</h2><div class="two"><div><h3>Real</h3><ul id="real"><li>Battery code, seals, rules, record and offline codes</li></ul></div><div><h3>Simulated here</h3><ul id="fake"><li>Vehicles, batteries and the Bluetooth radio</li></ul></div><div><h3>Not finished</h3><ul><li>The battery code has run on computers and an emulated ESP32, not yet on a real board.</li><li>The guardian has its own key but runs on our server. It must be somebody the lender does not pay.</li></ul></div></div></section>
 
-<footer><p class="hint">Press anywhere on this page to leave your seal.</p><div class="pad"><canvas id="pad" aria-hidden="true"></canvas><strong aria-hidden="true" lang="hi">मोहर</strong></div>
-<nav aria-label="Pages"><a href="/console" data-visit="console">Lender console</a><a href="/driver" data-visit="driver">Driver page</a><a href="/attack" data-visit="attack">Attack page</a><a href="/battery" data-visit="battery">Battery passport</a><a href="/verify">Check a record</a><a href="/ev">Your EV</a><a href="/studio">Battery studio</a><a href="/rules">Rule simulator</a><a href="/app">Phone app</a><a href="/developers">API</a><a href="/story">Step-by-step story</a></nav></footer>
+<footer><p class="hint">Mohar is Hindi for an official seal. Press here to leave yours.</p><div class="pad"><canvas id="pad" aria-hidden="true"></canvas><strong aria-hidden="true" lang="hi">मोहर</strong></div>
+<nav aria-label="Go on"><a href="/ev">Your EV</a><a href="/three">Three-minute demo</a><a href="/business">For business</a><a href="/my">Owner’s app</a><a href="https://github.com/PDGamerSG/mohar">Source code</a></nav></footer>
 </div>
 <script type="module" src="/note.js"></script></body></html>

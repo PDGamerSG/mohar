@@ -69,7 +69,7 @@ Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Five moments at /ev](images/ev.png)
 
-![Last chapter of the front page: the battery itself, and everybody who reaches for it](images/battery.png)
+![The front page: an order to stop needs two seals before the battery accepts it](images/battery.png)
 
 ![Lender console: the fleet, with the reason for every planned stop](images/console.png)
 
@@ -84,7 +84,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, a stranger switches off an ordinary e-rickshaw, a lender asks for a stop and has to wait, a paid battery comes back without a network, and a stolen one is caught at a swap point. The next morning you attack the battery itself. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. From there the menu goes on in order: `/ev` lets you play five dishonest people, `/three` takes one battery through an attack, a payment and a check, and `/business` follows one loan from the battery maker to the last payment and opens every working page. The older addresses `/note` and `/story` lead into these pages. No account or key is needed. Features that need an outside service fall back, and `/three` lists what is live and what is simulated.
+Open http://localhost:8787. The front page is one long security-printed note, like a banknote. Scroll through it and press the buttons: a charger wears a false code, a stranger switches off an ordinary e-rickshaw, a lender presses a seal and still has to wait, a paid battery comes back without a network, a stolen one gives itself away at a swap point, and a thief with every key gets nowhere. The picture is drawn in 3D and the people are invented, but every answer comes from the real battery code. From there the menu goes on in order: `/ev` lets you play five dishonest people, `/three` takes one battery through an attack, a payment and a check, and `/business` follows one loan from the battery maker to the last payment and opens every working page. The older addresses `/note` and `/story` lead into these pages. No account or key is needed. Features that need an outside service fall back, and `/three` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
@@ -257,8 +257,8 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
 | `web` | Front page, the five EV moments, the demo, the page for business, working pages, and `checks.js`, the shared verifier |
-| `web/house` | Source of the front page's street. `npm run build:web` bundles it into `web/house.js`, which is kept in the repository |
-| `web/note`, `web/index.html` | Two earlier front pages. They are kept but no longer served. The street still uses two small files from `web/note` |
+| `web/note` | Source of the front page. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
+| `web/house`, `web/home.html`, `web/index.html` | Two earlier front pages. They are kept but no longer served. The note still uses `web/house/build.js` for the charger and the thief |
 | `web/note/blender` | Python scripts that build the 3D models in Blender and export them to `web/models` |
 | `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
 | `examples` | A declared safety profile |

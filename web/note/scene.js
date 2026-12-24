@@ -4,17 +4,20 @@ import gsap from "gsap";
 import { objectVertex, objectFragment, sheetFragment, printVertex, printFragment } from "./shaders.js";
 import * as M from "./models.js";
 import { engrave, loadModels, many, surroundings } from "./real.js";
+import { makePost, otherRide } from "./post.js";
 
 const rgb = (h) => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255], V = (a) => new T.Vector3(...a);
 const VIOLET = rgb(0x24105c), SEAL = rgb(0x4f2ca3), GREEN = rgb(0x0c7355), PALE = rgb(0xd9ccff);
 /** One view per chapter. Everything between two chapters is a blend of the two, so each value here must be a number or a list of numbers. */
-const base = { paper0: rgb(0xd8cff5), paper1: rgb(0xf3d5e4), paper2: rgb(0xfbdc9d), ink: VIOLET, ros: rgb(0x7c5fd6), rosA: 0.8, rosR: 0.62, wave: 0.55, street: 1, letters: 0, order: 0, seal: 0, sheet: 0, neg: 0, uv: 0, fov: 26, at: [0, 0], quiet: [0.2, 0.42, 0.24, 0.9], frame: 1, fade: [0.3, 0.56, -1, -0.9], city: 0.8 };
+const base = { paper0: rgb(0xd8cff5), paper1: rgb(0xf3d5e4), paper2: rgb(0xfbdc9d), ink: VIOLET, ros: rgb(0x7c5fd6), rosA: 0.8, rosR: 0.62, wave: 0.55, street: 1, letters: 0, order: 0, seal: 0, sheet: 0, neg: 0, uv: 0, fov: 26, at: [0, 0], quiet: [0.2, 0.42, 0.24, 0.9], frame: 1, fade: [0.3, 0.56, -1, -0.9], city: 0.8, post: -26, gone: 0, tall: [0, 0] }; // tall: on a phone, how far the picture moves to the right, and how much wider it gets
 export const VIEWS = {
   hero: { ...base, cam: [1.7, 1.35, 12.9], look: [0.05, 1.6, 0], letters: 1, at: [0, 0.24], rosA: 0.75, rosR: 0.72, quiet: [0.5, 0.08, 0.3, 0.9], fade: [-1, -0.9, 0.2, 0.33], city: 0.42 },
+  charge: { ...base, cam: [-3.0, 1.75, 10.6], look: [-0.7, 1.05, 0], at: [0.42, -0.02], post: -2.3, tall: [0.16, 0.42], fade: [0.36, 0.45, -1, -0.9], paper0: rgb(0xd3e6fb), paper1: rgb(0xd9efe6), paper2: rgb(0xfbe6b0), ros: rgb(0x2b8fb0), rosR: 0.56 },
   attack: { ...base, cam: [-5.4, 1.9, 7.9], look: [0, 0.98, 0], at: [0.4, -0.02], fade: [0.37, 0.58, -1, -0.9], paper0: rgb(0xf9cfc0), paper1: rgb(0xf6d6e6), paper2: rgb(0xd4cdf6), ros: rgb(0xd9607e), rosR: 0.5 },
   seal: { ...base, cam: [0.4, 11.4, 10.6], look: [0, 11.1, 0], at: [0.4, 0], street: 0, order: 1, seal: 1, fade: [-1, -0.9, -1, -0.9], paper0: rgb(0xc4ead7), paper1: rgb(0xdfe6fb), paper2: rgb(0xd9cdf7), ros: rgb(0x2b9c7c), rosR: 0.6, rosA: 0.85, wave: 0.35 },
   wait: { ...base, cam: [4.5, 0.95, 6.1], look: [0.05, 0.95, 0], at: [0.4, -0.04], fade: [0.38, 0.58, -1, -0.9], paper0: rgb(0xfde3a2), paper1: rgb(0xfbd3b9), paper2: rgb(0xe3c9f1), ros: rgb(0xe08a2c), rosR: 0.5, fov: 28 },
   pay: { ...base, cam: [-2.5, 1.2, 7.2], look: [0, 0.95, 0], at: [0.4, -0.04], fade: [0.37, 0.56, -1, -0.9], paper0: rgb(0xcfe4fb), paper1: rgb(0xd8d2f8), paper2: rgb(0xfad7e2), ros: rgb(0x5a77d8), rosR: 0.55, fov: 25 },
+  swap: { ...base, cam: [-0.5, 1.75, 8.4], look: [0.1, 1.12, 0], at: [0.4, -0.02], post: -0.6, gone: 22, fade: [0.36, 0.46, -1, -0.9], ros: rgb(0x5a77d8), rosR: 0.55, city: 0.7 },
   proof: { ...base, cam: [-1.9, 3.4, 9], look: [-0.3, 3.2, 0], street: 0, uv: 1, at: [0.3, 0], rosR: 0.66, ink: PALE, frame: 1 },
   sheet: { ...base, cam: [8, 25, 21], look: [0, 0, 0.6], at: [0.42, 0.0], street: 0, sheet: 1, fade: [-1, -0.9, -1, -0.9], paper0: rgb(0xd8cff5), paper1: rgb(0xd3ebe4), paper2: rgb(0xfbe4b4), rosA: 0, wave: 0.6, fov: 34 },
   end: { ...base, cam: [7, 30, 20], look: [0, 0, 0.4], at: [0, 0], street: 0, fade: [-1, -0.9, -1, -0.9], sheet: 0, rosA: 0, wave: 0.7, fov: 34, quiet: [0.5, 0.5, 0.5, 0.6] },
@@ -45,6 +48,7 @@ export function createNote(canvas, { still }) {
   // ---- the real things, lit like a small studio ----
   const real = new T.Scene(), sun = new T.DirectionalLight(0xfff1dc, 2.6), sky = new T.HemisphereLight(0xe6deff, 0x8d7fc0, 0.5); real.environment = surroundings(gl); real.environmentIntensity = 0.85; real.add(sun, sun.target, sky);
   gl.shadowMap.enabled = true; gl.shadowMap.autoUpdate = false; gl.shadowMap.type = T.PCFShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; const reach = (r) => { const c = sun.shadow.camera; if (c.right !== r) { c.left = c.bottom = -r; c.right = c.top = r; c.near = 0.5; c.far = 40; c.updateProjectionMatrix(); } };
+  const station = makePost({ still, imprint }), SWAP = Object.keys(VIEWS).indexOf("swap"); real.add(station.post); let other = null, isOther = false;
   const solid = new T.Group(), rolling = [], lamps = []; real.add(solid); let sign = null, copies = null; const beam = new T.Mesh(new T.ConeGeometry(0.95, 4.6, 40, 1, true).translate(0, -2.3, 0).rotateZ(1.42), new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: "varying float d; void main(){ d = length(position) / 4.7; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }", fragmentShader: "uniform float k; varying float d; void main(){ float a = k * 0.34 * pow(max(1.0 - d, 0.0), 1.6); gl_FragColor = vec4(vec3(1.0, 0.86, 0.5) * 1.6, a); }" })); beam.position.set(1.42, 0.755, 0); solid.add(beam);
 
   // ---- the name, behind the vehicle ----
@@ -91,25 +95,26 @@ export function createNote(canvas, { still }) {
   function frame(time, dt) {
     where += (along - where) * (still ? 1 : 1 - Math.exp(-dt * 7)); const v = view(where), intro = live.intro, speed = still ? 0 : live.speed;
     travelled += speed * dt * 4.2; const night = Math.min(1, live.night) * v.street;
-    cam.fov = v.fov * (narrow ? 1.9 + 0.25 * v.sheet + 0.12 * v.order : Math.max(1, 1.5 / cam.aspect)); cam.position.set(...v.cam); cam.lookAt(...v.look); cam.updateProjectionMatrix();
-    const sx = narrow ? 0 : v.at[0], sy = narrow ? 0.46 - 0.11 * v.letters : v.at[1]; cam.projectionMatrix.elements[8] = -sx; cam.projectionMatrix.elements[9] = -sy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    cam.fov = v.fov * (narrow ? 1.9 + 0.25 * v.sheet + 0.12 * v.order + v.tall[1] : Math.max(1, 1.5 / cam.aspect)); cam.position.set(...v.cam); cam.lookAt(...v.look); cam.updateProjectionMatrix();
+    const sx = narrow ? v.tall[0] : v.at[0], sy = narrow ? 0.46 - 0.11 * v.letters : v.at[1]; cam.projectionMatrix.elements[8] = -sx; cam.projectionMatrix.elements[9] = -sy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     shared.uNeg.value = night; city.uniforms.uInk.value = v.street * smooth(0.1, 0.9, intro); city.uniforms.uPower.value = 1; city.uniforms.uColour.value = 0.9;
-    rickMat.uniforms.uInk.value = v.street; rickMat.uniforms.uPower.value = live.power; rickMat.uniforms.uColour.value = live.colour; street.visible = v.street > 0.004; far.uniforms.uInk.value = v.street * v.city * smooth(0.1, 0.9, intro); far.uniforms.uColour.value = 0.95; shared.uShade.value = live.drive;
-    rick.position.set(live.drive, still ? 0 : Math.sin(time * 21) * 0.006 * live.speed + Math.sin(time * 5.3) * 0.006 * live.speed, 0); for (const x of wheels) x.rotation.z = -(travelled + live.drive) / 0.29;
+    rickMat.uniforms.uInk.value = v.street; rickMat.uniforms.uPower.value = live.power; rickMat.uniforms.uColour.value = live.colour; street.visible = v.street > 0.004; far.uniforms.uInk.value = v.street * v.city * smooth(0.1, 0.9, intro); far.uniforms.uColour.value = 0.95; shared.uShade.value = live.drive + v.gone;
+    const rx = live.drive + v.gone; rick.position.set(rx, still ? 0 : Math.sin(time * 21) * 0.006 * live.speed + Math.sin(time * 5.3) * 0.006 * live.speed, 0); for (const x of wheels) x.rotation.z = -(travelled + live.drive) / 0.29;
     marks.position.x = -(travelled % 4); for (const p of passing) { const q = p.x - travelled * p.rate, s = p.span; p.m.position.x = ((((q + s / 2) % s) + s) % s) - s / 2; }
     
     solid.visible = v.street > 0.004; solid.position.copy(rick.position); for (const x of lamps) x.emissiveIntensity = live.power * (0.35 + 2.4 * night); beam.material.uniforms.k.value = night * live.power; beam.visible = night > 0.01;
+    station.post.visible = v.street > 0.004 && v.post > -14; station.post.position.set(v.post, 0, -0.9); station.set(where > SWAP - 1.2, night);
     if (sign) { sign.visible = v.letters > 0.02; sign.position.y = (1 - smooth(0, 1, v.letters)) * -6 - (1 - smooth(0.25, 1, intro)) * 6; }
     orderGroup.visible = v.order > 0.004; const sway = still ? 0 : Math.sin(time * 0.7) * 0.015; orderGroup.rotation.z = 0.05 + sway;
     for (const x of hands) { x.g.visible = v.seal > 0.004 && x.on > 0.02; const k = x.down, turn = smooth(0, 0.62, k), go = smooth(0.45, 1, k), away = (1 - x.on) * 2.4; x.g.scale.setScalar(0.66); x.g.position.set(x.spot[0] + (1 - go) * 0.06, x.spot[1] - (1 - go) * 0.5 - away, 0.045 + (1 - go) * (1.35 + (still ? 0 : Math.sin(time * 1.3) * 0.05)) + away * 0.5); x.g.rotation.set(-0.95 + turn * (Math.PI / 2 + 0.95), 0, (1 - turn) * (0.22 + (still ? 0 : Math.sin(time * 0.9) * 0.08))); }
     sheet.visible = v.sheet > 0.004; if (copies) copies.group.visible = sheet.visible; fleetMat.uniforms.uInk.value = v.sheet; if (sheet.visible) fleetPose(time);
     u.uTime.value = still ? 0 : time; u.uNeg.value = night; u.uUv.value = v.uv; u.uRos.value = v.rosA * smooth(0, 0.7, intro) * (1 - night * 0.5); u.uRosR.value = v.rosR * (narrow ? 0.62 : 1) * (0.86 + 0.14 * smooth(0, 1, intro)); u.uWave.value = v.wave; u.uFrame.value = v.frame; u.uCentre.value.set(sx, narrow ? sy + 0.1 : sy + 0.08);
     const dark = [0.105, 0.06, 0.3]; ["paper0", "paper1", "paper2"].forEach((k, i) => u[`uPaper${i}`].value.set(...mix(v[k], dark.map((x, j) => x + [0, 0.02, 0.05][i] * (j + 1)), night))); u.uInkCol.value.set(...mix(v.ink, PALE, night)); u.uRosCol.value.set(...mix(v.ros, [0.45, 0.36, 0.85], night));
-    u.uSeed.value.set(...live.seed); narrow ? u.uQuiet.value.set(0.5, 0.26, 0.16, 0.95) : u.uQuiet.value.set(...v.quiet); narrow ? u.uFade.value.set(-1, -0.9, 0.5, 0.6) : u.uFade.value.set(...v.fade); u.uLamp.value.set(...live.lamp); u.uLampR.value = live.lampR + live.lit * 1.6;
+    u.uSeed.value.set(...live.seed); narrow ? u.uQuiet.value.set(0.5, 0.26, 0.16, 0.95) : u.uQuiet.value.set(...v.quiet); narrow ? u.uFade.value.set(-1, -0.9, 0.54 - 0.04 * v.letters, 0.62 - 0.02 * v.letters) : u.uFade.value.set(...v.fade); u.uLamp.value.set(...live.lamp); u.uLampR.value = live.lampR + live.lit * 1.6;
     point.x += (point.tx - point.x) * 0.12; point.y += (point.ty - point.y) * 0.12; u.uPoint.value.set(point.x, point.y);
     
     // the light follows whatever is in view, and dims at night
-    const day = 1 - night * 0.84, up = v.order > 0.004 ? 11 : 0; sun.intensity = 2.6 * day; sky.intensity = 0.5 * day; real.environmentIntensity = 0.85 * (1 - night * 0.72); sun.position.set(4.2 + (up ? -7.5 : 0), 7.2 + up, 6.2 + (up ? 2 : 0)); sun.target.position.set(0, up, 0); reach(v.sheet > 0.004 ? 14 : up ? 3.4 : v.letters > 0.02 ? 6 : 2.6);
+    const day = 1 - night * 0.84, up = v.order > 0.004 ? 11 : 0; sun.intensity = 2.6 * day; sky.intensity = 0.5 * day; real.environmentIntensity = 0.85 * (1 - night * 0.72); sun.position.set(4.2 + (up ? -7.5 : 0), 7.2 + up, 6.2 + (up ? 2 : 0)); sun.target.position.set(0, up, 0); reach(v.sheet > 0.004 ? 14 : up ? 3.4 : v.letters > 0.02 ? 6 : station.post.visible ? 4.6 : 2.6);
     u.uReal.value = Math.max(v.street * live.power, v.order, v.sheet); const any = u.uReal.value > 0.003; if (any) { gl.shadowMap.needsUpdate = v.order > 0.004 || v.sheet > 0.004 || intro < 1 || Math.abs(where - along) > 0.001 || tick++ % 12 === 0; gl.setRenderTarget(lit); gl.setClearColor(0x000000, 0); gl.clear(); gl.render(real, cam); }
     gl.setRenderTarget(rt); gl.setClearColor(0x000000, 0); gl.clear(); gl.render(scene, cam); gl.setRenderTarget(null); gl.render(print, eye);
     // If the device cannot keep up, print at a lower resolution instead of stuttering.
@@ -123,16 +128,24 @@ export function createNote(canvas, { still }) {
     const m = await loadModels(), ink = { body: engrave(m.rick.body), wheel: engrave(m.rick.wheel) }; add(ink.body, rickMat, rick); solid.add(m.rick.body, m.rick.glass);
     for (const p of M.WHEELS) { const a = add(ink.wheel, rickMat, rick), b = m.rick.wheel.clone(); a.position.set(...p); const g = new T.Group(); g.add(b); g.position.set(...p); solid.add(g); wheels.push(a, g); }
     m.rick.body.traverse((x) => { if (x.material?.userData.lamp) lamps.push(x.material); });
-    sign = m.sign; sign.position.set(-0.1, 0, -3.6); sign.scale.setScalar(0.98); real.add(sign); for (const x of hands) { const s = m.seal.clone(); s.traverse((k) => { if (k.isMesh && k.material.name === "wood") { k.material = k.material.clone(); k.material.color.set(x.tint); } }); x.g.add(s); }
+    other = otherRide(m.rick.body); solid.add(other.cover); other.set(isOther); sign = m.sign; sign.position.set(-0.1, 0, -3.6); sign.scale.setScalar(0.98); real.add(sign); for (const x of hands) { const s = m.seal.clone(); s.traverse((k) => { if (k.isMesh && k.material.name === "wood") { k.material = k.material.clone(); k.material.color.set(x.tint); } }); x.g.add(s); }
     copies = many(m.small, 24, 0.86); real.add(copies.group); gl.compile(real, cam);
   }
   return {
     load, frame, size, drawOrder, goTo: (p) => (along = p), jump: (p) => (along = where = p), get at() { return where; }, live, VIEWS,
     pointer(x, y) { point.tx = (x - 0.5) * cam.aspect; point.ty = 0.5 - y; if (point.x > 5) { point.x = point.tx; point.y = point.ty; } live.lamp = [x * 2 - 1, 1 - y * 2]; },
     intro: () => { if (still) return; gsap.to(live, { intro: 1, duration: 2.4, ease: "power2.inOut" }); gsap.to(live, { drive: 0, duration: 2.6, delay: 0.5, ease: "power3.out" }); },
+    /** Skips the entrance, for somebody who arrives in the middle of the page. */
+    here() { gsap.killTweensOf(live, "intro,drive"); live.intro = 1; live.drive = 0; },
     pose({ power, moving, night = 0 }) { gsap.killTweensOf(live, "power,colour,speed,night"); const d = still ? 0 : 0.5; gsap.to(live, { power: +power, colour: power ? 1 : 0.16, speed: +moving, night, duration: d }); },
     async cut() { await to(live, { power: 0, colour: 0.16, duration: 0.25, ease: "steps(3)" }); await to(live, { speed: 0, duration: 1.1, ease: "power3.out" }); },
     async revive() { await to(live, { power: 1, colour: 1, duration: 0.7, ease: "power2.out" }); to(live, { speed: 1, duration: 1.6, ease: "power2.in" }); },
+    screen: station.screen, peel: station.peel, alarm: station.alarm,
+    /** One rickshaw leaves, and the other one comes: the blue one with an ordinary battery, or ours. */
+    async ride(ordinary) {
+      if (ordinary === isOther) return; isOther = ordinary; gsap.killTweensOf(live, "drive"); if (still || live.intro < 1) { other?.set(isOther); return; }
+      await to(live, { drive: live.speed > 0.3 ? 9 : -9, duration: 0.6, ease: "power2.in" }); other?.set(isOther); live.drive = -9; await to(live, { drive: 0, duration: 1.1, ease: "power3.out" });
+    },
     brake: () => to(live, { speed: 0, duration: 1.5, ease: "power2.out" }),
     /** Days pass: the ink turns to light on dark paper and back again. */
     async nights(n) { if (still) return; await to(live, { night: 1, duration: 0.65, ease: "sine.inOut", repeat: n * 2 - 1, yoyo: true }); live.night = 0; },
