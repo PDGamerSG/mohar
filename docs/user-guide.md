@@ -68,7 +68,7 @@ A company that the registry has not checked shows red, and the phone offers no y
 ### Ask for a stop, then pay
 
 1. Open the lender console from `/business`. Press **Request pause** for Ramesh, who is two days late.
-2. Skip three days. Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
+2. Press **Skip 1 day** three times. Ramesh is still driving, so the power stays on. Press **Park**, then **Skip 3 h** until the simulated clock is between 10 am and 5 pm. The power goes off after two minutes parked in those hours.
 3. Open the driver page and pay. The power returns.
 
 ### Play a thief with every key

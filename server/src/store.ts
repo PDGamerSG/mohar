@@ -1,4 +1,5 @@
 // Postgres in production, the same SQL on an embedded Postgres (PGlite) for local runs and tests.
+import { mkdirSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { who } from "./who.ts";
 
@@ -50,6 +51,7 @@ export async function openStore(url = process.env.DATABASE_URL, dir = process.en
     return { kind: "postgres", query: async (s, p) => (await pool.query(s, p as any[])).rows, close: () => pool.end() };
   }
   const { PGlite } = await import("@electric-sql/pglite");
+  if (dir) mkdirSync(dir, { recursive: true }); // PGlite makes only the last folder of the path
   const db = dir ? new PGlite(dir) : new PGlite();
   await db.exec(SCHEMA);
   return { kind: dir ? "embedded postgres (file)" : "embedded postgres (memory)", query: async (s, p) => (await db.query(s, p as any[])).rows as Rows, close: () => db.close() };
