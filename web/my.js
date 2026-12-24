@@ -113,7 +113,14 @@ function choose(x, a) {
 }
 
 // ---- drawing ----
+/** A request or a detail is one step into the app, so the phone's back button leads out of it and not out of the app.
+ *  In a browser that is a step in its history. The Android app asks here instead. */
+let inside = false, leaving = false;
+function step() { if (inApp) return; if (page && !inside) { inside = true; history.pushState(null, ""); } else if (!page && inside) { inside = false; leaving = true; history.back(); } }
+if (inApp) globalThis.moharBack = () => { if (!page && tab === "ev") return false; page = null; tab = "ev"; draw(true); return true; };
+addEventListener("popstate", () => { if (leaving) { leaving = false; return; } if (inside) { inside = false; page = null; draw(true); } });
 function draw(top = false) {
+  step();
   document.documentElement.lang = lang; $("#lang").textContent = t.other; const v = $("#view");
   if (!evs.length) { $("#tabs").hidden = true; show("#view", page ? page() : [h("div", { class: "start" }, h("img", { src: "/icons/mohar-192.png", alt: "" }), h("h1", {}, t.startHead), h("p", {}, t.startText), wide(t.tryIt, demo, "main"), inApp && wide(t.scan, async () => arrive(await scanCode())), h("p", {}, t.card), h("p", { class: "soft" }, t.simulated))]); return; }
   $("#tabs").hidden = !!page; show("#tabs", ["ev", "uses", "more"].map((k) => h("button", { type: "button", ...(k === tab && { "aria-current": "page" }), onclick: () => { tab = k; draw(true); } }, t[k])));

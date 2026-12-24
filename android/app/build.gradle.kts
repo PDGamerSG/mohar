@@ -17,6 +17,9 @@ android {
 }
 
 dependencies {
+    // The fingerprint library brings versions of these two from 2021. With them the back button always closes the app on Android 16.
+    implementation("androidx.activity:activity:1.10.1")
+    implementation("androidx.fragment:fragment:1.8.8")
     implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.core:core:1.16.0")
     implementation("androidx.webkit:webkit:1.14.0")

@@ -87,7 +87,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack, 2,000 times each | 30,000 sent, 0 got through |
 | The ESP32 sketch on a stand-in board: code without a network, removal, restart | 13 of 13 pass |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 130 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 131 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 

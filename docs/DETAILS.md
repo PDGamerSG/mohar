@@ -47,7 +47,9 @@ A new card or a sale ends the old phone and every permit. An EV with an open loa
 
 **From a company's server.** `node scripts/company.mjs https://mohar.pallabdas.me` runs every step with an invented company. Each call carries `Mohar-Company` and `Mohar-Signature: time.signature`, over `MOHAR-CALL:method:path:time:sha256(body)`.
 
-**Android.** `android/` holds the app. It shows the same pages, and adds three things: the key in the phone's keystore, a scanner, and its own window before a permit or a sale is signed. That window reads the text that gets signed, asks for the fingerprint or the phone's lock, and does not trust the page. Build it with `./gradlew assembleDebug`. It needs Android 9 or newer. We tried it on an Android 15 emulator, with and without a PIN, and not on a real phone. The scanner is Google's (ML Kit), and we have not scanned a printed code with it.
+**Android.** `android/` holds the app. It shows the same pages, and adds three things: the key in the phone's keystore, a scanner, and its own window before a permit or a sale is signed. That window reads the text that gets signed, asks for the fingerprint or the phone's lock, and does not trust the page. Build it with `./gradlew assembleDebug`. It needs Android 9 or newer. The scanner is Google's (ML Kit).
+
+**The test phone.** All tests of the app run on one emulated phone, Android 16 with Google Play. It has a fingerprint, a PIN, and a camera that sees any code we hold in front of it. `npm run phone -- test` plays an owner from the first scan to the end of a permit, 14 checks in about a minute and a half, against a local server. Add `live` for the real site. `npm run phone` lists the other commands. We have not used a real phone yet.
 
 **Limits.** The registry is played by a button. In real use a person has to compare a company's papers with public records. The lender's desk can make a new card, so it can replace an owner's phone. The old phone sees it at once, but cannot prevent it. The battery's public record (heat, removals, theft yes or no) stays open to anybody who asks the battery, as a buyer needs it. What a company has already read cannot be taken back.
 
@@ -274,7 +276,7 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
 
-The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch takes sealed orders over MQTT and the nine-digit code from a keypad, without a network. A contact raises the alarm when the battery is out of its vehicle for a second. The load runs through the closed contact of a relay, and the coil is powered only to cut it, so a dead chip or a restart leaves the vehicle running.
+The ESP32 sketch compiles (951,221 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch takes sealed orders over MQTT and the nine-digit code from a keypad, without a network. A contact raises the alarm when the battery is out of its vehicle for a second. The load runs through the closed contact of a relay, and the coil is powered only to cut it, so a dead chip or a restart leaves the vehicle running.
 
 The sketch file itself runs in `npm run test:c`, on a stand-in for the board that plays pins, keys and time: 13 tests, among them two days without a network, five wrong codes, a bump in the road and a restart in the middle of a ride. That does not show timing on the chip, wiring or radio. The circuit was loaded in Wokwi once, with a small test program: contact and keypad answered. The sketch has not run on a real board. The driver's phone over Bluetooth is not in the sketch. Firmware updates are not wired up on the ESP32.
 
@@ -296,7 +298,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 130 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 129 pass and one is skipped |
+| Server tests, 24 December 2026 | 131 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 130 pass and one is skipped |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
