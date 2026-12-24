@@ -6,6 +6,7 @@ Each judging area of the hackathon, what to open or run, and what you should see
 
 | Time | What to do | What you should see |
 | --- | --- | --- |
+| 2:24 | Watch the [demo video](https://youtu.be/PKJv-H73yy8) | The attack, the charger, a fair stop, a payment without a network, and every app, recorded on the live site |
 | 1 minute | Open [`/three`](https://mohar.pallabdas.me/three) and press **Switch both off** | The ordinary battery loses power while moving. The one with Mohar answers "not a sealed command" |
 | 3 minutes | Finish that page: pay, then check the record | Power comes back without a network. Hide one entry, and your browser finds it |
 | 3 minutes | Open [`/ev`](https://mohar.pallabdas.me/ev) and play the dishonest person | Five moments, five answers |

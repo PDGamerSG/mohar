@@ -5,6 +5,8 @@
 
 Live link: [mohar.pallabdas.me](https://mohar.pallabdas.me/)
 
+Demo video, 2:24: [youtu.be/PKJv-H73yy8](https://youtu.be/PKJv-H73yy8)
+
 <p align="center">
   <img src="docs/images/hero.jpg" width="760"
        alt="The Mohar front page: an e-rickshaw in front of a large Hindi sign that says Mohar, with the headline: Keep fishy people off your EV">
