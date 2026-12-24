@@ -48,11 +48,11 @@ export function install(file, host) {
 /** Everything on the screen with words or a name, from the same list that a screen reader gets. */
 export function screen() {
   try {
-    shell("uiautomator dump /sdcard/screen.xml >/dev/null 2>&1");
+    shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml >/dev/null 2>&1"); // never an old reading, if Android could not make a new one
     return [...shell("cat /sdcard/screen.xml").matchAll(/<node [^>]*>/g)].map(([n]) => { const at = (k) => new RegExp(` ${k}="([^"]*)"`).exec(n)?.[1] ?? "", b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(at("bounds")).slice(1).map(Number); return { text: at("text") || at("content-desc"), id: at("resource-id"), on: at("enabled") === "true", x: (b[0] + b[2]) >> 1, y: (b[1] + b[3]) >> 1 }; });
   } catch { return []; }
 }
-export async function see(what, seconds = 15) {
+export async function see(what, seconds = 30) {
   for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(300)) { const n = screen().findLast((x) => what.test(x.text)); if (n) return n; }
   throw new Error(`Not on the screen: ${what}. There is: ${screen().map((x) => x.text).filter(Boolean).join(" | ").slice(0, 400)}`);
 }
