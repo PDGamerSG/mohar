@@ -2,7 +2,7 @@
   "name": "mohar",
   "version": "0.2.0",
   "private": true,
-  "description": "Connected is not trusted: see what gets out, and decide who may give orders to your things",
+  "description": "Keeps fishy people off an electric vehicle: sealed battery orders, checked chargers, permits that the owner signs",
   "license": "MIT",
   "type": "module",
   "engines": {
