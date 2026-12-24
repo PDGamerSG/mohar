@@ -1,6 +1,11 @@
 // The Mohar battery agent on an ESP32, joined to the cloud over MQTT. Runs in Wokwi or on a real board.
-// No battery is attached: a button stands in for the motor, LEDs for the discharge switch, the speed cap and the
-// charge switch. A 10k NTC on GPIO34 reads the temperature. Firmware updates are not wired up on the board yet.
+// No battery is attached: a button stands in for the motor, a lamp behind a relay for the discharge path, LEDs for the
+// speed cap and the charge switch. A 10k NTC on GPIO34 reads the temperature. A keypad takes the nine-digit code when
+// there is no network, and a contact notices when the battery leaves its vehicle.
+// Not wired up yet: firmware updates, and the driver's phone over Bluetooth.
+//
+// The relay's closed contact carries the load, and the coil is powered only to cut it. So a dead chip, a restart or a
+// loose wire leaves the vehicle running. A relay is for a demo at low voltage; a real pack needs a rated contactor.
 //
 // The broker is public and not trusted, and the link is not encrypted, on purpose. Commands are sealed for
 // this battery, and time messages and reports carry a MAC. An eavesdropper sees traffic but cannot command.
@@ -14,7 +19,9 @@ extern "C" {
 }
 #include "provision.h"  // made by firmware/esp32/provision.mjs from the console's device file
 
-static const int PIN_POWER = 26, PIN_LIMP = 27, PIN_CHARGE = 25, PIN_RIDE = 14, PIN_EMERGENCY = 13, PIN_NTC = 34;
+static const int PIN_RELAY = 32, PIN_SEAT = 33, PIN_LIMP = 27, PIN_CHARGE = 25, PIN_RIDE = 14, PIN_EMERGENCY = 13, PIN_NTC = 34;
+static const int PIN_ROWS[4] = {23, 22, 21, 19}, PIN_COLS[3] = {18, 17, 16};
+static const int RELAY_CUTS = HIGH;  // LOW for a relay board that switches on a low input
 static mohar_pack pack;
 static uint32_t now_s, sent_seq, last_report, last_tick_ms, base_ms;
 static bool riding = true;
@@ -30,7 +37,7 @@ static void mac_hex(char hex[33], const char *purpose, const uint8_t *text, size
   crypto_sha512_hmac_update(&c, (const uint8_t *)purpose, strlen(purpose));
   crypto_sha512_hmac_update(&c, text, n);
   crypto_sha512_hmac_final(&c, m);
-  for (int i = 0; i < 16; i++) sprintf(hex + 2 * i, "%02x", m[i]);
+  for (int i = 0; i < 16; i++) snprintf(hex + 2 * i, 3, "%02x", m[i]);
 }
 
 static int hex_out(int n, const uint8_t *b, size_t size) {
@@ -103,9 +110,64 @@ static void on_message(char *topic, uint8_t *msg, unsigned int len) {
   }
 }
 
+static void drive_relay(bool power) { digitalWrite(PIN_RELAY, power ? !RELAY_CUTS : RELAY_CUTS); }
+
+// ---- the nine-digit code: keypad or serial line, no network needed ----
+static void typed(char c) {
+  static char digits[10];
+  static uint8_t n;
+  static uint32_t last;
+  if (millis() - last > 30000) n = 0;  // half a code from the last person is not yours
+  last = millis();
+  if (c >= '0' && c <= '9') { if (n < 9) digits[n] = c; if (n < 10) n++; return; }
+  if (c == '#' && n != 9) Serial.println("a code has 9 digits");  // a slip of the finger does not count as a wrong code
+  if (c == '#' && n == 9) {
+    digits[9] = 0;
+    int r = mohar_code(&pack, strtoul(digits, nullptr, 10), now_s);
+    Serial.printf("code: %s (code %d)\n", r ? "REFUSED" : "accepted", r);
+    save();
+    report();
+  }
+  if (c == '#' || c == '*') n = 0;
+}
+
+static char keypad() {
+  char found = 0;
+  for (int r = 0; r < 4; r++) {
+    // Only the row that is asked drives its wire. Two pressed keys can then never join a high and a low output.
+    digitalWrite(PIN_ROWS[r], LOW); pinMode(PIN_ROWS[r], OUTPUT);
+    delayMicroseconds(5);
+    for (int c = 0; c < 3; c++) if (digitalRead(PIN_COLS[c]) == LOW) found = found ? '?' : "123456789*0#"[3 * r + c];
+    pinMode(PIN_ROWS[r], INPUT);
+  }
+  return found == '?' ? 0 : found;
+}
+
+static void read_code() {
+  static char before, down;
+  char k = keypad();
+  if (k == before && k != down) { down = k; if (k) typed(k); }  // the same key twice in a row, so a bouncing contact counts once
+  before = k;
+  while (Serial.available()) { char c = (char)Serial.read(); typed(c == '\n' ? '#' : c); }
+}
+
+// ---- removal: the contact is closed while the battery sits in its vehicle. A cut wire counts as removed ----
+static void watch_seat() {
+  static uint32_t since;
+  static bool open;
+  if (digitalRead(PIN_SEAT) == LOW) { open = false; return; }
+  if (!open) { open = true; since = millis(); }
+  if (pack.tampered_at || millis() - since < 1000) return;  // a bump in the road is shorter than a second
+  mohar_tamper(&pack, now_s);
+  Serial.println("removed from the vehicle: alarm");
+  save();
+  report();
+}
+
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_RIDE, INPUT_PULLUP); pinMode(PIN_EMERGENCY, INPUT_PULLUP);
+  pinMode(PIN_RIDE, INPUT_PULLUP); pinMode(PIN_EMERGENCY, INPUT_PULLUP); pinMode(PIN_SEAT, INPUT_PULLUP);
+  for (int pin : PIN_COLS) pinMode(pin, INPUT_PULLUP);
   uint8_t seed[32], id[16] = {0};
   strncpy((char *)id, PACK_ID, 16);
   flash.begin("mohar");
@@ -114,7 +176,7 @@ void setup() {
   if (kept && !ours && flash.getUInt("made", 0) != PROVISIONED_AT) flash.remove("pack"), kept = 0;  // a new device file: start over
   if (kept && !ours) {
     // State written by firmware with another layout. Wiping it could take away a paid-off battery, so keep the power on and ask for service.
-    pinMode(PIN_POWER, OUTPUT); digitalWrite(PIN_POWER, HIGH);
+    drive_relay(true); pinMode(PIN_RELAY, OUTPUT);
     for (;;) { Serial.println("saved state cannot be read: power stays on, visit a service desk"); delay(10000); }
   }
   if (!kept) {
@@ -125,8 +187,8 @@ void setup() {
     save();
   }
   // The output takes its saved value before it becomes an output, so a restart never blinks the power off mid-ride.
-  digitalWrite(PIN_POWER, pack.on); digitalWrite(PIN_LIMP, pack.limited); digitalWrite(PIN_CHARGE, LOW);
-  pinMode(PIN_POWER, OUTPUT); pinMode(PIN_LIMP, OUTPUT); pinMode(PIN_CHARGE, OUTPUT);
+  drive_relay(pack.on); digitalWrite(PIN_LIMP, pack.limited); digitalWrite(PIN_CHARGE, LOW);
+  pinMode(PIN_RELAY, OUTPUT); pinMode(PIN_LIMP, OUTPUT); pinMode(PIN_CHARGE, OUTPUT);
   now_s = pack.clock;
   snprintf(t_cmd, sizeof t_cmd, "mohar-v1/%s/%s/cmd", ROOM_ID, PACK_ID);
   snprintf(t_time, sizeof t_time, "mohar-v1/%s/%s/time", ROOM_ID, PACK_ID);
@@ -160,6 +222,8 @@ void loop() {
   if (millis() - base_ms >= 1000) { now_s += (millis() - base_ms) / 1000; base_ms += (millis() - base_ms) / 1000 * 1000; }
   if (pressed(PIN_RIDE, w1)) { riding = !riding; Serial.println(riding ? "riding" : "parked"); report(); }
   if (pressed(PIN_EMERGENCY, w2)) { Serial.println(mohar_emergency(&pack, now_s) ? "emergency unlock already used" : "emergency unlock"); save(); report(); }
+  read_code();
+  watch_seat();
   if (millis() - last_tick_ms >= 1000) {
     last_tick_ms = millis();
     uint32_t seq = pack.log_seq;
@@ -167,7 +231,7 @@ void loop() {
     int32_t dc = 0;
     bool ok = read_temp(&dc);
     digitalWrite(PIN_CHARGE, mohar_health(&pack, dc, riding ? 9000 : 200, ok, now_s));
-    digitalWrite(PIN_POWER, state > 0); digitalWrite(PIN_LIMP, state == 2);
+    drive_relay(state > 0); digitalWrite(PIN_LIMP, state == 2);
     if (pack.log_seq != seq) { save(); report(); }
   }
   if (mqtt.connected() && millis() - last_report > 5000) report();
