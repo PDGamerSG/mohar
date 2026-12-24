@@ -10,18 +10,23 @@ import { charger, CHARGER, Kit, paint, PAINT, person, street, town } from "./bui
 const HOURS = {
   morning: { high: 0x8fb9de, air: 0xdbe7ef, ground: 0xc9d6dc, sun: [0xfff0d6, 3.9, 14, 17, 17], fill: 1.9, lamps: 0, near: 26, far: 88 },
   noon: { high: 0x86b7da, air: 0xe6ebe4, ground: 0xd3d8cf, sun: [0xfff6e4, 3.6, 9, 20, 22], fill: 2, lamps: 0, near: 20, far: 80 },
+  afternoon: { high: 0x7ea3cf, air: 0xf3ddb0, ground: 0xd2c3a2, sun: [0xffdca2, 3.3, 19, 13, 19], fill: 1.6, lamps: 0, near: 20, far: 78 },
   dusk: { high: 0x5b5a9e, air: 0xf0a883, ground: 0xb98e8c, sun: [0xffa062, 2.7, 22, 7.5, 13], fill: 0.95, lamps: 0.55, near: 20, far: 76 },
   night: { high: 0x10143a, air: 0x2b3068, ground: 0x4a5190, sun: [0x93a6ff, 0.95, -10, 18, 16], fill: 0.5, lamps: 1, near: 20, far: 84 },
+  dawn: { high: 0x9db5e6, air: 0xf4e0e2, ground: 0xd5c8cf, sun: [0xffe2c6, 3.4, 13, 12, 20], fill: 1.7, lamps: 0, near: 22, far: 82 },
 };
 /** Where the camera stands for each chapter. at: place, to: what it looks at, side: how far the subject moves off the middle on a wide screen. */
 const VIEWS = {
   hero: { at: [13.5, 5.6, 25.5], to: [1.6, 2.3, 3], fov: 30, hour: "morning", side: 0.17, tall: { at: [17, 8, 34], to: [2.4, 2.2, 3] } },
   charge: { at: [3.1, 2.0, 14.6], to: [4.3, 1.3, 6.2], fov: 32, hour: "morning", side: 0.19, tall: { at: [3.6, 2.4, 19], to: [4.3, 1.1, 6.2] } },
   drive: { at: [2.6, 2.6, 18.6], to: [4.6, 1.15, 7.6], fov: 32, hour: "noon", side: 0.18, tall: { at: [2.4, 3.2, 23], to: [3.2, 1.0, 7.6] } },
+  stop: { at: [-0.9, 2.5, 17.4], to: [-3.2, 1.2, 7.2], fov: 33, hour: "afternoon", side: 0.18, tall: { at: [-1.4, 3, 22], to: [-3.6, 0.9, 7.2] } },
   pay: { at: [-1.9, 1.9, 13.4], to: [-3.6, 1.15, 6.6], fov: 34, hour: "dusk", side: 0.18, tall: { at: [-2.4, 2.4, 17.5], to: [-4.2, 1.0, 6.6] } },
   swap: { at: [2.2, 1.9, 13.2], to: [3.9, 1.3, 6], fov: 32, hour: "night", side: 0.18, tall: { at: [2.8, 2.3, 17], to: [4.0, 1.1, 6] } },
+  // The next morning: the same rickshaw at the same charger, and the camera goes to its battery.
+  battery: { at: [5.1, 1.5, 12.7], to: [5.75, 0.95, 7.2], fov: 30, hour: "dawn", side: 0.23, tall: { at: [5.0, 1.5, 13.4], to: [5.7, 0.62, 7.2] } },
 };
-export const ORDER = Object.keys(VIEWS), [HERO, CHARGE, DRIVE, PAY, SWAP] = ORDER.keys();
+export const ORDER = Object.keys(VIEWS), [HERO, CHARGE, DRIVE, STOP, PAY, SWAP, BATTERY] = ORDER.keys();
 /** Everybody who reaches for one EV. The places are around its battery. */
 const IDS = ["charger", "stranger", "lender", "thief", "seller"], BAY = CHARGER[0] + 2.55, HOME = -4.4, LANE = 7.1, mix = (a, b, t) => a + (b - a) * t, ease = (t) => t * t * (3 - 2 * t), v3 = (a) => new T.Vector3(...a);
 
@@ -47,14 +52,14 @@ export function makeWorld(canvas, { still }) {
   const N = IDS.length, state = IDS.map(() => 0), hot = IDS.map(() => -1), wires = { time: { value: 0 }, state: { value: state }, hot: { value: hot }, night: { value: 0 }, fogColor: { value: new T.Color() }, fogNear: { value: 1 }, fogFar: { value: 2 } };
   const wireMat = new T.ShaderMaterial({ uniforms: wires,
     vertexShader: `attribute vec2 aWire; uniform float time; uniform float hot[${N}]; uniform float state[${N}]; varying float vP, vS, vH, vFog; varying vec3 vN;
-      void main(){ int i = int(aWire.x + 0.5); float u = uv.x; float a = fract(u * 3.0 - time * 0.09 - aWire.y); float p = smoothstep(0.045, 0.0, abs(a - 0.5)); float h = hot[i] < 0.0 ? 0.0 : smoothstep(0.05, 0.0, abs(u - hot[i]));
-        vP = p; vH = h; vS = state[i]; vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position + normal * (p * 0.055 + h * 0.13), 1.0); vFog = -m.z; gl_Position = projectionMatrix * m; }`,
+      void main(){ int i = int(aWire.x + 0.5); float u = uv.x; float a = fract(u * 3.0 - time * 0.09 - aWire.y); float p = smoothstep(0.045, 0.0, abs(a - 0.5)); float n = smoothstep(0.93, 0.985, u); /* thin where it meets the battery */ float h = hot[i] < 0.0 ? 0.0 : smoothstep(0.05, 0.0, abs(u - hot[i]));
+        vP = p; vH = h; vS = state[i]; vN = normalize(normalMatrix * normal); vec4 m = modelViewMatrix * vec4(position + normal * (p * 0.055 * (1.0 - n) + h * 0.13 - n * 0.02), 1.0); vFog = -m.z; gl_Position = projectionMatrix * m; }`,
     fragmentShader: `uniform vec3 fogColor; uniform float fogNear, fogFar, night; varying float vP, vS, vH, vFog; varying vec3 vN;
       void main(){ vec3 c = vec3(0.92, 0.42, 0.012); c = mix(c, vec3(0.55, 0.022, 0.016), clamp(vS, 0.0, 1.0)); c = mix(c, vec3(0.08, 0.025, 0.38), clamp(-vS, 0.0, 1.0)); float l = 0.62 + 0.38 * clamp(vN.y * 0.6 + vN.z * 0.5 + 0.2, 0.0, 1.0); c *= mix(l, 1.0, night * 0.8); c = mix(c, vec3(1.0, 0.86, 0.52), max(vP * 0.55, vH));
         gl_FragColor = vec4(mix(c, fogColor, smoothstep(fogNear, fogFar, vFog)), 1.0);\n#include <colorspace_fragment>\n}` });
   const reach = new T.Group(); scene.add(reach);
   IDS.forEach((id, i) => {
-    const e = new T.Vector3(BAY - 0.25 + (i - 2) * 0.16, 0.95, LANE + 0.3 + (i % 2) * 0.1), a = [2.5, 0.35, 1.1, 5.6, 2.0][i], away = new T.Vector3(BAY + Math.cos(a) * 52, 13 + i * 3, 1 - Math.sin(a) * 30), near = e.clone().add(new T.Vector3((i - 2) * 0.55, 2.3 + (i % 3) * 0.5, i === 3 ? 0.8 : 0.35)), mid = e.clone().lerp(away, 0.36); mid.y = 7.5 + i * 0.8;
+    const e = new T.Vector3(BAY - 0.25 + (i - 2) * 0.1, 0.72, LANE + 0.22 + (i % 2) * 0.08), a = [2.5, 0.35, 1.1, 5.6, 2.0][i], away = new T.Vector3(BAY + Math.cos(a) * 52, 13 + i * 3, 1 - Math.sin(a) * 30), near = e.clone().add(new T.Vector3((i - 2) * 0.55, 2.3 + (i % 3) * 0.5, i === 3 ? 0.8 : 0.35)), mid = e.clone().lerp(away, 0.36); mid.y = 7.5 + i * 0.8;
     const g = new T.TubeGeometry(new T.CatmullRomCurve3([away, mid, near, e], false, "centripetal"), 420, 0.034, 8), w = new Float32Array(g.attributes.position.count * 2); for (let j = 0; j < w.length; j += 2) { w[j] = i; w[j + 1] = i * 0.37; } g.setAttribute("aWire", new T.BufferAttribute(w, 2)); const m = new T.Mesh(g, wireMat); m.frustumCulled = false; reach.add(m);
   });
 
@@ -108,19 +113,20 @@ export function makeWorld(canvas, { still }) {
     const L = live.lamps; for (const [id, r] of Object.entries(rooms)) { r.mat.emissiveIntensity = L * 1.5 * (id === "side" ? 0.7 : 1); r.mat.color.set(L > 0.5 ? 0x1d2440 : 0x4e6f8c); }
     tw.lit.forEach((w, i) => far.setColorAt(i, tint.copy(pane).lerp(w[3] > 0.45 ? glow : B.set(0x1d2244), L))); far.instanceColor.needsUpdate = true;
     porch.intensity = L * 9; bulb.material.color.set(0xfff1cf).multiplyScalar(0.35 + 0.65 * L);
-    const on = Math.abs(live.p - PAY) < 0.6 ? live.head : 1; eye.material.color.set(0xffe9b0).multiplyScalar(0.2 + 0.8 * on); beam.intensity = on * L * 60; siren.intensity = live.p > SWAP - 0.6 ? live.alarm * 26 : 0;
+    const on = Math.abs(live.p - PAY) < 0.5 ? live.head : halted && Math.abs(live.p - STOP) <= 0.5 && Math.abs(rick.position.x - HOME) < 0.2 ? 0 : 1; eye.material.color.set(0xffe9b0).multiplyScalar(0.2 + 0.8 * on); beam.intensity = on * L * 60; siren.intensity = Math.abs(live.p - SWAP) < 0.6 ? live.alarm * 26 : 0;
   }
   /** What every figure does in the chapter that is open. */
-  let cutOff = false, speed = 3.2, clock = 0;
-  const MOVE = 3.2, steer = (g, to, dt) => { const x = g.position.x; if (still) { g.position.x = to; return; } if (x > to + 0.3) { roll(g, MOVE * dt); if (g.position.x > 13) g.position.x = -13; } else if (x < to) roll(g, Math.min(MOVE * dt, (to - x) * Math.min(1, dt * 2.2))); };
+  let cutOff = false, halted = false, speed = 3.2, clock = 0;
+  const MOVE = 3.2, steer = (g, to, dt, MOVE = 3.2) => { const x = g.position.x; if (still) { g.position.x = to; return; } if (x > to + 0.3) { roll(g, MOVE * dt); if (g.position.x > 13) g.position.x = -13; } else if (x < to) roll(g, Math.min(MOVE * dt, (to - x) * Math.min(1, dt * 2.2))); };
   function act(dt) {
     clock += dt; const was = rick.position.x, c = Math.round(live.p), day = Math.abs(live.p - DRIVE) < 0.75;
-    if (c <= CHARGE) steer(rick, BAY, dt); else if (c >= PAY) { if (rick.position.x > 3 && live.p > DRIVE + 0.5) rick.position.x = -8.5; steer(rick, HOME, dt); }
+    if (c <= CHARGE) steer(rick, BAY, dt); else if (c === BATTERY) { if (rick.position.x < BAY - 3) rick.position.x = BAY - 3; steer(rick, BAY, dt); } else if (c >= PAY) { if (rick.position.x > 3) rick.position.x = -8.5; steer(rick, HOME, dt); }
+    else if (c === STOP) { if (halted) steer(rick, HOME, dt, 4.6); else if (still) rick.position.x = -1.6; else { const here = Math.abs(live.p - STOP) < 0.1; roll(rick, MOVE * dt); if (rick.position.x > (here ? (wide() ? 6.5 : 1.5) : 9)) rick.position.x = here && !wide() ? -8.5 : -11; } }
     else if (still) { rick.position.x = 6.2; plain.position.x = 3; }
     else { roll(rick, MOVE * dt); if (rick.position.x > (cutOff ? 10.5 : 13)) rick.position.x = cutOff ? -3.4 : -4; speed = cutOff && plain.position.x > 3.4 ? speed * Math.exp(-dt * 2.4) : cutOff ? MOVE : MOVE; roll(plain, speed * dt); if (plain.position.x > 13) plain.position.x = -4; }
     for (const l of plain.children) if (l.name === "hazard") l.visible = cutOff && speed < 1.5 && (still || Math.floor(clock * 2.2) % 2 === 0);
-    plain.visible = day; stranger.visible = day; thief.visible = live.p > SWAP - 0.55; reach.visible = live.p < CHARGE - 0.4; cable.visible = c <= CHARGE && Math.abs(rick.position.x - BAY) < 0.06; sticker.visible = live.p < DRIVE;
-    const now = live.p > DRIVE ? 1 : 0; if (now !== part) { part = now; redraw(); }
+    plain.visible = day; stranger.visible = day; thief.visible = Math.abs(live.p - SWAP) < 0.55; reach.visible = live.p < CHARGE - 0.4 || live.p > BATTERY - 0.45; cable.visible = (c <= CHARGE || c === BATTERY) && Math.abs(rick.position.x - BAY) < 0.06; sticker.visible = live.p < DRIVE;
+    const now = live.p > DRIVE && live.p < BATTERY - 0.5 ? 1 : 0; if (now !== part) { part = now; redraw(); }
     if (rick.position.x !== was || day) gl.shadowMap.needsUpdate = true;
   }
   const tip = new T.Vector2(); let aim = null;
@@ -141,6 +147,10 @@ export function makeWorld(canvas, { still }) {
     /** Both set off together. Afterwards cut() stops the ordinary one, as the real answer said. */
     race() { cutOff = false; speed = MOVE; rick.position.x = 0.2; plain.position.x = -1.6; world.wake(); },
     cut() { cutOff = true; world.wake(); },
+    /** After the stop is due: he parks, and only then his lamp goes out. */
+    halt(on) { halted = on; world.wake(); },
+    /** Every wire that reaches for the battery gets the colour of the seal. */
+    seal(on) { const s = { v: state[0] }; gsap.to(s, { v: on ? -1 : 0, duration: still ? 0 : 1.1, ease: "power2.out", onUpdate() { state.fill(s.v); world.wake(); }, onComplete() { state.fill(s.v); world.wake(); } }); },
     /** The headlamp of the parked rickshaw, 0 or 1. */
     lamp(on) { gsap.to(live, { head: on ? 1 : 0, duration: still ? 0 : 0.5, onUpdate: world.wake, onComplete: world.wake }); },
     alarm(on) { gsap.killTweensOf(live, "alarm"); if (!on || still) { live.alarm = on ? 0.8 : 0; world.wake(); } else gsap.fromTo(live, { alarm: 1 }, { alarm: 0.25, duration: 0.55, repeat: 7, yoyo: true, ease: "sine.inOut" }); },

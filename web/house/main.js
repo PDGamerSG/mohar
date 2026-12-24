@@ -19,7 +19,7 @@ function place() {
   const span = (tops[i + 1] ?? tops[i] + 1e6) - tops[i], t = Math.min(1, Math.max(0, (y - tops[i] - (span - vh * 1.1)) / vh)), p = i + (still ? Math.round(t) : t);
   // The words of one hour leave before the light changes, so dark words never stand on a dark sky.
   for (const [k, e] of texts.entries()) e.style.opacity = k === i ? 1 - Math.min(1, t / 0.38) : k === i + 1 ? Math.min(1, Math.max(0, (t - 0.5) / 0.35)) : 0;
-  world.go(p); here = Math.round(p); document.body.classList.toggle("after-dark", p > DARK - 0.45); document.body.classList.toggle("past", y > rest.offsetTop - 60);
+  world.go(p); here = Math.round(p); document.body.classList.toggle("after-dark", Math.abs(p - DARK) < 0.45); document.body.classList.toggle("past", y > rest.offsetTop - 60);
 }
 addEventListener("scroll", place, { passive: true }); addEventListener("resize", () => { place(); world.wake(); }); addEventListener("pointermove", (e) => world.pointer(e.clientX / innerWidth, e.clientY / innerHeight), { passive: true });
 for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => { const v = views[Number(b.dataset.go)]; lenis ? lenis.scrollTo(v, { duration: 2.4 }) : v.scrollIntoView(); };
@@ -59,6 +59,20 @@ steps("#off", "#a-drive", [
 function hang() { const show = here === views.findIndex((v) => v.dataset.view === "drive") && scrollY < rest.offsetTop - innerHeight * 0.4, low = innerWidth > 820 ? 0.4 * innerWidth : 8; for (const [id, e] of tags) { const [x, y] = world.spot(id), mid = x - e.offsetWidth / 2, at = Math.max(low, Math.min(innerWidth - e.offsetWidth - 8, mid)); e.classList.toggle("up", show && x > low && x < innerWidth + 10); e.style.transform = `translate(${Math.round(at)}px, ${Math.round(y - e.offsetHeight - (id === "plain" ? 4 : 34))}px)`; } }
 let last = 0; gsap.ticker.add((t) => { lenis?.raf(t * 1000); const dt = Math.min(0.1, t - last); last = t; if (scrollY < rest.offsetTop && !document.hidden) { world.frame(t, dt); document.body.classList.add("drawn"); if (tags.size && !document.body.classList.contains("flat")) hang(); } }); gsap.ticker.lagSmoothing(0); place();
 
+// ---- afternoon: the lender has a key, and one key is not enough ----
+const RAMESH = "DL-ER-0412", when = (t) => new Date(t * 1000).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "long", hour: "numeric", minute: "2-digit" });
+const pack = async (id) => { const s = await call(R("/state")); return { now: s.now, ...s.packs.find((p) => p.id === id) }; }, skip = (minutes) => call(R("/clock"), { skipMinutes: Math.max(1, Math.ceil(minutes)) });
+steps("#stop", "#a-stop", [
+  { name: "Ask for a stop", work: async () => { const r = await call(R(`/packs/${RAMESH}/pause`), {}); if (!r.ok) throw new Error(`Refused: ${r.checks.find((c) => !c.ok).detail}`); return `The lender sealed it. A guardian read the battery's own report and sealed it too. Ramesh is warned, and nothing may happen before ${when((await pack(RAMESH)).agent.pauseAt)}.`; } },
+  { name: "Skip two days", work: async () => {
+    // Land inside the battery's own daytime hours, so that it can stop after he parks.
+    await call(R(`/packs/${RAMESH}/simulate`), { mode: "drive" }); const p = await pack(RAMESH), due = p.agent.pauseAt, day = Math.floor((due + 19800) / 86400) * 86400 - 19800, late = Math.max(1, Math.min(30, (day + 17 * 3600 - due) / 60 - 8));
+    await skip((due - p.now) / 60 + late); const q = await pack(RAMESH); if (!q.on) throw new Error("It stopped while driving."); return `It is ${when(q.now)}. The stop is due and both seals are real. But he has a passenger, so the battery waits.`;
+  } },
+  { name: "Let him park", work: async () => { await call(R(`/packs/${RAMESH}/simulate`), { mode: "park" }); await skip(3); let p = await pack(RAMESH), slept = false; if (p.on) { slept = true; await skip(18 * 60); p = await pack(RAMESH); } if (p.on) throw new Error(`Still waiting: ${p.waits}`); world.halt(true); return slept ? "He parked after 5 pm, so the battery waited until morning, when help is near. Only then did it switch off." : "Two minutes parked, with the key off, in daylight. Only now does it switch off."; } },
+  { name: "Start again", work: async () => { world.halt(false); fleet = starting = null; await open(); return ""; } },
+]);
+
 // ---- dusk: paid, and no network ----
 const LATE = "DL-ER-0415", power = async () => (await call(R("/state"))).packs.find((p) => p.id === LATE);
 steps("#pay", "#a-pay", [
@@ -80,3 +94,11 @@ steps("#ask", "#a-swap", [
   } },
   { name: "Start again", work: async () => { world.screen("Ready", 1); world.alarm(false); fleet = starting = null; await open(); return ""; } },
 ]);
+
+// ---- the next morning: the battery itself ----
+steps("#inside", "#a-inside", [
+  { name: "Attack the program", work: async () => { const r = await call("/api/selftest"), sent = r.rows.reduce((a, x) => a + x.sent, 0), got = r.rows.reduce((a, x) => a + x.accepted, 0); if (!got) world.seal(true); return `${got} of ${sent.toLocaleString("en-IN")} forged, replayed, changed and random orders got through. We wrote this test ourselves. It is not a certificate.`; } },
+  { name: "Steal every key the lender has", work: async () => { const d = await call(R("/drill"), {}); return `${d.machines} batteries attacked, ${d.stoppedNow} stopped. ${d.planned.length ? `The thief then asked the guardian, who signed ${d.planned.length}. That is ${d.planned.length === 1 ? "a driver who really is late, and who still gets" : "for drivers who really are late, and who still get"} 48 hours.` : "The second seal was missing."}`; } },
+  { name: "Start again", work: async () => { world.seal(false); return ""; } },
+]);
+if (location.hash) document.querySelector(`[id="${CSS.escape(location.hash.slice(1))}"]`)?.scrollIntoView();

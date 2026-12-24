@@ -1,6 +1,6 @@
 // The shared register: invite a lender, answer their questions, and see which batteries two lenders finance.
 import { h, $, show, api, guard, room, key, time } from "/app.js";
-if (!room || !key) location.replace("/");
+if (!room || !key) location.replace("/business");
 const S = `/api/rooms/${room}/shared`, second = new URLSearchParams(location.hash.slice(1)).get("second"), KEEP = `mohar-second-lender-${room}`, BATTERY = "DL-ER-0602";
 const say = (t, c = "ok") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
 /** A request in the name of the second lender. Returns the refusal as text, because here a refusal is the point. */

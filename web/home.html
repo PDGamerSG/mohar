@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mohar: keep fishy people away from your EV</title><meta name="description" content="Fake chargers, strangers with an app, unfair lenders, thieves and lying sellers. Mohar checks them before your electric vehicle, or your money, trusts them."><meta name="theme-color" content="#dbe7ef"><link rel="icon" href="data:,"><link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/home.css"></head><body class="front">
 <canvas id="world" aria-hidden="true"></canvas>
-<header class="bar"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/ev">Your EV</a><a href="/three">Demo</a><a href="/note">Battery</a><a href="/#tools">For business</a></nav></header>
+<header class="bar"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/ev">Your EV</a><a href="/three">Demo</a><a href="/business">For business</a></nav></header>
 <main>
 <section class="ch" data-view="hero"><div class="text">
   <h1>Keep fishy people off your EV</h1>
@@ -13,7 +13,7 @@
   <p>You stop to charge, and a bright code says “Pay here”. Anybody can print one of those and stick it over the real one.</p>
   <p class="acts"><button class="btn main" id="scan">Scan the code</button></p>
   <p class="answer" id="a-charge" aria-live="polite"></p>
-  <p><a class="more-link" href="/ev">See the stranger, the lender, the thief and the seller</a></p>
+  <p><a class="more-link" href="/ev#charge">Try a copied label or a changed price</a></p>
 </div></section>
 
 <section class="ch" data-view="drive"><div class="text">
@@ -23,9 +23,16 @@
   <p class="answer" id="a-drive" aria-live="polite"></p>
 </div><ul class="tags" id="tags"></ul></section>
 
+<section class="ch gold" data-view="stop"><div class="text">
+  <h2>His lender cannot do it alone</h2>
+  <p>Ramesh bought his battery on credit, and he is two days late. The lender may ask for a stop. But it needs a second signature and two days' notice, and it never works while he drives.</p>
+  <p class="acts"><button class="btn main" id="stop">Ask for a stop</button></p>
+  <p class="answer" id="a-stop" aria-live="polite"></p>
+</div></section>
+
 <section class="ch dusk" data-view="pay"><div class="text">
   <h2>He paid, but there is no network</h2>
-  <p>This driver was late with his rent. While he was parked, his battery was switched off, after two days' notice and with two signatures. Now he pays, and his passengers are waiting. But the battery has no signal.</p>
+  <p>Another driver was late too, and his battery was switched off the same way, while he was parked. Now he pays, and his passengers are waiting. But the battery has no signal.</p>
   <p class="acts"><button class="btn main" id="pay">Pay one day by UPI</button></p>
   <p class="answer" id="a-pay" aria-live="polite"></p>
 </div></section>
@@ -37,20 +44,27 @@
   <p class="answer" id="a-swap" aria-live="polite"></p>
   <p><a class="more-link" href="/ev#buy">Ask a used battery before you buy it</a></p>
 </div></section>
+
+<section class="ch dawn" id="battery" data-view="battery"><div class="text">
+  <h2>The rule sits inside the battery</h2>
+  <p>The stranger, the lender and the thief all met the same small program. It checks every order itself, because a website can be hacked and a key can be stolen. Now attack the program.</p>
+  <p class="acts"><button class="btn main" id="inside">Attack the program</button></p>
+  <p class="answer" id="a-inside" aria-live="polite"></p>
+</div></section>
 </main>
 
 <div class="rest" id="rest">
 <p class="fine" id="live">The people and names above are invented.</p>
+<section class="when"><h2>When may an EV be stopped?</h2><p>The battery decides, whoever holds the keys.</p>
+<dl><div class="blue"><dt>On the road</dt><dd>Never. Not even with every seal.</dd><dd class="art"><img src="/models/ride.webp" alt="" width="1000" height="1000" loading="lazy"></dd></div><div class="mint"><dt>Parked</dt><dd>After two minutes with the key off, from 10 am to 5 pm.</dd><dd class="art"><img src="/models/battery.webp" alt="" width="1000" height="1000" loading="lazy"></dd></div><div class="peach"><dt>Charging</dt><dd>Late payers may lose this first. The ride goes on.</dd><dd class="art"><img src="/models/charger.webp" alt="" width="1000" height="1000" loading="lazy"></dd></div><div class="deep"><dt>Ambulance</dt><dd>Never. Its battery accepts no stop at all.</dd><dd class="art"><img src="/models/ambulance.webp" alt="" width="1000" height="1000" loading="lazy"></dd></div></dl></section>
 <section class="help"><h2>How Mohar helps</h2><dl>
-<div><dt>Drivers and owners</dt><dd>Nobody can switch you off on the road. Paid time cannot be taken away. A changed receipt shows as forged.</dd><dd><a href="/ev">Try the five moments</a></dd></div>
+<div><dt>Drivers and owners</dt><dd>Nobody can switch you off on the road. Paid time cannot be taken away. A changed receipt shows as forged.</dd><dd><a href="/ev">Try the five moments</a><br><a href="/my">Open the owner's app</a></dd></div>
 <div><dt>Buyers of a used EV</dt><dd>The battery tells you itself if it is a copy, stolen, or still on somebody's loan.</dd><dd><a href="/ev#buy">Ask a battery</a></dd></div>
-<div><dt>Lenders and fleets</dt><dd>You can still ask for a stop. It is fair, it is safe on the road, and it holds up when somebody checks it.</dd><dd><a href="/three">See the whole loan story</a></dd></div>
 <div><dt>Charging companies</dt><dd>A sticker over your code no longer takes your customers' money, if they scan it with Mohar.</dd><dd><a href="/ev#charge">Attack a charger</a></dd></div>
-<div><dt>Battery makers</dt><dd>One small C program refuses strangers. See how far it goes against India's new wireless battery test.</dd><dd><a href="/ais156">See the seven tests</a></dd></div>
+<div><dt>Lenders and fleets</dt><dd>You can still ask for a stop. It is fair, it is safe on the road, and it holds up when somebody checks it.</dd><dd><a href="/business#lend">See a lender's day</a></dd></div>
+<div><dt>Battery makers</dt><dd>One small C program refuses strangers. See how far it goes against India's new wireless battery test.</dd><dd><a href="/business#build">See the maker's tools</a></dd></div>
 </dl></section>
-<section class="proof"><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000" loading="lazy"><div><h2>The rule sits inside the battery</h2><p>A website can be hacked, and a key can be stolen. So the battery checks every order itself. It never stops a moving vehicle, and not even its lender can switch it off alone.</p><p class="acts"><a class="btn main" href="/three">Attack it, pay it, check it</a><a class="btn" href="/note">The whole battery</a></p></div></section>
-<section class="limits"><h2>What we do not stop</h2><div><p>Nobody can stop every trick, and we do not claim to.</p><ul><li><b>A fake dealer website.</b> If you pay a booking there, nothing here sees it.</li><li><b>A sticker you scan with another app.</b> Mohar can only check what it is asked.</li><li><b>A thief with tools.</b> He can take a battery apart for its cells.</li><li><b>A battery without our program.</b> It cannot prove anything.</li></ul></div></section>
-<section class="more" id="tools"><h2>If you build, finance or run EVs</h2><ul><li><a href="/company">Company desk</a><span>Prove who you are, and ask an EV owner for a permit</span></li><li><a href="/note#rest">A lender's demo fleet</a><span>Console, guardian, complaints, loans, a simple phone</span></li><li><a href="/rules">Rule simulator</a><span>See which drivers a stop rule would hit</span></li><li><a href="/studio">Battery studio</a><span>Declare when your EV may be stopped, and test its firmware</span></li><li><a href="/ais156">Wireless battery test</a><span>What we can show for India's AIS-156 rules</span></li><li><a href="/developers">API</a><span>Ask for a stop, and get every reason back</span></li><li><a href="/verify">Check a record</a><span>Test a lender's evidence file yourself</span></li></ul></section>
-<footer class="end"><p>Mohar is the Hindi word for an official seal. No seal, no order.</p><span class="word" lang="hi" aria-hidden="true">मोहर</span></footer>
+<section class="limits"><h2>What we do not stop</h2><div><p>Nobody can stop every trick, and we do not claim to.</p><ul><li><b>A fake dealer website.</b> If you pay a booking there, nothing here sees it.</li><li><b>A sticker you scan with another app.</b> Mohar can only check what it is asked.</li><li><b>A thief with tools.</b> He can take a battery apart for its cells.</li><li><b>A battery without our program.</b> It cannot prove anything.</li></ul><p><a href="/three#real">What is real here, and what is simulated</a></p></div></section>
+<footer class="end"><nav aria-label="Go on"><a href="/ev">Your EV</a><a href="/three">Three-minute demo</a><a href="/business">For business</a><a href="https://github.com/PDGamerSG/mohar">Source code</a></nav><p>Mohar is the Hindi word for an official seal. No seal, no order.</p><span class="word" lang="hi" aria-hidden="true">मोहर</span></footer>
 </div>
 <script type="module" src="/house.js"></script></body></html>

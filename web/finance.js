@@ -1,6 +1,6 @@
 // One page that plays four people. Each request carries the link of the person who does that step, and the server checks it.
 import { h, $, show, guard, room, key, time, rupees } from "/app.js";
-const second = new URLSearchParams(location.hash.slice(1)).get("second"); if (!room || !key || !second) location.replace("/");
+const second = new URLSearchParams(location.hash.slice(1)).get("second"); if (!room || !key || !second) location.replace("/business");
 const F = `/api/rooms/${room}/finance`; let field = "", s, drawn = ""; const texts = {};
 async function call(path, who, body) { const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "x-mohar-key": who, ...(body !== undefined && { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j; }
 const say = (t, c = "ok") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };

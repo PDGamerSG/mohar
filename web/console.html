@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lender console | Mohar</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/art.css"><link rel="stylesheet" href="/pages.css"><link rel="stylesheet" href="/hour.css"></head><body class="hour morning work p-console">
-<main><div class="band"><header class="top"><a class="home" href="/">Mohar</a><div class="desk-bar"><span>Lender console</span><div class="clockbox"><span class="soft">Simulated time</span><span id="clock"></span>
+<main><div class="band"><header class="top"><a class="home" href="/">Mohar</a><div class="desk-bar"><span>Lender console</span><a href="/business">All tools</a><div class="clockbox"><span class="soft">Simulated time</span><span id="clock"></span>
 <select id="speed" aria-label="Clock speed"><option value="0">Paused</option><option value="1">Real time</option><option value="10">10 times</option><option value="60">60 times</option></select>
 <button data-skip="10">Skip 10 min</button><button data-skip="180">Skip 3 h</button><button data-skip="1440">Skip 1 day</button></div></div></header><h1 class="unseen">Lender console</h1><p id="sum"></p><dl id="numbers"></dl></div>
 <p class="say" id="say" role="status"></p>
@@ -31,7 +31,7 @@
 <script type="module">
 import { h, $, show, api, time, rupees, guard, room, key, speak } from "/app.js";
 import { picture } from "/art.js";
-if (!room || !key) location.replace("/");
+if (!room || !key) location.replace("/business");
 const R = `/api/rooms/${room}`; let picked = new URLSearchParams(location.hash.slice(1)).get("pick") ?? "DL-ER-0412", s, lastOne = "", bankSeen = "";
 const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
 const act = (path, body = {}) => guard("#say", async () => { const r = await api(`${R}/packs/${picked}/${path}`, body); if ("checks" in r) { const no = r.checks.filter((c) => !c.ok); const desk = no.length === 1 && no[0].rule.includes("guardian's desk"); say(r.ok ? `Allowed by the rules and sealed. Battery: ${r.delivery}.` : desk ? "Every check passed. A person at the guardian's desk has to agree now." : `Refused by the rules. ${no.map((c) => `${c.rule}: ${c.detail}`).join(" ")}`, r.ok ? "ok" : desk ? "warn" : "bad"); } else say("genuine" in r ? (!r.genuine ? "The station refused it: right label, wrong key. It is a copy." : r.stolen ? "Genuine, and reported removed. Alert raised." : "Genuine battery.") : r.compensation ? `Done. ${rupees(r.compensation)} was taken off what the driver owes.` : "Done.", r.genuine === false ? "bad" : ""); lastOne = ""; await refresh(); });
