@@ -37,6 +37,24 @@ Open **https://mohar.pallabdas.me/company** on a computer and scan the first cod
 
 A charging company, a garage, an insurer, a lender and an EV maker can each ask only for their own things. No permit gives anybody the owner's name, the place of the EV or a way to stop it. There is a [web app](https://mohar.pallabdas.me/my) in English and Hindi, an [Android app](android/), and an [example for a company's server](scripts/company.mjs). All companies are invented, and no real one has joined.
 
+## Every app
+
+Open **https://mohar.pallabdas.me/apps**. Each app opens in the browser, or on a phone with a code, and all of them share one demo fleet.
+
+| App | For whom | What it does |
+| --- | --- | --- |
+| [Owner's app](web/my.js), web and [Android](android/) | Somebody who owns an EV | Decides which company may use it, for what and how long |
+| [Driver's app](web/phone.js) | A driver who pays off the battery | Pays without a network, objects, reports a theft |
+| Hired driver's app | Somebody who drives another person's vehicle | Says if it is safe to drive, never what the owner owes |
+| Technician's app | Repair and field work | Faults, alarms and waiting messages, without the debt |
+| Cash agent's app | Who collects cash | Announces a visit, gives a receipt that nobody can change |
+| [Simple phone](web/sms.js) | A driver without a smartphone | One word by text message. The page plays the phone |
+| [Battery passport](web/battery.html) | Buyers of a used EV | Copied, stolen, or still on a loan |
+| [Company desk](web/company.js) | Charging companies, garages, insurers, lenders, makers | Asks an owner for a permit |
+| [Lender console](web/console.html), [guardian's desk](web/guardian.js) and [more](https://mohar.pallabdas.me/business) | People at a desk | Runs a fleet, and gives the second signature |
+
+**Android file:** [download it from the latest release](https://github.com/PDGamerSG/mohar/releases/latest). It is a test build, not a Play Store app.
+
 ## The battery in three minutes
 
 This is the part we built deepest. Open **https://mohar.pallabdas.me/three**. No login. Each answer comes from the real battery code, in a private demo fleet that starts for you.
