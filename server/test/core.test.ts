@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { BLIND, chain, FAULTS, PackAgent, profileFault, profileHash, PROFILES, RESULTS, ZERO_HEAD, type Profile } from "../src/agent.ts";
 import { cancel, DAY, daytime, HOUR, isDecision, payment, restrict, warningsDue, type Decision, type Loan } from "../src/policy.ts";
 import { selfTest } from "../src/selftest.ts";
 import { Guardian, newBook } from "../src/guardian.ts";
-import { AuditLog, verifyChain } from "../src/store.ts";
+import { AuditLog, openStore, verifyChain } from "../src/store.ts";
 import { Vault } from "../src/vault.ts";
 import { status, warning } from "../src/words.ts";
 
@@ -143,4 +146,11 @@ test("driver sentences carry the right numbers", () => {
   assert.match(warning("hi", { name: "Ramesh", hours: 24, what: "pause", due: 70000, daily: 35000 }), /700 रुपये.*350 रुपये/);
   const f = { ...facts(3), on: false, limited: false, stopAt: now - 1, capAt: 0, emergencyUntil: 0, emergencyNext: 0, protectedUntil: 0, waits: 0 };
   assert.match(status("en", { facts: f, loan: loan(), now }), /off because rent is due.*350 rupees.*four free hours/);
+});
+
+test("the database folder is made, also when its parent is missing, as on a fresh clone with .env.example", async (t) => {
+  const base = mkdtempSync(join(tmpdir(), "mohar-")); t.after(() => rmSync(base, { recursive: true, force: true }));
+  const db = await openStore("", join(base, "data", "pg"));
+  assert.equal(db.kind, "embedded postgres (file)");
+  await db.close();
 });
