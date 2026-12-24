@@ -53,37 +53,46 @@ export function staffDesk(o: { vault: Vault; db: Store; open: (room: string) => 
   }
   /** Runs before every lender route. A signed call is checked here once, and everything it causes is logged under that person. */
   async function door(c: Context, next: Next) {
-    const id = c.req.header("mohar-staff"); if (id === undefined) return next();
+    // The whole request first. A call counts by the moment it is here in full, so nobody can send half of it and finish after they lost the right.
+    const id = c.req.header("mohar-staff"), text = c.req.method === "GET" || c.req.header("content-type")?.includes("multipart/form-data") ? "" : await c.req.text(); if (id === undefined) return next();
     const room = c.req.param("room")!, m = /^(\d{10})\.([0-9a-f]{128})$/.exec(c.req.header("mohar-signature") ?? ""), u = new URL(c.req.url), t = real();
     limit(`staff-ip:${o.ip(c)}`, 1200, 60_000);
     const p = await find(room, id); if (!p || p.status !== "active" || !p.key) throw unknown("This account is not signed in on this device.");
-    if (!m || !signedP256(p.key, `MOHAR-CALL:${c.req.method}:${u.pathname}${u.search}:${m[1]}:${sha256(await c.req.text())}`, m[2]!)) throw unknown("This call is not signed with the key of this account.");
+    if (!m || !signedP256(p.key, `MOHAR-CALL:${c.req.method}:${u.pathname}${u.search}:${m[1]}:${sha256(text)}`, m[2]!)) throw unknown("This call is not signed with the key of this account.");
     if (Math.abs(t - Number(m[1])) > CALL_SECONDS) throw unknown("This call is too old. Check the clock of this device.");
     limit(`staff:${room}:${id}`, 600, 60_000);
     if (c.req.method !== "GET") {
-      // A signature is random each time, so the same one twice is a recording.
-      for (const [k, until] of used) if (until < t) used.delete(k); else break;
-      if (used.has(m[2]!)) throw unknown("This call was sent before."); used.set(m[2]!, t + 2 * CALL_SECONDS + 1);
+      // The first half of a signature is random each time, so the same one twice is a recording. The second half has two valid forms, so it does not count.
+      const once = `${room}:${id}:${m[2]!.slice(0, 64)}`; for (const [k, until] of used) if (until < t) used.delete(k); else break;
+      if (used.has(once)) throw unknown("This call was sent before."); used.set(once, t + 2 * CALL_SECONDS + 1);
     }
     const rule = rightsFor(c.req.method, u.pathname.slice(`/api/rooms/${room}`.length));
     if (!rule) throw bad(403, "This cannot be done with a staff account.");
     if (!rule.roles.includes(p.role)) throw bad(403, `Your role is ${p.role}. This needs: ${rule.roles.join(" or ")}.`);
     if (t - (p.seen ?? 0) > 60) await db.query(`UPDATE staff SET seen = $3 WHERE room = $1 AND id = $2`, [room, id, t]);
     await open(room); // before the person's name is set, so nothing that the room starts by itself inherits it
-    c.set("staff", p); return by(rule.world ? null : p.id, next);
+    c.set("staff", p); return by(room, rule.world ? null : p.id, next);
   }
   const me = (c: Context) => c.get("staff") as Staff | undefined;
 
   // ---- the people ----
   const api = new Hono(), at = "/:room/staff";
   const read = async <T extends z.ZodType>(c: Context, s: T): Promise<z.infer<T>> => { let j: unknown = {}; try { j = JSON.parse((await c.req.text()) || "{}"); } catch { throw bad(400, "Send JSON."); } const r = s.safeParse(j); if (!r.success) throw bad(400, r.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")); return r.data; };
-  const note = async (r: Room, kind: string, data: object) => { r.audit.add(r.now, kind, null, data); r.dirty = true; await r.save(db); };
+  /** The people are in the database already when this runs. So if another server saved the fleet in between, read it again and write the entry there. */
+  const note = async (r: Room, kind: string, data: object, more?: (r: Room) => void) => { for (let tries = 0; ; tries++) { more?.(r); r.audit.add(r.now, kind, null, data); r.dirty = true; try { return await r.save(db); } catch (e) { if (!r.stale || tries > 4) throw e; r = await open(r.id); } } };
   const signed = (room: string, id: string, b: { key: string; proof: string }) => { if (!signedP256(b.key, `MOHAR-STAFF:${JSON.stringify([room, id, b.key])}`, b.proof)) throw bad(400, "This device did not sign with its own key."); };
   const invite = () => { const code = randomBytes(15).toString("base64url"); return { code, hash: sha256(code), until: real() + INVITE_SECONDS }; };
   const shown = (p: Staff) => ({ id: p.id, name: p.name, role: p.role, status: p.status, seen: p.seen, device: p.key && sha256(p.key).slice(0, 8) });
-  const boss = async (c: Context) => { const m = me(c); if (!m) throw bad(403, "Sign in first."); return { m, r: await open(c.req.param("room")!) }; };
+  /** Work of a manager on the people. Whoever waited in line may have lost the right in the meantime, so it is checked again at the front. */
+  const asBoss = async <T>(c: Context, work: (r: Room) => Promise<T>) => { const m = me(c), room = c.req.param("room")!; if (!m) throw bad(403, "Sign in first."); return alone(room, async () => { const p = await find(room, m.id); if (p?.status !== "active" || p.role !== "manager" || p.key !== m.key) throw unknown("This account is not a manager any more."); return work(await open(room)); }); };
   const person = async (room: string, id: string) => { const p = await find(room, id); if (!p || p.status === "ended") throw bad(404, "No such account, or it has ended."); return p; };
-  const bossStays = async (room: string, p: Staff) => { if (p.role === "manager" && p.status === "active" && !(await all(room)).some((x) => x.id !== p.id && x.role === "manager" && x.status === "active")) throw bad(409, "This is the only manager who is signed in. Add a second manager first, or nobody can get in any more."); };
+  /** Changes one person, unless that would leave no manager who can get in. The other managers' rows are locked while it looks, so two servers cannot each let one go. */
+  const change = async (room: string, id: string, set: string, values: unknown[], leaves = true) => {
+    const x = (await db.query(`WITH bosses AS MATERIALIZED (SELECT id FROM staff WHERE room = $1 AND role = 'manager' AND status = 'active' ORDER BY id FOR UPDATE)
+      UPDATE staff SET ${set} WHERE room = $1 AND id = $2 AND status <> 'ended' AND (NOT ${leaves} OR EXISTS (SELECT 1 FROM bosses WHERE id <> $2) OR NOT EXISTS (SELECT 1 FROM bosses WHERE id = $2)) RETURNING ${FIELDS}`, [room, id, ...values]))[0] as Staff | undefined;
+    if (!x) { await person(room, id); throw bad(409, "This is the only manager who is signed in. Add a second manager first, or nobody can get in any more."); }
+    return x;
+  };
 
   api.get(at, async (c) => {
     const room = c.req.param("room"), m = me(c); if (!m) { if (!(await sharedLink(room, "console", c.req.header("x-mohar-key")))) throw bad(403, "Lender link needed."); return c.json({ on: false, people: [] }); }
@@ -92,17 +101,19 @@ export function staffDesk(o: { vault: Vault; db: Store; open: (room: string) => 
   api.post(`${at}/start`, async (c) => {
     const room = c.req.param("room"); limit(`staff-start:${o.ip(c)}`, 30, 600_000); const b = await read(c, z.object({ name: NAME, key: KEY, proof: PROOF }));
     return alone(room, async () => {
-      if (!(await sharedLink(room, "console", c.req.header("x-mohar-key")))) throw bad(403, "Lender link needed."); signed(room, "first", b);
-      const r = await open(room), id = `S-${randomBytes(4).toString("hex").toUpperCase()}`;
+      if (!vault.checkLink(room, "console", c.req.header("x-mohar-key"))) throw bad(403, "Lender link needed."); signed(room, "first", b);
+      // If the first answer got lost on its way, the same browser asks again and gets it. Its key proves that it is the same one.
+      const was = (await db.query(`SELECT ${FIELDS} FROM staff WHERE room = $1 AND first AND status = 'active' AND key = $2`, [room, b.key]))[0] as Staff | undefined; if (was) return c.json({ id: was.id, name: was.name, role: was.role });
+      await sharedLink(room, "console", c.req.header("x-mohar-key")); const r = await open(room), id = `S-${randomBytes(4).toString("hex").toUpperCase()}`;
       // The condition stands in the statement too, because a second server could answer at the same moment.
       if (!(await db.query(`INSERT INTO staff (room, id, name, looks, role, key, status, at, seen, first) VALUES ($1,$2,$3,$4,'manager',$5,'active',$6,$6,true) ON CONFLICT DO NOTHING RETURNING id`, [room, id, b.name, alike(b.name), b.key, real()]))[0]) throw bad(409, "Somebody else turned on staff accounts at the same moment.");
-      await by(id, () => note(r, "staff.started", { id, name: b.name, role: "manager", device: sha256(b.key).slice(0, 8) }));
+      await by(room, id, () => note(r, "staff.started", { id, name: b.name, role: "manager", device: sha256(b.key).slice(0, 8) }));
       return c.json({ id, name: b.name, role: "manager" });
     });
   });
   api.post(at, async (c) => {
-    const { r } = await boss(c), b = await read(c, z.object({ name: NAME, role: z.enum(ROLES) }));
-    return alone(r.id, async () => {
+    const b = await read(c, z.object({ name: NAME, role: z.enum(ROLES) }));
+    return asBoss(c, async (r) => {
       const people = await all(r.id), i = invite(); if (people.filter((p) => p.status !== "ended").length >= MOST_PEOPLE) throw bad(409, `This demo holds ${MOST_PEOPLE} people.`);
       const id = `S-${randomBytes(4).toString("hex").toUpperCase()}`;
       if (!(await db.query(`INSERT INTO staff (room, id, name, looks, role, status, at, code, code_until) VALUES ($1,$2,$3,$4,$5,'invited',$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`, [r.id, id, b.name, alike(b.name), b.role, real(), i.hash, i.until]))[0]) throw bad(409, "Somebody here has or had this name, or one that looks the same. Add something, such as a second name.");
@@ -118,13 +129,13 @@ export function staffDesk(o: { vault: Vault; db: Store; open: (room: string) => 
       const p = await invited(room, id, b.code); signed(room, id, b);
       // The code is spent in the same statement that takes the key.
       if (!(await db.query(`UPDATE staff SET key = $3, status = 'active', code = NULL, code_until = NULL, seen = $5 WHERE room = $1 AND id = $2 AND code = $4 AND status = 'invited' RETURNING id`, [room, id, b.key, sha256(b.code), real()]))[0]) throw bad(403, "This invitation was used a moment ago.");
-      await by(id, () => note(r, "staff.joined", { id, device: sha256(b.key).slice(0, 8) })); return c.json({ id, name: p.name, role: p.role });
+      await by(room, id, () => note(r, "staff.joined", { id, device: sha256(b.key).slice(0, 8) })); return c.json({ id, name: p.name, role: p.role });
     });
   });
-  api.post(`${at}/:id/role`, async (c) => { const { r } = await boss(c), id = c.req.param("id"), { role } = await read(c, z.object({ role: z.enum(ROLES) })); return alone(r.id, async () => { const p = await person(r.id, id); if (role !== "manager") await bossStays(r.id, p); await db.query(`UPDATE staff SET role = $3 WHERE room = $1 AND id = $2`, [r.id, id, role]); await note(r, "staff.role", { id, from: p.role, to: role }); return c.json(shown({ ...p, role })); }); });
+  api.post(`${at}/:id/role`, async (c) => { const id = c.req.param("id"), { role } = await read(c, z.object({ role: z.enum(ROLES) })); return asBoss(c, async (r) => { const from = (await person(r.id, id)).role, p = await change(r.id, id, "role = $3", [role], role !== "manager"), out = !OFFICE.includes(role); await note(r, "staff.role", { id, from, to: role }, (r) => { if (out) r.crewLeft(id); }); return c.json(shown(p)); }); });
   /** A lost or new device. The old one stops now, not when the new one starts. */
-  api.post(`${at}/:id/device`, async (c) => { const { r } = await boss(c), id = c.req.param("id"); return alone(r.id, async () => { const p = await person(r.id, id), i = invite(); await bossStays(r.id, p); await db.query(`UPDATE staff SET key = NULL, status = 'invited', code = $3, code_until = $4 WHERE room = $1 AND id = $2`, [r.id, id, i.hash, i.until]); await note(r, "staff.new-device", { id }); return c.json({ id, code: i.code, until: i.until }); }); });
-  api.post(`${at}/:id/end`, async (c) => { const { r } = await boss(c), id = c.req.param("id"); return alone(r.id, async () => { const p = await person(r.id, id); await bossStays(r.id, p); await db.query(`UPDATE staff SET key = NULL, status = 'ended', code = NULL, code_until = NULL WHERE room = $1 AND id = $2`, [r.id, id]); await note(r, "staff.ended", { id }); return c.json({ ok: true }); }); });
+  api.post(`${at}/:id/device`, async (c) => { const id = c.req.param("id"); return asBoss(c, async (r) => { const i = invite(); await change(r.id, id, "key = NULL, status = 'invited', code = $3, code_until = $4", [i.hash, i.until]); await note(r, "staff.new-device", { id }, (r) => r.crewLeft(id)); return c.json({ id, code: i.code, until: i.until }); }); });
+  api.post(`${at}/:id/end`, async (c) => { const id = c.req.param("id"); return asBoss(c, async (r) => { let links = false; await change(r.id, id, "key = NULL, status = 'ended', code = NULL, code_until = NULL", []); await note(r, "staff.ended", { id }, (r) => { links = r.crewLeft(id) || links; }); return c.json({ ok: true, links }); }); });
   /** Who did what, newest first. */
   api.get(`${at}/log`, async (c) => {
     if (!me(c)) throw bad(403, "Sign in first."); const r = await open(c.req.param("room")), one = c.req.query("who"), names = await namesOf(r.id), rows = [];

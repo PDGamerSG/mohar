@@ -66,6 +66,8 @@ const OTHERS = /^(pack|guardian|desk|station|promise)\.|^(alert|notice|compensat
  *  another driver can be replaced by its digest without breaking the chain. The salt stops anyone guessing what it said. */
 export class AuditLog {
   rows: AuditRow[] = [];
+  readonly #room: string;
+  constructor(room: string) { this.#room = room; }
   #unsaved = 0;
   #about = new Map<string, number>();
   /** Where to find one battery's entries, and which payments were counted, so nobody has to read the whole log for it. */
@@ -82,7 +84,7 @@ export class AuditLog {
   add(at: number, kind: string, pack: string | null, data: unknown) {
     const n = pack ? this.about(pack) + 1 : undefined;
     if (pack) this.#about.set(pack, n!);
-    const person = OTHERS.test(kind) ? null : who(), e: AuditEntry = { seq: this.rows.length + 1, at, kind, pack, n, data, ...(person && { who: person }), salt: randomBytes(8).toString("hex") }, entry = JSON.stringify(e);
+    const person = OTHERS.test(kind) ? null : who(this.#room), e: AuditEntry = { seq: this.rows.length + 1, at, kind, pack, n, data, ...(person && { who: person }), salt: randomBytes(8).toString("hex") }, entry = JSON.stringify(e);
     this.#index(e, this.rows.length);
     this.rows.push({ entry, hash: link(this.head, entry) });
   }
@@ -96,7 +98,7 @@ export class AuditLog {
     this.#unsaved = from + batch.length;
   }
   static async load(db: Store, room: string) {
-    const log = new AuditLog();
+    const log = new AuditLog(room);
     log.rows = (await db.query(`SELECT entry, hash FROM audit WHERE room = $1 ORDER BY seq`, [room])) as AuditRow[];
     log.#unsaved = log.rows.length;
     for (const [i, r] of log.rows.entries()) { const e = JSON.parse(r.entry) as AuditEntry; log.#index(e, i); if (e.pack && e.n) log.#about.set(e.pack, e.n); }

@@ -14,13 +14,16 @@ const R = "DL-ER-0412", sha = (s: string) => createHash("sha256").update(s).dige
 function newKey() { const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" }); return { key: publicKey.export({ format: "der", type: "spki" }).subarray(-65).toString("hex"), sign: (t: string) => sign("sha256", Buffer.from(t), { key: privateKey, dsaEncoding: "ieee-p1363" }).toString("hex") }; }
 type Key = ReturnType<typeof newKey>; type Person = { id: string; k: Key };
 
-async function lender(t: { after(f: () => unknown): void }) {
-  const db = await openStore(process.env.TEST_DATABASE_URL ?? "", ""), s = createApp({ db, vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
-  const send = async (method: string, path: string, headers: Record<string, string> = {}, body?: string) => { const r = await s.app.request(path, { method, headers, ...(body !== undefined && { body }) }); return { status: r.status, json: (await r.json()) as any }; };
+type T = { after(f: () => unknown): void }; type Server = ReturnType<typeof createApp>;
+const server = (db: Awaited<ReturnType<typeof openStore>>) => createApp({ db, vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() });
+/** near: another lender on the same server. */
+async function lender(t: T, near?: { db: Awaited<ReturnType<typeof openStore>>; s: Server }) {
+  const db = near?.db ?? await openStore(process.env.TEST_DATABASE_URL ?? "", ""), s = near?.s ?? server(db); if (!near) t.after(() => s.close());
+  const send = async (method: string, path: string, headers: Record<string, string> = {}, body?: string | ReadableStream, on: Server = s) => { const r = await on.app.request(path, { method, headers, ...(body !== undefined && { body, duplex: "half" }) } as RequestInit); return { status: r.status, json: (await r.json()) as any }; };
   const f = (await send("POST", "/api/rooms", {}, "{}")).json, B = `/api/rooms/${f.room}`, room = () => s.rooms.get(f.room)!;
   const shared = (method: string, path: string, body?: unknown, key = f.consoleKey) => send(method, B + path, { "x-mohar-key": key }, body === undefined ? undefined : JSON.stringify(body));
   const signature = (k: Key, method: string, path: string, text: string, at = now()) => `${at}.${k.sign(`MOHAR-CALL:${method}:${B}${path}:${at}:${sha(text)}`)}`;
-  const as = (p: Person, method: string, path: string, body?: unknown, o: { at?: number; signature?: string } = {}) => { const text = body === undefined ? "" : JSON.stringify(body); return send(method, B + path, { "mohar-staff": p.id, "mohar-signature": o.signature ?? signature(p.k, method, path, text, o.at) }, body === undefined ? undefined : text); };
+  const as = (p: Person, method: string, path: string, body?: unknown, o: { at?: number; signature?: string; on?: Server; held?: ReadableStream } = {}) => { const text = body === undefined ? "" : JSON.stringify(body); return send(method, B + path, { "mohar-staff": p.id, "mohar-signature": o.signature ?? signature(p.k, method, path, text, o.at), ...(o.held && { "content-length": String(text.length) }) }, o.held ?? (body === undefined ? undefined : text), o.on); };
   const proof = (k: Key, id: string) => ({ key: k.key, proof: k.sign(`MOHAR-STAFF:${JSON.stringify([f.room, id, k.key])}`) });
   const start = async (name = "Meera Joshi"): Promise<Person> => { const k = newKey(), r = await shared("POST", "/staff/start", { name, ...proof(k, "first") }); assert.equal(r.status, 200, r.json.error); return { id: r.json.id, k }; };
   const join = (id: string, code: string, k = newKey()) => send("POST", `${B}/staff/${id}/join`, {}, JSON.stringify({ code, ...proof(k, id) })).then((r) => ({ ...r, k }));
@@ -125,4 +128,54 @@ test("one manager with a device always stays, also when two leave at the same mo
 
 test("a lender's own software is named too", async (t) => {
   const l = await lender(t); await l.send("POST", `/api/v1/machines/${R}/limit`, { authorization: `Bearer ${l.f.apiKey}` }, JSON.stringify({ type: "stop" })); assert.equal(l.log().findLast((x) => x.kind.startsWith("decision."))!.who, "API");
+});
+
+// ---- what an independent review found on 24 December 2026 ----
+/** A request whose body arrives only when we say so. It needs a Content-Length, or the size limit waits for the whole body first. */
+const slow = (text: string) => { let go!: () => void; const gate = new Promise<void>((y) => (go = y)); return { go, body: new ReadableStream({ async pull(c) { await gate; c.enqueue(new TextEncoder().encode(text)); c.close(); } }) }; };
+const soon = () => new Promise((y) => setTimeout(y, 150));
+
+test("a call that was held back counts by the moment it arrives in full", async (t) => {
+  const l = await lender(t), meera = await l.start(), nila = await l.add(meera, "Nila Rao", "manager"), b = { name: "Ghost Person", role: "manager" }, held = slow(JSON.stringify(b)), late = l.as(nila, "POST", "/staff", b, { held: held.body }); await soon();
+  assert.equal((await l.as(meera, "POST", `/staff/${nila.id}/end`, {})).status, 200); held.go(); assert.equal((await late).status, 401);
+  const k = await lender(t), text = JSON.stringify({ on: true, why: "x" }), old = slow(text), call = k.send("POST", `${k.B}/freeze`, { "x-mohar-key": k.f.consoleKey, "content-length": String(text.length) }, old.body); await soon(); await k.start(); old.go(); assert.equal((await call).status, 403, "the shared link closed in the meantime"); assert.ok(!k.log().some((x) => x.kind === "fleet.frozen"));
+});
+
+test("a manager who was ended while waiting in line changes nobody", async (t) => {
+  const l = await lender(t), meera = await l.start(), nila = await l.add(meera, "Nila Rao", "manager"), [a, b] = await Promise.all([l.as(meera, "POST", `/staff/${nila.id}/end`, {}), l.as(nila, "POST", "/staff", { name: "Ghost Person", role: "manager" })]);
+  const people = (await l.as(meera, "GET", "/staff")).json.people; assert.equal(a.status, 200); if (b.status === 200) assert.ok(l.log().findIndex((x) => x.data?.name === "Ghost Person") < l.log().findIndex((x) => x.kind === "staff.ended"), "only if it came first"); else assert.ok(!people.some((p: any) => p.name === "Ghost Person"));
+});
+
+test("if the answer to the first sign-in gets lost, the same browser can ask again, and nobody else", async (t) => {
+  const l = await lender(t), k = newKey(), b = (x: Key) => ({ name: "Meera Joshi", key: x.key, proof: x.sign(`MOHAR-STAFF:${JSON.stringify([l.f.room, "first", x.key])}`) }), one = await l.shared("POST", "/staff/start", b(k)), two = await l.shared("POST", "/staff/start", b(k));
+  assert.equal(two.status, 200, two.json.error); assert.equal(two.json.id, one.json.id); assert.equal((await l.shared("POST", "/staff/start", b(newKey()))).status, 403); assert.equal(l.log().filter((x) => x.kind === "staff.started").length, 1);
+  const nila = await l.add({ id: one.json.id, k }, "Nila Rao", "manager"); await l.as(nila, "POST", `/staff/${one.json.id}/end`, {}); assert.equal((await l.shared("POST", "/staff/start", b(k))).status, 403, "an ended account does not come back this way");
+});
+
+test("another lender's log never shows who asked", async (t) => {
+  const a = await lender(t), b = await lender(t, a), meera = await a.start(), kabir = await b.start("Kabir Shah"), { code } = (await a.as(meera, "POST", "/shared/invite", {})).json; assert.equal((await b.as(kabir, "POST", "/shared/join", { code })).status, 200);
+  const pack = (await b.as(kabir, "GET", "/finance")).json.stock[0], first = new Date(Date.now() + 864e6).toISOString().slice(0, 10); assert.equal((await a.as(meera, "POST", "/loans", { loans: [{ loan: "L-1", machine: pack, driver: "Suresh Kumar", total: 7200000, instalment: 450000, every: "month", firstDue: first, paid: 0 }] })).status, 200);
+  assert.equal((await b.as(kabir, "POST", "/finance", { pack, driver: "Suresh", area: "Laxmi Nagar", rupees: 72000, rent: 350 })).status, 409);
+  const asked = a.log().find((x) => x.kind === "shared.question"); assert.ok(asked); assert.equal(asked.who, undefined); assert.equal(b.log().find((x) => x.kind === "shared.asked").who, kabir.id);
+});
+
+test("a recorded call does not work again with the other half of its signature either", async (t) => {
+  const l = await lender(t), meera = await l.start(), path = `/packs/${R}/lift`, once = l.signature(meera.k, "POST", path, "{}"), [at, sig] = once.split(".") as [string, string], N = BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+  assert.equal((await l.as(meera, "POST", path, {}, { signature: once })).status, 200); assert.equal((await l.as(meera, "POST", path, {}, { signature: `${at}.${sig.slice(0, 64)}${(N - BigInt(`0x${sig.slice(64)}`)).toString(16).padStart(64, "0")}` })).status, 401);
+});
+
+test("two servers: one manager stays, and what changed is in the log", async (t) => {
+  const l = await lender(t), other = server({ ...l.db, close: async () => {} }); t.after(() => other.close()); const meera = await l.start(), nila = await l.add(meera, "Nila Rao", "manager"); await l.room().save(l.db); assert.equal((await l.as(nila, "GET", "/state", undefined, { on: other })).status, 200);
+  const r = await Promise.all([l.as(meera, "POST", `/staff/${meera.id}/end`, {}), l.as(nila, "POST", `/staff/${nila.id}/end`, {}, { on: other })]); assert.deepEqual(r.map((x) => x.status).sort(), [200, 409], JSON.stringify(r.map((x) => x.json)));
+  assert.equal((await l.db.query(`SELECT count(*)::int AS n FROM staff WHERE room = $1 AND status = 'active' AND role = 'manager'`, [l.f.room]))[0]!.n, 1);
+  assert.equal((await l.db.query(`SELECT entry FROM audit WHERE room = $1`, [l.f.room])).filter((x) => x.entry.includes('"kind":"staff.ended"')).length, 1);
+});
+
+test("who hands out a link is in the log, and the crew's links stop when that person leaves", async (t) => {
+  const l = await lender(t), meera = await l.start(), asha = await l.add(meera, "Asha Verma", "officer"), take = async (who: Person, what: string) => (await l.as(who, "POST", `/packs/${R}/${what}-link`, {})).json.key as string;
+  const tech = await take(asha, "technician"), cash = await take(asha, "collector"), driver = await take(asha, "driver"), open = (path: string, key: string) => l.send("GET", l.B + path, { "x-mohar-key": key }).then((r) => r.status);
+  assert.deepEqual(l.log().filter((x) => x.kind === "link.given").map((x) => [x.who, x.data.to]), [[asha.id, "technician"], [asha.id, "collector"], [asha.id, "driver"]]); assert.ok(!JSON.stringify(l.log()).includes(tech));
+  assert.deepEqual([await open("/technician", tech), await open("/collector", cash)], [200, 200]); await l.as(meera, "POST", `/staff/${asha.id}/end`, {});
+  assert.deepEqual([await open("/technician", tech), await open("/collector", cash)], [403, 403]); assert.equal(await open(`/driver/${R}`, driver), 200, "the driver keeps the own phone"); assert.equal(await open("/technician", await take(meera, "technician")), 200);
+  const kabir = await l.add(meera, "Kabir Shah", "reader"), now2 = await take(meera, "technician"); await l.as(meera, "POST", `/staff/${kabir.id}/end`, {}); assert.equal(await open("/technician", now2), 200, "somebody who never had the link changes nothing");
 });

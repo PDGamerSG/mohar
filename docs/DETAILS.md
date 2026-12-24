@@ -207,6 +207,8 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - The first sign-in closes the shared lender link and the second person's link of that lender for good. One manager with a device always stays.
 - Each log entry carries the person's number inside the locked text, so it cannot be changed later. Only the lender sees the name. A driver's evidence file shows the number.
 - What the battery, the guardian or the demo world did carries no name. The lender's own software shows as "API".
+- Handing out a phone link is logged. If somebody who took the technicians' or cash agents' link leaves, those links stop, and the crew gets new ones. A driver's link stays valid until the lender gives the driver a new phone link.
+- Before it went live, a separate review tried to break it and found six ways, among them a held-back request that let a dismissed manager in again. All six are closed, each with a test.
 - Not solved: whoever holds an unlocked device can act as that person, and a manager could invent a second person, which the log then shows. Technicians, cash agents and the guardian keep links of their own. If the only manager loses the device, nobody gets in.
 
 **Financing day** (`/finance`)
@@ -310,7 +312,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 148 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 147 pass and one is skipped |
+| Server tests, 24 December 2026 | 155 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 154 pass and one is skipped |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |

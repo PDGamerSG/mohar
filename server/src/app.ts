@@ -203,13 +203,13 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
       case "clear-tamper": return c.json(r.clearTamper(id, (await body(c, z.object({ inspected: z.boolean() }))).inspected));
       case "tamper": r.tamper(id); return c.json({ ok: true });
       case "scan": { const b = await body(c, z.object({ station: z.string(), copy: z.boolean().default(false) })); return c.json(await r.scan(id, b.station, b.copy)); }
-      case "technician-link": return c.json({ key: vault.linkKey(r.id, "technician") });
-      case "collector-link": return c.json({ key: vault.linkKey(r.id, "collector") });
+      case "technician-link": r.linkGiven("technician", id); return c.json({ key: vault.linkKey(r.id, r.crewLink("technician")) });
+      case "collector-link": r.linkGiven("collector", id); return c.json({ key: vault.linkKey(r.id, r.crewLink("collector")) });
       case "papers-given": return c.json(r.papersGiven(id));
       case "theft-file": return c.json({ path: r.theftFile(id) });
       case "theft-back": return c.json(r.theftBack(id));
-      case "driver-link": return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
-      case "hired-link": return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "hired")) });
+      case "driver-link": r.linkGiven("driver", id); return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
+      case "hired-link": r.linkGiven("hired", id); return c.json({ key: vault.linkKey(r.id, r.linkFor(id, "hired")) });
       case "new-phone": return c.json({ ...r.newPhone(id), key: vault.linkKey(r.id, r.linkFor(id, "driver")) });
       case "simulate": {
         const b = await body(c, z.object({ mode: z.enum(["auto", "drive", "park", "jam"]).optional(), online: z.boolean().optional(), reachable: z.boolean().optional(), sensorsOk: z.boolean().optional(), overheat: z.boolean().optional() }));
@@ -284,7 +284,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   // ---- financing day: three people, three links. The desk writes, the field proves, a second person decides ----
   const F = "/api/rooms/:room/finance";
   const financeRoom = async (c: Context, ...may: ("desk" | "field" | "second")[]) => {
-    const id = c.req.param("room")!, key = c.req.header("x-mohar-key"), role = ([["desk", "console"], ["field", "technician"], ["second", "second"]] as const).find(([, who]) => vault.checkLink(id, who, key))?.[0];
+    const id = c.req.param("room")!, key = c.req.header("x-mohar-key"), role = ([["desk", "console"], ["field", (await open(id)).crewLink("technician")], ["second", "second"]] as const).find(([, who]) => vault.checkLink(id, who, key))?.[0];
     if (staff.me(c) && may.length === 1 && may[0] === "field") throw new HTTPException(403, { message: "This step belongs to the technician's phone." });
     if (staff.me(c)) return { room: await open(id), role: may.includes("second") ? "second" as const : "desk" as const }; // the rules for each role were checked at the door
     if (role === "desk" || role === "second") await staff.sharedLink(id, role === "desk" ? "console" : "second", key);
@@ -323,8 +323,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   const K = "/api/rooms/:room/collector";
   const cashRoom = async (c: Context) => {
     const id = c.req.param("room")!;
-    if (!vault.checkLink(id, "collector", c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Agent link needed." });
-    return open(id);
+    const r = await open(id); if (!vault.checkLink(id, r.crewLink("collector"), c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Agent link needed. If it worked before, ask the lender for a new one." });
+    return r;
   };
   app.get(K, async (c) => c.json((await cashRoom(c)).collectJson()));
   app.post(`${K}/visits`, async (c) => { const r = await cashRoom(c), b = await body(c, z.object({ pack: z.string().max(16) })), v = r.planVisit(b.pack); return c.json({ from: v.from, until: v.until }); });
@@ -334,8 +334,8 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   const T = "/api/rooms/:room/technician";
   const techRoom = async (c: Context) => {
     const id = c.req.param("room")!;
-    if (!vault.checkLink(id, "technician", c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Technician link needed." });
-    return open(id);
+    const r = await open(id); if (!vault.checkLink(id, r.crewLink("technician"), c.req.header("x-mohar-key"))) throw new HTTPException(403, { message: "Technician link needed. If it worked before, ask the lender for a new one." });
+    return r;
   };
   app.get(T, async (c) => c.json((await techRoom(c)).workJson()));
   app.post(`${T}/visits`, async (c) => { const r = await techRoom(c), b = await body(c, z.object({ id: z.uuid(), pack: z.string().max(16), inspected: z.boolean(), note: z.string().trim().max(600).default(""), at: z.number().int() })); return c.json(r.visit(b)); });

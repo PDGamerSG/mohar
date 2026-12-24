@@ -11,14 +11,19 @@ const here = () => { try { return JSON.parse(localStorage.getItem(KEEP)) ?? []; 
 const enter = (id) => { history.replaceState(null, "", `/staff#room=${room}&staff=${id}`); location.reload(); };
 const done = (text) => { $("#say").textContent = text; $("#say").className = "say ok"; };
 const prove = async (keyName, id) => { const k = await openKey(keyName); return { k, body: { key: k.key, proof: await k.sign(`MOHAR-STAFF:${JSON.stringify([room, id, k.key])}`) } }; };
+const keys = () => new Promise((yes, no) => { const r = indexedDB.open("mohar-keys", 1); r.onupgradeneeded = () => r.result.createObjectStore("keys"); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+const FIRST = `staff:${room}:first`;
+/** Turns accounts on. If the answer gets lost, the same key asks again on the next visit and gets the same account. */
+async function begin(name) { const p = await prove(FIRST, "first"), me = await plain(`${S}/start`, { name, ...p.body }); keep(me); await rename(FIRST, `staff:${room}:${me.id}`); enter(me.id); }
+const begun = async () => { const db = await keys(), n = await new Promise((yes, no) => { const g = db.transaction("keys").objectStore("keys").count(FIRST); g.onsuccess = () => yes(g.result); g.onerror = () => no(g.error); }); db.close(); return n > 0; };
 /** The first person has no number yet, so the key moves to its number right after the server gave one. */
-async function rename(from, to) { const db = await new Promise((yes, no) => { const r = indexedDB.open("mohar-keys", 1); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); }); await new Promise((yes, no) => { const t = db.transaction("keys", "readwrite"), s = t.objectStore("keys"), g = s.get(from); g.onsuccess = () => { s.put(g.result, to); s.delete(from); }; t.oncomplete = yes; t.onerror = () => no(t.error); }); db.close(); }
+async function rename(from, to) { const db = await keys(); await new Promise((yes, no) => { const t = db.transaction("keys", "readwrite"), s = t.objectStore("keys"), g = s.get(from); g.onsuccess = () => { s.put(g.result, to); s.delete(from); }; t.oncomplete = yes; t.onerror = () => no(t.error); }); db.close(); }
 
 // ---- before anybody signed in ----
 function turnOn() {
   $("#head").textContent = "Who did what?"; $("#lede").textContent = "Today everybody at this lender shares one link, so the log cannot say who asked for a stop. With staff accounts each person signs in on their own device.";
   show("#view", h("section", {}, h("h2", {}, "Turn on staff accounts"), h("p", {}, "You become the first manager. The shared link of this lender then stops for good, so keep this browser, and add a second manager soon."),
-    h("form", { onsubmit: (e) => { e.preventDefault(); const name = new FormData(e.target).get("name"); guard("#say", async () => { const p = await prove(`staff:${room}:first`, "first"), me = await plain(`${S}/start`, { name, ...p.body }); await rename(`staff:${room}:first`, `staff:${room}:${me.id}`); keep(me); enter(me.id); })({ currentTarget: e.submitter }); } },
+    h("form", { onsubmit: (e) => { e.preventDefault(); const name = new FormData(e.target).get("name"); guard("#say", async () => { await begin(name); })({ currentTarget: e.submitter }); } },
       h("label", {}, "Your name", h("input", { name: "name", required: true, minlength: 3, maxlength: 40, autocomplete: "name", placeholder: "Meera Joshi" })), h("button", { class: "main" }, "Turn on and sign in"))));
 }
 // ---- an invitation ----
@@ -46,7 +51,7 @@ const seen = (p) => { if (p.status === "ended") return "Account ended"; if (p.st
 let list, one = "";
 function people({ me, people: all }) {
   const boss = me.role === "manager", alone = all.filter((p) => p.role === "manager" && p.status === "active").length === 1;
-  const change = (p, what, body, text) => guard("#say", async () => { const r = await api(`${S}/${p.id}/${what}`, body); await refresh(); r.code ? await hand(p, r.code, true) : done(text); });
+  const change = (p, what, body, text) => guard("#say", async () => { const r = await api(`${S}/${p.id}/${what}`, body); await refresh(); r.code ? await hand(p, r.code, true) : done(text + (r.links ? " Technicians and cash agents need new links, because this person had one." : "")); });
   const end = (p) => { let sure = false; return (e) => { if (!sure) { sure = true; e.currentTarget.textContent = `Really end it for ${p.name.split(" ")[0]}?`; return; } change(p, "end", {}, `${p.name} is signed out for good. The log keeps the name.`)(e); }; };
   return h("section", {}, h("h2", {}, "People"), boss && alone && h("p", { class: "warn" }, "You are the only manager. If you lose this device, nobody can get in. Add a second manager."),
     h("table", { class: "people" }, h("thead", {}, h("tr", {}, ...["Name", "Role", "Device", boss && ""].filter((x) => x !== false).map((x) => h("th", {}, x)))), h("tbody", {}, all.map((p) => h("tr", { class: p.status === "ended" ? "ended" : "" }, h("td", {}, h("b", {}, p.name + (p.id === me.id ? " (you)" : "")), h("span", { class: "num" }, p.id)),
@@ -61,7 +66,7 @@ const WORDS = {
   "staff.started": () => "Turned on staff accounts", "staff.invited": (d, n) => `Invited ${d.name} as ${d.role}`, "staff.joined": () => "Signed in on a new device", "staff.role": (d, n) => `Changed ${n(d.id)} from ${d.from} to ${d.to}`, "staff.new-device": (d, n) => `Gave ${n(d.id)} a new invitation`, "staff.ended": (d, n) => `Ended the account of ${n(d.id)}`,
   "decision.allowed": (d) => `Asked for ${what(d.action)}. The rules allowed it`, "decision.refused": (d) => `Asked for ${what(d.action)}. The rules refused it`, sealed: (d) => `The order for ${what(d.action)} was sealed`,
   "finance.applied": (d) => `Wrote down a loan application of ${rupees(d.principal)}, ${d.id}`, "finance.approved": (d) => `Approved the loan application ${d.id}`, "finance.refused": (d) => `Refused the loan application ${d.id}`, "loans.imported": () => "Loaded a list of loans", "loan.paid": () => "Entered a payment",
-  "fleet.frozen": () => "Took every planned stop back", "fleet.unfrozen": () => "Allowed new stops again", "appeal.answered": () => "Answered a driver's objection", "location.exact": () => "Saw the exact place", "phone.replaced": () => "Gave the driver a new phone link", "cash.settled": () => "Took cash from an agent", "papers.given": () => "Gave back the papers", "theft.file": () => "Made a file for the police", "rollout.started": () => "Started new battery software", "shared.invited": () => "Invited a lender to the shared register", "shared.joined": () => "Joined a shared register", "machine.declared": () => "Added a battery type", "device.added": () => "Added a separate device",
+  "fleet.frozen": () => "Took every planned stop back", "fleet.unfrozen": () => "Allowed new stops again", "appeal.answered": () => "Answered a driver's objection", "location.exact": () => "Saw the exact place", "phone.replaced": () => "Gave the driver a new phone link", "cash.settled": () => "Took cash from an agent", "papers.given": () => "Gave back the papers", "theft.file": () => "Made a file for the police", "rollout.started": () => "Started new battery software", "shared.invited": () => "Invited a lender to the shared register", "shared.joined": () => "Joined a shared register", "machine.declared": () => "Added a battery type", "device.added": () => "Added a separate device", "link.given": (d) => `Took the link for the ${{ technician: "technicians' phones", collector: "cash agents' phones", driver: "driver's phone", hired: "hired driver's phone" }[d.to]}`, "links.renewed": () => "The links of technicians and cash agents were renewed",
 };
 async function log() {
   const { rows } = await api(`${S}/log${one ? `?who=${one}` : ""}`), name = (id) => list.people.find((p) => p.id === id)?.name ?? id;
@@ -77,6 +82,6 @@ async function refresh() {
 await guard("#say", async () => {
   if (q.get("invite")) return invited(q.get("invite"), q.get("code") ?? "");
   if (staff) return refresh().catch((e) => { if (/not signed in|not signed with/.test(e.message)) return outside(); throw e; });
-  if (key) { try { await api(S); return turnOn(); } catch (e) { if (!/staff accounts/.test(e.message)) throw e; } }
+  if (key) { try { await api(S); return turnOn(); } catch (e) { if (!/staff accounts/.test(e.message)) throw e; if (await begun()) return begin("The same person"); } }
   outside();
 })();

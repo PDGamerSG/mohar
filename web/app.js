@@ -17,7 +17,7 @@ export const pass = staff ? `staff=${staff}` : `key=${key}`;
 let signer = null;
 const signed = () => (signer ??= import("/keys.js").then(async ({ caller, openKey }) => caller("", await openKey(`staff:${room}:${staff}`), { "mohar-staff": staff })));
 /** This lender has moved on from the shared link. */
-const moved = (message) => { if (/uses staff accounts now/.test(message)) location.replace(`/staff#room=${room}`); };
+const moved = (message) => { if (location.pathname !== "/staff" && /uses staff accounts now/.test(message)) location.replace(`/staff#room=${room}`); };
 export async function api(path, body, type) {
   if (staff) return (await signed())(body === undefined ? "GET" : "POST", path, body, type);
   const form = body instanceof FormData;

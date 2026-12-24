@@ -28,7 +28,7 @@ export const eventsKey = (vault: Vault, room: string) => `mohar_read_${room}_${v
 export function publicApi(o: { vault: Vault; db: Store; loans: Loans; before: (r: Room, machine: string) => Promise<void>; open: (room: string) => Promise<Room>; limit: (key: string, max: number, ms: number) => void }) {
   const api = new Hono();
   // The lender's own software is somebody too: what it changes is logged under "API".
-  api.use(async (c, next) => (c.req.method === "GET" ? next() : by("API", next)));
+  api.use(async (c, next) => (c.req.method === "GET" ? next() : by(/^Bearer mohar_test_([a-z2-9]{10})_/.exec(c.req.header("authorization") ?? "")?.[1] ?? "", "API", next)));
   const room = async (c: Context) => {
     const m = /^Bearer mohar_(test|read)_([a-z2-9]{10})_([\w-]{24})$/.exec(c.req.header("authorization") ?? "");
     if (!m || !o.vault.checkLink(m[2]!, m[1] === "read" ? "events" : "api", m[3])) throw new HTTPException(401, { message: "Send your test key: Authorization: Bearer mohar_test_…" });
