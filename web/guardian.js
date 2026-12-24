@@ -1,7 +1,7 @@
 // The guardian's desk. The link key comes from the guardian's own secret. What the battery says is checked here, in this browser.
 import { h, $, show, api, guard, room, key, time, rupees } from "/app.js";
 import { checkEvidence } from "/checks.js";
-if (!room || !key) location.replace("/");
+if (!room || !key) location.replace("/business");
 const G = `/api/rooms/${room}/guardian`, WHAT = { battery: "Battery", care: "E-ambulance battery" };
 const REASON = { paid: "I have already paid", amount: "The amount is wrong", agreed: "We agreed on more time", broken: "The battery does not work", other: "Something else", fault: "The battery is broken, so I cannot work", seized: "The authorities took my vehicle", ill: "I am ill or injured", family: "A death or an emergency in my family", stolen: "It was stolen, and is back" };
 const AWAY = ["fault", "seized", "ill", "family", "stolen"], n = (d) => `${d} day${d === 1 ? "" : "s"}`;

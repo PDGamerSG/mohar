@@ -1,6 +1,6 @@
 // Plays a phone that can only send texts. Every answer comes from the same server code that a message gateway would call.
 import { h, $, show, api, guard, room, pack, key } from "/app.js";
-if (!room || !pack || !key) location.replace("/");
+if (!room || !pack || !key) location.replace("/business");
 const D = `/api/rooms/${room}/driver/${pack}`, seen = new Set();
 const add = (cls, text, note) => { $("#screen").append(h("p", { class: cls }, text, note ? h("small", {}, note) : null)); $("#screen").scrollTop = 1e6; };
 const send = guard("#say", async (t) => { add("out", t); $("#say").textContent = ""; const r = await api(`${D}/sms`, { text: t }); add("in", r.text, `${r.text === r.en ? "" : `${r.en} `}(${r.parts} message${r.parts === 1 ? "" : "s"})`); });

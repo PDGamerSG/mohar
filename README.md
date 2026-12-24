@@ -75,7 +75,7 @@ The battery enforces the rules even against the lender's own key. With every len
 | Battery program, seals, offline codes, log | Vehicles, sensors, temperatures |
 | Rules engine, guardian checks, record check, charger signatures, permits and their signatures | Bluetooth radio, charging points and swap points |
 | Order, proof and one-time capture of a payment | The UPI bank, unless Razorpay test keys are set. No money moves |
-| The battery's tests on an emulated ESP32 in [GitHub Actions](.github/workflows/esp32.yml) | A physical board: the sketch compiles, and has not run on one |
+| The battery's tests on an emulated ESP32 in [GitHub Actions](.github/workflows/esp32.yml) | A physical board: the sketch compiles, and has not run on one. It listens to MQTT only, without the 9-digit code, the phone or the removal alarm |
 
 The guardian has its own key but runs on our server. In real use it must be somebody the lender does not control.
 
@@ -85,7 +85,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | --- | --- |
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
-| `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
+| `npm run attack -- 2000`, 15 kinds of attack, 2,000 times each | 30,000 sent, 0 got through |
 | Server tests on GitHub Actions, with real Postgres and Neo4j | 130 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
@@ -116,7 +116,7 @@ Battery makers and lenders, per battery per month. Our working price is ₹49 to
 
 - **Drivers and owners:** nobody can switch them off on the road, and paid time cannot be taken away.
 - **Buyers of a used EV:** the battery says itself if it is a copy, stolen, or still on a loan.
-- **Lenders and fleets:** a stop that is fair, safe on the road, and can be checked. [Console, guardian and more](https://mohar.pallabdas.me/note#rest).
+- **Lenders and fleets:** a stop that is fair, safe on the road, and can be checked. [Console, guardian and more](https://mohar.pallabdas.me/business).
 - **Charging companies:** a sticker over their code no longer takes the money of customers who scan with Mohar.
 - **Battery makers:** [a studio](https://mohar.pallabdas.me/studio) to declare when an EV may be stopped, and [India's wireless battery test](https://mohar.pallabdas.me/ais156).
 

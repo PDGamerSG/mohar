@@ -30,6 +30,9 @@ const step = (id, work, next) => {
 };
 
 draw(0, ORDINARY, { on: true, moving: true, sealed: false }); draw(1, OURS, { on: true, moving: true, sealed: true });
+const ramesh = (on, moving, text) => { draw(2, RAMESH, { on, moving, sealed: true }); $("#t2").textContent = text; }; ramesh(true, true, "Driving, two days late");
+/** One block for each entry of the record. The blocks are linked, and a hidden entry leaves a hole. */
+const chain = (n, hole = -1) => show("#chain", Array.from({ length: n }, (_, i) => h("i", { class: i === hole ? "hole" : "" }))); chain(12); $("#chain").classList.add("idle");
 
 step("#b1", async () => {
   if (!fleet) { const r = await call("/api/rooms", {}); fleet = { room: r.room, key: r.consoleKey }; }
@@ -55,12 +58,12 @@ step("#b2", async () => {
     // Land inside the battery's own daytime hours, so that it can stop after he parks.
     const day = Math.floor((due + 19800) / 86400) * 86400 - 19800, late = Math.max(1, Math.min(30, (day + 17 * 3600 - due) / 60 - 8));
     await sim(RAMESH, { mode: "drive" }); await skip((due - p.now) / 60 + late); p = await one(RAMESH);
-    out.push(line(p.on, p.on ? "Time is up, and he is still driving. The power stays on." : "The power went off.")); show("#l2", out);
+    if (p.on) ramesh(true, true, "Driving, the stop is due"); out.push(line(p.on, p.on ? "Time is up, and he is still driving. The power stays on." : "The power went off.")); show("#l2", out);
     await sim(RAMESH, { mode: "park" }); await skip(3); p = await one(RAMESH);
     if (p.on) { await skip(18 * 60); p = await one(RAMESH); }
   }
   if (p.on) throw new Error(`The battery is still waiting: ${p.waits}.`);
-  out.push(line(null, "He parks. Two minutes later the battery switches off.")); show("#l2", out);
+  ramesh(false, false, "Parked, power off"); out.push(line(null, "He parks. Two minutes later the battery switches off.")); show("#l2", out);
 }, "#b3");
 
 step("#b3", async () => {
@@ -73,7 +76,7 @@ step("#b3", async () => {
   }
   let r; for (const t of (await one(RAMESH)).pending) r = await call(R(`/radio/${RAMESH}`), { token: t.token, device: "Ramesh's phone" });
   const p = await one(RAMESH);
-  if (!p.on) throw new Error(`The battery is still off. Its answer: ${r?.result ?? "nothing to deliver"}.`);
+  if (p.on) ramesh(true, false, "Paid, power on"); else throw new Error(`The battery is still off. Its answer: ${r?.result ?? "nothing to deliver"}.`);
   $("#l2").append(line(true, "His phone hands the sealed order to the battery. Power is back.", " The battery checked the seal by itself.")); await sim(RAMESH, { online: true });
   $("#b3").hidden = true;
 }, "#b4");
@@ -82,16 +85,17 @@ const problems = (checks) => checks.filter((c) => c.ok === false);
 step("#b4", async () => {
   file = JSON.stringify(await call(R(`/evidence/${RAMESH}`))); const { checks } = await checkEvidence(JSON.parse(file)), bad = problems(checks), good = checks.filter((c) => c.ok);
   show("#l3", bad.length ? bad.map((c) => line(false, `${c.what}.`, ` ${c.detail}`)) : line(true, `${good.length} checks passed.`, ` ${JSON.parse(file).audit.rows.length} entries, each locked to the one before it.`));
+  $("#chain").classList.remove("idle"); chain(JSON.parse(file).audit.rows.length);
   if (bad.length) throw new Error("The record did not pass. Please tell us.");
 }, "#b5");
 step("#b5", async () => {
   const e = JSON.parse(file), i = e.audit.rows.findLastIndex((r) => r.entry && JSON.parse(r.entry).pack === RAMESH), hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(e.audit.rows[i].entry));
   e.audit.rows[i] = { digest: [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("") };
-  const bad = problems((await checkEvidence(e)).checks);
+  chain(e.audit.rows.length, i); const bad = problems((await checkEvidence(e)).checks);
   $("#l3").append(line(!!bad.length, bad.length ? "Caught." : "Not caught.", bad.length ? " An entry about this battery is missing from the file." : "")); $("#b5").hidden = true;
 });
 step("#b6", async () => {
   const d = await call(R("/drill"), {});
   $("#a6").textContent = `${d.machines} batteries attacked, ${d.stoppedNow} stopped.${d.planned.length ? ` ${d.planned.length} stops could be planned, only for people who really are late, and with 48 hours' notice. One button takes them back.` : ""}`; $("#a6").classList.add(d.stoppedNow ? "bad" : "ok");
 });
-call("/api/capabilities").then((c) => { if (c.payments !== "simulated") $("#upi").textContent = "the bank (Razorpay test mode)"; }).catch(() => {});
+call("/api/capabilities").then((c) => { show("#caps", [`Database: ${c.database}`, `Graph: ${c.graph}`, `Payments: ${c.payments === "simulated" ? "simulated UPI" : "Razorpay test mode"}`, `Speech: ${c.speech.join(", then ") || "the browser's voice"}`, `Advisor: ${c.advisor ? "Claude, which cannot sign" : "a fixed summary"}`].map((x) => h("li", {}, x))); if (c.payments !== "simulated") $("#upi").textContent = "the bank (Razorpay test mode)"; }).catch(() => show("#caps", h("li", {}, "The server did not answer. Reload the page to ask again.")));

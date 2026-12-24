@@ -1,7 +1,7 @@
 // The loan book: check a list, load the good lines, repair the others, and see who is late by the lender's own dates.
 import { h, $, show, api, guard, room, key, time, rupees } from "/app.js";
 import { exampleList } from "/loans-example.js";
-if (!room || !key) location.replace("/");
+if (!room || !key) location.replace("/business");
 const L = `/api/rooms/${room}/loans`, second = new URLSearchParams(location.hash.slice(1)).get("second"), n = (x) => x.toLocaleString("en-IN"), many = (x, one, more = `${one}s`) => `${n(x)} ${x === 1 ? one : more}`;
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 let last = null, checked = "", from = "", now = Math.floor(Date.now() / 1000);

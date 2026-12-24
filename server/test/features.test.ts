@@ -180,6 +180,13 @@ test("a thief with every lender key: nothing stops now, and few pauses can be pl
   assert.equal(r.freeze(true, "drill over").lifted, d.planned.length);
 });
 
+test("the drill counts batteries that lost power, not the difference between on and off", () => {
+  // Ramesh is stopped the proper way first. The thief's order carries a fresh notice, so his battery comes back on during the drill.
+  const r = room(); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, true); r.get(R).mode = "park"; for (let i = 0; i < 96 && r.view(r.get(R))!.on; i++) r.advance(HOUR);
+  assert.equal(r.view(r.get(R))!.on, false, "stopped before the drill"); const d = r.drill();
+  assert.ok(d.planned.includes(R)); assert.equal(r.view(r.get(R))!.on, true, "a new stop needs a new notice"); assert.equal(d.stoppedNow, 0);
+});
+
 test("the company disappears: nothing is ever stopped again, even with its keys", () => {
   const r = room(); r.restrict(R, "SCHEDULE_PAUSE"); const g = r.companyGone(); assert.deepEqual(g, { told: 22, waiting: 1 });
   assert.equal(r.view(r.get(R))!.pauseAt, 0); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(r.drill().planned.length, 0);
