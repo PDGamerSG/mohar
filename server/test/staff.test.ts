@@ -86,6 +86,7 @@ test("every lender route that changes something has a rule, so a new one is clos
 
 test("nobody decides on a loan application that they wrote down", async (t) => {
   const l = await lender(t), meera = await l.start(), kabir = await l.add(meera, "Kabir Shah", "approver"), a = await l.as(meera, "POST", "/finance", { pack: (await l.as(meera, "GET", "/finance")).json.stock[0], driver: "Suresh", area: "Laxmi Nagar", rupees: 72000, rent: 350 }); assert.equal(a.status, 200, a.json.error);
+  const peek = await l.as(meera, "GET", `/finance/${a.json.id}/driver-phone`); assert.equal(peek.status, 403, "the code on the driver's phone is not for the desk"); assert.ok(!JSON.stringify((await l.as(meera, "GET", "/finance")).json).includes('"code"'));
   const own = await l.as(meera, "POST", `/finance/${a.json.id}/decide`, { ok: false, why: "no" }); assert.equal(own.status, 403); assert.match(own.json.error, /wrote/);
   assert.equal((await l.as(kabir, "POST", `/finance/${a.json.id}/decide`, { ok: false, why: "no" })).status, 200); assert.equal(l.log().find((x) => x.kind === "finance.refused").who, kabir.id);
 });

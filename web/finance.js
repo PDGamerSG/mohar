@@ -1,8 +1,8 @@
 // One page that plays four people. Each request carries the link of the person who does that step, and the server checks it.
-import { h, $, show, guard, room, key, time, rupees } from "/app.js";
-const second = new URLSearchParams(location.hash.slice(1)).get("second"); if (!room || !key || !second) location.replace("/business");
+import { h, $, show, guard, api, room, key, staff, pass, time, rupees } from "/app.js";
+const second = new URLSearchParams(location.hash.slice(1)).get("second"); if (!room || !(staff || (key && second))) location.replace("/business");
 const F = `/api/rooms/${room}/finance`; let field = "", s, drawn = ""; const texts = {};
-async function call(path, who, body) { const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "x-mohar-key": who, ...(body !== undefined && { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j; }
+async function call(path, who, body) { if (staff && who !== field) return api(path, body); const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "x-mohar-key": who, ...(body !== undefined && { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) }), j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j; }
 const say = (t, c = "ok") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
 const step = (a, path, who, body, done) => guard("#say", async (e) => { e.preventDefault?.(); await call(`${F}/${a.id}/${path}`, who, typeof body === "function" ? body(e) : body); say(done); await refresh(true); });
 const item = (done, text, ...todo) => h("li", { class: done ? "yes" : "" }, done ? `${text} ${time(done)}.` : text, " ", done ? null : todo);
@@ -18,8 +18,8 @@ function one(a) {
 function draw(force) { const sig = JSON.stringify([s.list, Object.keys(texts)]); if (!force && sig === drawn) return; drawn = sig; show("#list", s.list.length ? s.list.map(one) : h("p", {}, "No application yet. Take a battery number from the list, or type one that does not exist.")); if (!$("#apply select").options.length) show("#apply select", s.areas.map((x) => h("option", {}, x))); show("#stock", [...s.stock, "DL-ER-0412", "DL-ER-9999"].map((x) => h("option", { value: x }))); }
 async function refresh(force) { s = await call(F, key); draw(force); }
 $("#apply").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { const d = new FormData(e.target), a = await call(F, key, { pack: d.get("pack").trim().toUpperCase(), driver: d.get("driver"), area: d.get("area"), rupees: Number(d.get("rupees")), rent: Number(d.get("rent")) }); say(`${a.id} is written down. No money moves yet.`); await refresh(true); })(); };
-$("#book").href = `/loans#room=${room}&key=${key}&second=${second}`;
-$("#shared").href = `/shared#room=${room}&key=${key}&second=${second}`;
+const on = `#room=${room}&${pass}${second ? `&second=${second}` : ""}`; $("#book").href = `/loans${on}`;
+$("#shared").href = `/shared${on}`;
 $("#sample").onclick = () => { $("#csv").value = "DL-ER-0602, Kiran, Dwarka, 72000, 350\nDL-ER-0603, Geeta, Rohini, 68000, 330\nDL-ER-0412, Mohan, Okhla, 72000, 350\nDL-ER-0604, Babita, Rohini, 72000, much"; };
 $("#load").onclick = guard("#say", async () => { const rows = $("#csv").value.split(/\r?\n/).filter((l) => l.trim()).map((l) => { const [pack, driver, area, rupees, rent] = l.split(/[,;\t]/).map((x) => x.trim()); return { pack: pack?.toUpperCase(), driver, area, rupees: Number(rupees), rent: Number(rent) }; }); if (!rows.length) throw new Error("The list is empty."); const r = await call(`${F}/list`, key, { rows }); show("#lines", r.rows.map((x) => h("li", { class: x.ok ? "yes" : "no" }, `Line ${x.line}: ${x.ok ? `written down as ${x.why}` : x.why}`))); say(`${r.rows.filter((x) => x.ok).length} of ${r.rows.length} lines written down.`, r.rows.every((x) => x.ok) ? "ok" : "warn"); await refresh(true); });
-await guard("#say", async () => { field = (await call(`/api/rooms/${room}/packs/DL-ER-0412/technician-link`, key, {})).key; await refresh(); })(); setInterval(() => document.hidden || document.activeElement?.closest(".app") || refresh().catch(() => {}), 4000);
+await guard("#say", async () => { field = (await call(`/api/rooms/${room}/packs/DL-ER-0412/technician-link`, key, {}).catch((e) => { if (staff) return {}; throw e; })).key ?? "none"; await refresh(); })(); setInterval(() => document.hidden || document.activeElement?.closest(".app") || refresh().catch(() => {}), 4000);

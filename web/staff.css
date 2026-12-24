@@ -1,0 +1,9 @@
+/* The people on top, what they did below. */
+.p-staff .band h1 { max-width: 10em; } .p-staff #say:empty { display: none; } .p-staff .band { margin-bottom: 20px; } .p-staff #say { margin: 0 auto 14px; }
+.p-staff table select, .p-staff table button { min-height: 44px; } .p-staff th[scope] { font-size: 17px; color: var(--ink); position: static; white-space: nowrap; } .p-staff td .row { margin: 0; } .people td { vertical-align: middle; } .people .num { color: var(--soft); font-size: 15px; display: block; } .people .ended td { color: var(--soft); }
+.p-staff form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; } .p-staff form label { display: grid; gap: 4px; font-weight: 600; } .p-staff form input { width: 17rem; } .p-staff .add { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 18px; }
+.did { list-style: none; margin: 12px 0 0; padding: 0; } .did li { display: grid; grid-template-columns: 9.5rem 13rem minmax(0, 1fr); gap: 2px 20px; padding: 11px 0 9px; border-top: 1px solid var(--line); } .did b { font-weight: 650; } .did time { color: var(--soft); font-variant-numeric: tabular-nums; } .p-staff .bul { margin: 0; padding-left: 20px; font-size: 18px; } .p-staff .bul li { padding: 4px 0; }
+#code { text-align: center; max-width: 420px; } #code h2 { font: 400 28px/1.1 var(--display); margin: 0 0 8px; } #code .row { justify-content: center; }
+.here { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 820px) { .did li { grid-template-columns: minmax(0, 1fr); } .p-staff form label, .p-staff form input, .p-staff form select, .p-staff form button { width: 100%; }
+  .people thead { display: none; } .people tr { display: block; padding: 12px 0; border-top: 1px solid var(--line); } .people td { display: block; border: 0; padding: 3px 0; } }

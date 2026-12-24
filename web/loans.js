@@ -1,14 +1,14 @@
 // The loan book: check a list, load the good lines, repair the others, and see who is late by the lender's own dates.
-import { h, $, show, api, guard, room, key, time, rupees } from "/app.js";
+import { h, $, show, api, guard, room, key, staff, pass, time, rupees } from "/app.js";
 import { exampleList } from "/loans-example.js";
-if (!room || !key) location.replace("/business");
+if (!room || !(key || staff)) location.replace("/business");
 const L = `/api/rooms/${room}/loans`, second = new URLSearchParams(location.hash.slice(1)).get("second"), n = (x) => x.toLocaleString("en-IN"), many = (x, one, more = `${one}s`) => `${n(x)} ${x === 1 ? one : more}`;
 const day = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" });
 let last = null, checked = "", from = "", now = Math.floor(Date.now() / 1000);
 async function send(check) {
   const text = $("#csv").value; if (!text.trim()) throw new Error("The list is empty.");
-  const r = await fetch(`${L}${check ? "?check=1" : ""}`, { method: "POST", headers: { "x-mohar-key": key, "content-type": "text/csv" }, body: text }), j = await r.json().catch(() => ({}));
-  if (!r.ok && !j.problems) throw new Error(j.error ?? `Request failed (${r.status})`);
+  // A list without one good line is an answer too: it says what is wrong with each.
+  const j = await api(`${L}${check ? "?check=1" : ""}`, text, "text/csv").catch((e) => { if (e.answer?.problems) return e.answer; throw e; });
   last = j; const good = j.added + j.updated, parts = [j.added && `${many(j.added, "new loan")}`, j.updated && `${many(j.updated, "change")}`, j.same && `${n(j.same)} already in the book`, j.refused && `${many(j.refused, "line")} to repair`].filter(Boolean).join(", ");
   $("#say").textContent = `${j.stored ? "Loaded" : "Checked, nothing stored yet"}: ${parts}.${j.notRead.length ? ` Not read and not kept: ${j.notRead.join(", ")}.` : ""}`; $("#say").className = `say ${j.refused ? "warn" : "ok"}`;
   checked = check && good ? text : ""; $("#load").textContent = checked ? `Load ${many(good, "good line")}` : "Load the good lines";
@@ -27,7 +27,7 @@ $("#badcsv").onclick = () => { const text = [[...last.columns, "what is wrong"],
 
 const STATE = { connected: "connected", waiting: "waiting for proof and consent", paid: "fully paid" };
 const row = (l) => h("tr", {}, h("td", {}, l.loan), h("td", {}, l.driver), h("td", {}, l.machine), h("td", {}, `${rupees(l.instalment)} a ${l.every}`), h("td", {}, rupees(l.left)), h("td", {}, l.nextDue ? day(l.nextDue.date) : ""), h("td", {}, l.daysLate ? h("span", { class: "bad" }, `${many(l.daysLate, "day")}, ${rupees(l.overdue)}`) : "no", l.excused ? h("p", { class: "soft" }, `${many(l.excused, "day")} not counted`) : null),
-  h("td", {}, l.state === "not_connected" ? h("button", { onclick: guard("#say2", async () => { const a = await api(`${L}/${encodeURIComponent(l.loan)}/connect`, { area: $("#area").value }); await refresh(); $("#say2").className = "say ok"; $("#say2").replaceChildren(`${a.application} is open for ${a.machine}. Nothing is connected yet. `, second ? h("a", { href: `/finance#room=${room}&key=${key}&second=${second}` }, "Go on with the proof, the driver and the second person") : "It goes on at financing day."); }) }, "Connect") : STATE[l.state]));
+  h("td", {}, l.state === "not_connected" ? h("button", { onclick: guard("#say2", async () => { const a = await api(`${L}/${encodeURIComponent(l.loan)}/connect`, { area: $("#area").value }); await refresh(); $("#say2").className = "say ok"; $("#say2").replaceChildren(`${a.application} is open for ${a.machine}. Nothing is connected yet. `, second ? h("a", { href: `/finance#room=${room}&${pass}&second=${second}` }, "Go on with the proof, the driver and the second person") : "It goes on at financing day."); }) }, "Connect") : STATE[l.state]));
 const which = () => ($("#which").value === "all" ? "" : `&late=${$("#which").value}`), NAMES = { "1-30": "1 to 30", "31-60": "31 to 60", "61-90": "61 to 90", "over-90": "more than 90" };
 const share = (part, whole) => (whole ? part / whole : 0), percent = (x) => x.toLocaleString("en-IN", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
 function groups(t) {
@@ -42,7 +42,7 @@ async function page(more) {
   const rows = s.loans.map(row); if (more) $("#rows").append(...rows); else show("#rows", rows.length ? rows : h("tr", {}, h("td", { colspan: 8 }, late ? "Nobody is late here." : "No loan yet. Load a list, or take the example.")));
   $("#more").hidden = !s.next;
 }
-const S = `/shared#room=${room}&key=${key}${second ? `&second=${second}` : ""}`; $("#shared").href = S;
+const S = `/shared#room=${room}&${pass}${second ? `&second=${second}` : ""}`; $("#shared").href = S;
 const refresh = async () => { await page(false); const { twice } = await api(`/api/rooms/${room}/shared`); $("#twice").hidden = !twice.length; $("#twice").replaceChildren(`${`${twice.length} ${twice.length === 1 ? "battery" : "batteries"}`} in your book ${twice.length === 1 ? "is" : "are"} with another lender too. `, h("a", { href: S }, "Look at them in the shared register")); };
 // The whole list on show, not only the lines on the screen, so that the lender can put it next to their own sheet. Amounts are in rupees.
 $("#csvlate").onclick = guard("#say2", async () => {

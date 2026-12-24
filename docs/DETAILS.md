@@ -198,11 +198,23 @@ To use the outside services, copy `.env.example` to `.env` and fill in what you 
 - Two deadlines come from RBI and name the circular: five days for a stuck payment, 30 days for the papers after the last instalment. The other deadlines are our own.
 - A new kind of case is one line in `server/src/cases.ts` and one line that reads it.
 
+**Staff accounts** (`/staff`, `server/src/staff.ts`)
+
+- Before, everybody at a lender shared one link, and the log could not say who asked for a stop. Now each person signs in on their own device.
+- There is no password. The person's browser makes a P-256 key that no page can read out, and signs each call: method, address, time and body. A recorded call is refused.
+- A manager invites a person with a name and a role. The invitation works once, for one day. A lost device stops the moment a manager says so.
+- Four roles: a manager does everything a lender can do, an officer asks for stops and writes down loans, an approver decides on loans, a reader changes nothing. A server address without a rule is refused, and a test fails if somebody adds one and forgets the rule.
+- The first sign-in closes the shared lender link and the second person's link of that lender for good. One manager with a device always stays.
+- Each log entry carries the person's number inside the locked text, so it cannot be changed later. Only the lender sees the name. A driver's evidence file shows the number.
+- What the battery, the guardian or the demo world did carries no name. The lender's own software shows as "API".
+- Not solved: whoever holds an unlocked device can act as that person, and a manager could invent a second person, which the log then shows. Technicians, cash agents and the guardian keep links of their own. If the only manager loses the device, nobody gets in.
+
 **Financing day** (`/finance`)
 
 - No battery, no loan. The battery signs a fresh number, so a number on paper is not enough. A battery that this lender has financed already is refused. If the lender is in a shared register, a battery that another lender finances is refused too.
 - The driver gets the terms on their own phone and tells the fitter a code from it. The desk never sees that code.
 - A second person with their own link decides. The desk alone cannot approve. A list from a spreadsheet can be read in, line by line, with a reason for each refused line.
+- With staff accounts, the person who wrote an application down cannot decide on it, also if their role would allow it.
 - In the demo one visitor plays everybody. The desk can also create the fitter's link, so the second person is the control that counts.
 
 **Loan book** (`/loans`, `/api/v1/loans`)
@@ -298,7 +310,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 131 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 130 pass and one is skipped |
+| Server tests, 24 December 2026 | 148 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 147 pass and one is skipped |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
