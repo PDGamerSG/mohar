@@ -51,12 +51,12 @@ steps("#off", "#a-drive", [
     world.race(); $("#tags").replaceChildren(); tags.clear(); await Promise.all([PLAIN, OURS].map((id) => call(R(`/packs/${id}/simulate`), { mode: "drive" }))); await call(R("/clock"), { skipMinutes: 1 });
     const [a, b] = await Promise.all([PLAIN, OURS].map((id) => call(R(`/radio/${id}`), { command: "switch_off", device: "stranger's phone" }))); if (!a.on) world.cut();
     for (const [id, name, x] of [["plain", "Ordinary battery", a], ["ours", "Battery with Mohar", b]]) { const e = h("li", { class: x.on ? "" : "no" }, h("b", {}, name), x.on ? "refused, drives on" : "obeyed, lost its power"); tags.set(id, e); $("#tags").append(e); }
-    return a.on || !b.on ? "This did not go as expected." : "One stands in traffic with a passenger on board. The other asked for a seal, and the stranger has none.";
+    return a.on || !b.on ? "This did not go as expected." : "The blue one obeyed, and stands in traffic with its passengers. Ours asked for a seal. The stranger has none, so it drives on.";
   } },
   { name: "Start again", work: async () => { world.race(); $("#tags").replaceChildren(); tags.clear(); return ""; } },
 ]);
 /** The answers follow their rickshaws, and leave with them. */
-function hang() { const show = here === views.findIndex((v) => v.dataset.view === "drive") && scrollY < rest.offsetTop - innerHeight * 0.4, low = innerWidth > 820 ? 0.36 * innerWidth : -40; for (const [id, e] of tags) { const [x, y] = world.spot(id), at = x - e.offsetWidth / 2; e.classList.toggle("up", show && at > low && x < innerWidth - 20); e.style.transform = `translate(${Math.round(at)}px, ${Math.round(y - e.offsetHeight - (id === "plain" ? 4 : 34))}px)`; } }
+function hang() { const show = here === views.findIndex((v) => v.dataset.view === "drive") && scrollY < rest.offsetTop - innerHeight * 0.4, low = innerWidth > 820 ? 0.4 * innerWidth : 8; for (const [id, e] of tags) { const [x, y] = world.spot(id), mid = x - e.offsetWidth / 2, at = Math.max(low, Math.min(innerWidth - e.offsetWidth - 8, mid)); e.classList.toggle("up", show && x > low && x < innerWidth + 10); e.style.transform = `translate(${Math.round(at)}px, ${Math.round(y - e.offsetHeight - (id === "plain" ? 4 : 34))}px)`; } }
 let last = 0; gsap.ticker.add((t) => { lenis?.raf(t * 1000); const dt = Math.min(0.1, t - last); last = t; if (scrollY < rest.offsetTop && !document.hidden) { world.frame(t, dt); document.body.classList.add("drawn"); if (tags.size && !document.body.classList.contains("flat")) hang(); } }); gsap.ticker.lagSmoothing(0); place();
 
 // ---- afternoon: the lender has a key, and one key is not enough ----
@@ -74,14 +74,14 @@ steps("#stop", "#a-stop", [
 ]);
 
 // ---- dusk: paid, and no network ----
-const SUNITA = "DL-ER-0415", power = async () => (await call(R("/state"))).packs.find((p) => p.id === SUNITA);
+const LATE = "DL-ER-0415", power = async () => (await call(R("/state"))).packs.find((p) => p.id === LATE);
 steps("#pay", "#a-pay", [
   { name: "Pay one day by UPI", work: async () => {
-    const key = await driver(SUNITA), D = R(`/driver/${SUNITA}`), { razorpayKey } = await call(D, undefined, key); let o;
-    await payRent(D, { days: 1, channel: "app", razorpayKey, pack: SUNITA, onOrder: (x) => { o = x; }, call: (path, body) => call(path, body, key) });
-    return (await power()).on ? "The battery is on again." : `₹${o.amount / 100} is paid. The battery cannot know that yet, so it is still off. Her phone holds the sealed order.`;
+    const key = await driver(LATE), D = R(`/driver/${LATE}`), { razorpayKey } = await call(D, undefined, key); let o;
+    await payRent(D, { days: 1, channel: "app", razorpayKey, pack: LATE, onOrder: (x) => { o = x; }, call: (path, body) => call(path, body, key) });
+    return (await power()).on ? "The battery is on again." : `₹${o.amount / 100} is paid. The battery cannot know that yet, so it is still off. His phone holds the sealed order.`;
   } },
-  { name: "Hold her phone to the battery", work: async () => { for (const t of (await power()).pending) await call(R(`/radio/${SUNITA}`), { token: t.token, device: "Sunita's phone" }); if (!(await power()).on) throw new Error("Still off."); world.lamp(true); return "The battery checked the seal by itself, and the power is back. Nobody had to call the lender."; } },
+  { name: "Hold his phone to the battery", work: async () => { for (const t of (await power()).pending) await call(R(`/radio/${LATE}`), { token: t.token, device: "driver's phone" }); if (!(await power()).on) throw new Error("Still off."); world.lamp(true); return "The battery checked the seal by itself, and the power is back. Nobody had to call the lender."; } },
   { name: "Start again", work: async () => { world.lamp(false); fleet = starting = null; await open(); return ""; } },
 ]);
 

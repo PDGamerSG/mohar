@@ -802,7 +802,7 @@ export class Room {
   drill() {
     const machines = [...this.packs.values()].filter((p) => p.agent && p.online), alone: Record<string, number> = {}, refused: Record<string, number> = {}, planned: string[] = [];
     const add = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
-    const onBefore = machines.filter((p) => p.agent!.powered).length;
+    const wasOn = machines.filter((p) => p.agent!.powered);
     this.audit.add(this.now, "drill.started", null, { what: "stolen lender server" });
     for (const p of machines) {
       const steal = () => this.vault.sealAsThief(this.id, p.id, "SCHEDULE_PAUSE", daytime(this.now + profileOf(p).notice + HOUR, profileOf(p)), { counter: ++p.counters[1]!, issued: this.now, expires: this.now + DAY, generation: p.generations[1]! });
@@ -814,7 +814,7 @@ export class Room {
     }
     this.#alert("attack", `Drill: with every lender key stolen, ${planned.length} pause(s) could be planned${planned.length ? `, 48 hours ahead, for drivers who really are late: ${planned.join(", ")}. Freeze takes them back` : ""}.`, planned);
     this.#minute(); this.dirty = true;
-    return { machines: machines.length, alone, refused, planned, stoppedNow: onBefore - machines.filter((p) => p.agent!.powered).length };
+    return { machines: machines.length, alone, refused, planned, stoppedNow: wasOn.filter((p) => !p.agent!.powered).length };
   }
 
   // ---- the radio: one open door for drivers, lenders and strangers ----------------------------------------------

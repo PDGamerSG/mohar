@@ -65,7 +65,14 @@ export function makeWorld(canvas, { still }) {
 
   // the e-rickshaw where it all began
   const make = () => { const g = new T.Group(); g.wheels = []; scene.add(g); return g; }, rick = make(), plain = make(); rick.position.set(BAY, 0, LANE); plain.position.set(-9, 0, 8.45);
-  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); loader.loadAsync("/models/small.glb").then((f) => { const part = (n) => f.scene.getObjectByName(n); for (const g of [rick, plain]) { g.add(part("body").clone(), part("body_clear").clone()); for (const at of WHEELS) { const c = part("wheel").clone(); c.position.set(...at); g.wheels.push(c); g.add(c); } g.traverse((m) => { if (m.isMesh) m.castShadow = m.material.name !== "glass"; }); } dirty = true; gl.shadowMap.needsUpdate = true; }, () => {});
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder); loader.loadAsync("/models/small.glb").then((f) => { const part = (n) => f.scene.getObjectByName(n); for (const g of [rick, plain]) { g.add(part("body").clone(), part("body_clear").clone()); for (const at of WHEELS) { const c = part("wheel").clone(); c.position.set(...at); g.wheels.push(c); g.add(c); } g.traverse((m) => { if (m.isMesh) m.castShadow = m.material.name !== "glass"; }); } ordinary(); dirty = true; gl.shadowMap.needsUpdate = true; }, () => {});
+  /** The other rickshaw is a different one: other paint, and a plain grey battery without our seal. */
+  const OTHER = { rose: 0x3f7f9d, violet: 0x55607a }, stop = new T.MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false });
+  function ordinary() {
+    plain.traverse((m) => { const c = m.isMesh && OTHER[m.material.name]; if (c) { m.material = m.material.clone(); m.material.color.set(c); } });
+    const k = new Kit(); k.box(0x7d8594, [0.68, 0.5, 1.12], [-0.29, 0.33, 0], undefined, 0.03).box(0x5f6777, [0.7, 0.06, 1.14], [-0.29, 0.79, 0], undefined, 0.02).box(PAINT.trim, [0.4, 0.2, 0.02], [-0.29, 0.48, 0.565], undefined, 0.01); plain.add(k.mesh(paint()));
+    for (const x of [-1.5, 1.42]) { const l = new T.Mesh(new T.SphereGeometry(0.075, 14, 10), stop); l.position.set(x, 0.78, 0.5 - (x > 0 ? 0.28 : 0)); l.visible = false; l.name = "hazard"; plain.add(l); }
+  }
   const roll = (g, d) => { g.position.x += d; for (const w of g.wheels) w.rotation.z -= d / 0.27; };
   // its headlamp: dark while the battery is off
   const eye = new T.Mesh(new T.SphereGeometry(0.07, 16, 12), new T.MeshBasicMaterial({ color: 0xffe9b0, toneMapped: false })), beam = new T.SpotLight(0xffe2a0, 0, 11, 0.5, 0.7, 1.1); eye.position.set(1.33, 0.86, 0); beam.position.set(1.45, 0.86, 0); beam.target.position.set(6, 0.1, 0.2); rick.add(eye, beam, beam.target);
@@ -109,14 +116,15 @@ export function makeWorld(canvas, { still }) {
     const on = Math.abs(live.p - PAY) < 0.5 ? live.head : halted && Math.abs(live.p - STOP) <= 0.5 && Math.abs(rick.position.x - HOME) < 0.2 ? 0 : 1; eye.material.color.set(0xffe9b0).multiplyScalar(0.2 + 0.8 * on); beam.intensity = on * L * 60; siren.intensity = Math.abs(live.p - SWAP) < 0.6 ? live.alarm * 26 : 0;
   }
   /** What every figure does in the chapter that is open. */
-  let cutOff = false, halted = false, speed = 3.2;
+  let cutOff = false, halted = false, speed = 3.2, clock = 0;
   const MOVE = 3.2, steer = (g, to, dt, MOVE = 3.2) => { const x = g.position.x; if (still) { g.position.x = to; return; } if (x > to + 0.3) { roll(g, MOVE * dt); if (g.position.x > 13) g.position.x = -13; } else if (x < to) roll(g, Math.min(MOVE * dt, (to - x) * Math.min(1, dt * 2.2))); };
   function act(dt) {
-    const was = rick.position.x, c = Math.round(live.p), day = Math.abs(live.p - DRIVE) < 0.75;
-    if (c <= CHARGE) steer(rick, BAY, dt); else if (c === BATTERY) { if (rick.position.x < BAY - 3) rick.position.x = BAY - 3; steer(rick, BAY, dt); } else if (c >= PAY) { if (rick.position.x > 3) rick.position.x = -13; steer(rick, HOME, dt); }
+    clock += dt; const was = rick.position.x, c = Math.round(live.p), day = Math.abs(live.p - DRIVE) < 0.75;
+    if (c <= CHARGE) steer(rick, BAY, dt); else if (c === BATTERY) { if (rick.position.x < BAY - 3) rick.position.x = BAY - 3; steer(rick, BAY, dt); } else if (c >= PAY) { if (rick.position.x > 3) rick.position.x = -8.5; steer(rick, HOME, dt); }
     else if (c === STOP) { if (halted) steer(rick, HOME, dt, 4.6); else if (still) rick.position.x = -1.6; else { const here = Math.abs(live.p - STOP) < 0.1; roll(rick, MOVE * dt); if (rick.position.x > (here ? (wide() ? 6.5 : 1.5) : 9)) rick.position.x = here && !wide() ? -8.5 : -11; } }
     else if (still) { rick.position.x = 6.2; plain.position.x = 3; }
-    else { roll(rick, MOVE * dt); if (rick.position.x > 17) rick.position.x = -11; speed = cutOff && plain.position.x > 3.4 ? speed * Math.exp(-dt * 2.4) : cutOff ? MOVE : MOVE; roll(plain, speed * dt); if (plain.position.x > 17) plain.position.x = -11; }
+    else { roll(rick, MOVE * dt); if (rick.position.x > (cutOff ? 10.5 : 13)) rick.position.x = cutOff ? -3.4 : -4; speed = cutOff && plain.position.x > 3.4 ? speed * Math.exp(-dt * 2.4) : cutOff ? MOVE : MOVE; roll(plain, speed * dt); if (plain.position.x > 13) plain.position.x = -4; }
+    for (const l of plain.children) if (l.name === "hazard") l.visible = cutOff && speed < 1.5 && (still || Math.floor(clock * 2.2) % 2 === 0);
     plain.visible = day; stranger.visible = day; thief.visible = Math.abs(live.p - SWAP) < 0.55; reach.visible = live.p < CHARGE - 0.4 || live.p > BATTERY - 0.45; cable.visible = (c <= CHARGE || c === BATTERY) && Math.abs(rick.position.x - BAY) < 0.06; sticker.visible = live.p < DRIVE;
     const now = live.p > DRIVE && live.p < BATTERY - 0.5 ? 1 : 0; if (now !== part) { part = now; redraw(); }
     if (rick.position.x !== was || day) gl.shadowMap.needsUpdate = true;
