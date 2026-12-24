@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { PROFILES } from "../src/agent.ts";
 import { MemoryGraph } from "../src/graph.ts";
 import { Guardian } from "../src/guardian.ts";
 import { COMPENSATION, compensation, DAY, HOUR } from "../src/policy.ts";
@@ -18,11 +19,11 @@ const versions = (r: Room) => [...r.packs.values()].filter((p) => p.agent).map((
 
 test("good firmware goes out in groups and reaches every battery that is online", () => {
   const r = room(); r.get(R).mode = "park"; const o = r.startRollout("good");
-  assert.deepEqual(o.waves.map((w) => w.length), [1, 4, 18]);
+  assert.deepEqual(o.waves.map((w) => w.length), [1, 4, 16]);
   assert.throws(() => r.startRollout("good"), /already running/);
   r.advance(12 * HOUR);
   assert.equal(r.rollout!.state, "done");
-  assert.equal(versions(r).filter((v) => v === 2).length, 23); assert.equal(versions(r).filter((v) => v === 1).length, 2); // one is offline, one keeps somebody breathing
+  assert.equal(versions(r).filter((v) => v === 2).length, 21); assert.equal(versions(r).filter((v) => v === 1).length, 2); // one is offline, one keeps somebody breathing
   assert.equal([...r.packs.values()].every((p) => p.logOk), true);
 });
 
@@ -142,15 +143,15 @@ test("evidence: a true file passes, and each kind of forgery is caught", async (
   rebuilt.audit.rows = rebuilt.audit.rows.filter((x: any) => !(x.entry?.includes('"pack.event"') && x.entry.includes('"command"'))).map((x: any, i: number) => (x.entry ? { entry: JSON.stringify({ ...JSON.parse(x.entry), seq: i + 1 }) } : x));
   for (const x of rebuilt.audit.rows) prev = sha256(prev + (x.entry ? sha256(x.entry) : x.digest));
   rebuilt.audit.head = prev;
-  const f = await fails(rebuilt); assert.ok(f.includes("Mohar signed the end of this log and the summary") && f.includes("The log holds every event the machine counted"), f.join());
+  const f = await fails(rebuilt); assert.ok(f.includes("Mohar signed the end of this log and the summary") && f.includes("The log holds every event the battery counted"), f.join());
   // Even with Mohar's own audit key, the battery's count gives the missing events away.
   const count = rebuilt.audit.rows.filter((x: any) => x.entry && JSON.parse(x.entry).pack === R).length; rebuilt.audit.entriesAboutThisMachine = count;
   rebuilt.audit.signature = vault.signAudit(r.id, prev, R, count, sha256(JSON.stringify({ loan: rebuilt.loan, state: rebuilt.state }))).toString("hex");
-  const left = await fails(rebuilt); assert.ok(!left.includes("Mohar signed the end of this log and the summary") && left.includes("The log holds every event the machine counted"), left.join());
-  // Hiding an entry as "about somebody else", dropping the machine's report, or changing the summary shows as well.
+  const left = await fails(rebuilt); assert.ok(!left.includes("Mohar signed the end of this log and the summary") && left.includes("The log holds every event the battery counted"), left.join());
+  // Hiding an entry as "about somebody else", dropping the battery's report, or changing the summary shows as well.
   const hidden = JSON.parse(file), h = hidden.audit.rows.findIndex((x: any) => x.entry?.includes("payment.captured")); hidden.audit.rows[h] = { digest: sha256(hidden.audit.rows[h].entry) };
-  assert.deepEqual(await fails(hidden), ["Nothing about this machine is hidden"]);
-  assert.deepEqual(await fails({ ...JSON.parse(file), packReport: null }), ["The machine's own signed report is in the file"]);
+  assert.deepEqual(await fails(hidden), ["Nothing about this battery is hidden"]);
+  assert.deepEqual(await fails({ ...JSON.parse(file), packReport: null }), ["The battery's own signed report is in the file"]);
   const debt = JSON.parse(file); debt.loan.paid = 0; assert.deepEqual(await fails(debt), ["Mohar signed the end of this log and the summary"]);
 });
 
@@ -172,15 +173,15 @@ test("paid while the battery is offline: the driver hears the step that is left,
 
 test("a thief with every lender key: nothing stops now, and few pauses can be planned", async () => {
   const r = room(), d = r.drill();
-  assert.equal(d.stoppedNow, 0); assert.deepEqual(d.alone, { "second signature missing": 24 });
+  assert.equal(d.stoppedNow, 0); assert.deepEqual(d.alone, { "second signature missing": 22 });
   assert.ok(d.planned.length <= 3 && d.planned.every((id) => r.view(r.get(id))!.creditUntil < r.now - 2 * DAY), "only drivers who really are late");
   const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(d.planned[0]!))));
-  assert.ok(e.checks.some((c: any) => c.ok === false && c.what === "Every command the machine obeyed is in this log"), "the stolen key shows in the evidence");
+  assert.ok(e.checks.some((c: any) => c.ok === false && c.what === "Every command the battery obeyed is in this log"), "the stolen key shows in the evidence");
   assert.equal(r.freeze(true, "drill over").lifted, d.planned.length);
 });
 
 test("the company disappears: nothing is ever stopped again, even with its keys", () => {
-  const r = room(); r.restrict(R, "SCHEDULE_PAUSE"); const g = r.companyGone(); assert.deepEqual(g, { told: 24, waiting: 1 });
+  const r = room(); r.restrict(R, "SCHEDULE_PAUSE"); const g = r.companyGone(); assert.deepEqual(g, { told: 22, waiting: 1 });
   assert.equal(r.view(r.get(R))!.pauseAt, 0); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(r.drill().planned.length, 0);
   r.advance(14 * DAY); r.advance(14 * DAY); assert.ok([...r.packs.values()].filter((p) => p.agent && p.online).every((p) => p.agent!.powered && !p.agent!.capped));
   r.setOnline(S, true); assert.equal(r.view(r.get(S))!.on, true, "and the stopped one is freed when it is heard from");
@@ -192,16 +193,16 @@ test("silence alone: no payment, no command, a month. Capped, never off", () => 
   assert.ok([...r.packs.values()].filter((p) => p.agent && p.id !== S).every((p) => p.agent!.powered)); assert.equal(r.view(r.get(R))!.limited, true);
 });
 
-test("one stop, four machines: each waits for its own safe moment", () => {
-  const r = room(), ids = [R, "PUMP-0101", "METER-0201"], at = ids.map((id) => { const d = r.restrict(id, "SCHEDULE_PAUSE"); assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); return r.view(r.get(id))!.pauseAt; });
-  const care = r.restrict("OXY-0301", "SCHEDULE_PAUSE"); assert.equal(care.ok, false); assert.match(care.checks[0]!.detail, /No stop command exists/);
-  r.get(R).mode = "jam"; r.get("PUMP-0101").mode = "drive";
+test("one stop, three kinds of battery: each waits for its own safe moment", () => {
+  const r = room(), van = r.addCustom({ title: "School van", busyWord: "carrying children", profile: { ...PROFILES.battery, rest: 600, restInUse: 0, close: 14 * HOUR, workdays: true } }).id, ids = [R, van], at = ids.map((id) => { const d = r.restrict(id, "SCHEDULE_PAUSE"); assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); return r.view(r.get(id))!.pauseAt; });
+  const care = r.restrict("DL-AM-0301", "SCHEDULE_PAUSE"); assert.equal(care.ok, false); assert.match(care.checks[0]!.detail, /No stop command exists/);
+  r.get(R).mode = "jam"; r.get(van).mode = "drive";
   r.advance(Math.max(...at) - r.now + 600);
-  assert.equal(r.view(r.get("PUMP-0101"))!.on, true); assert.equal(r.packJson(r.get("PUMP-0101")).waits, "it is in use"); assert.match(r.explain("PUMP-0101", "en").text, /a watering turn is running/);
-  r.get("PUMP-0101").mode = "park"; r.advance(700); assert.equal(r.view(r.get("PUMP-0101"))!.on, false);
+  assert.equal(r.view(r.get(van))!.on, true); assert.equal(r.packJson(r.get(van)).waits, "it is in use"); 
+  r.get(van).mode = "park"; r.advance(DAY + 700); assert.equal(r.view(r.get(van))!.on, false);
   const off = r.audit.rows.map((x) => JSON.parse(x.entry)).filter((e) => e.kind === "pack.event" && e.data.event === "power off" && ids.includes(e.pack));
-  for (const e of off) { const h = ((e.at + 19800) % DAY) / HOUR; assert.ok(h >= 10 && h < (e.pack === "METER-0201" ? 14 : 17), `${e.pack} at ${h}`); }
-  assert.equal(r.view(r.get("OXY-0301"))!.on, true);
+  for (const e of off) { const h = ((e.at + 19800) % DAY) / HOUR; assert.ok(h >= 10 && h < (e.pack === van ? 14 : 17), `${e.pack} at ${h}`); }
+  assert.equal(r.view(r.get("DL-AM-0301"))!.on, true);
 });
 
 test("an appeal brings power back and holds. The lender can answer, and only the guardian can decide", () => {
@@ -225,25 +226,25 @@ test("with the desk open, a person agrees to every limit, and even a thief has t
 });
 
 test("medical need: protected at once for 30 days, once in half a year", () => {
-  const r = room(), id = "METER-0201"; r.restrict(id, "SCHEDULE_PAUSE"); r.medical(id);
+  const r = room(), id = S; r.setOnline(S, true); r.restrict(id, "SCHEDULE_PAUSE"); r.medical(id);
   assert.equal(r.view(r.get(id))!.pauseAt, 0); assert.equal(r.restrict(id, "SCHEDULE_PAUSE").ok, false); assert.throws(() => r.medical(id), /180 days/);
 });
 
-test("a maker's own machine: declared once, then guarded like the rest", () => {
+test("a maker's own battery: declared once, then guarded like the rest", () => {
   const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true, onlySlower: false };
   assert.throws(() => r.addCustom({ title: "x", busyWord: "busy", profile: { ...profile, notice: HOUR } }), /at least 48 hours/);
-  const { id } = r.addCustom({ title: "Cold store", busyWord: "goods inside", profile }), p = r.get(id), d = r.restrict(id, "SCHEDULE_PAUSE");
+  const { id } = r.addCustom({ title: "Cargo loader", busyWord: "carrying goods", profile }), p = r.get(id), d = r.restrict(id, "SCHEDULE_PAUSE");
   assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); assert.equal(d.delivery, "accepted");
   const at = r.view(p)!.pauseAt; assert.ok(at - r.now >= 3 * DAY); r.advance(at - r.now + 600);
   assert.equal(r.view(p)!.on, true); assert.equal(r.packJson(p).waits, "it is in use"); p.mode = "jam"; r.advance(1800); assert.equal(r.view(p)!.on, true, "emptied, but the user has not finished");
   p.mode = "park"; r.advance(1200); assert.equal(r.view(p)!.on, false); r.paid(id, 40000, "app", "c"); assert.equal(r.view(p)!.on, true);
-  const never = r.addCustom({ title: "Ward pump", busyWord: "running", profile: { ...profile, mayLimit: false } }); assert.equal(r.restrict(never.id, "SCHEDULE_PAUSE").ok, false);
+  const never = r.addCustom({ title: "School van", busyWord: "carrying children", profile: { ...profile, mayLimit: false } }); assert.equal(r.restrict(never.id, "SCHEDULE_PAUSE").ok, false);
   assert.equal(r.drill().stoppedNow, 0); assert.equal([...r.packs.values()].every((q) => q.logOk), true);
 });
 
-test("slower, never off: the lender, the guardian and the machine all refuse a full stop", () => {
+test("slower, never off: the lender, the guardian and the battery all refuse a full stop", () => {
   const r = room(), profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 11 * HOUR, close: 16 * HOUR, notice: 3 * DAY, workdays: true, mayLimit: true, onlySlower: true };
-  const { id } = r.addCustom({ title: "Sewing machine", busyWord: "sewing", profile }), p = r.get(id); p.mode = "park";
+  const { id } = r.addCustom({ title: "Water carrier", busyWord: "carrying water", profile }), p = r.get(id); p.mode = "park";
   const no = r.restrict(id, "SCHEDULE_PAUSE"); assert.equal(no.ok, false); assert.match(no.checks.find((c) => !c.ok)!.detail, /never stopped/);
   assert.equal(r.restrict(id, "LIMP").ok, true); r.advance(6 * DAY); assert.equal(r.view(p)!.on, true); assert.equal(r.view(p)!.limited, true);
   r.paid(id, 40000 * 5, "app", "s"); assert.equal(r.view(p)!.limited, false);
@@ -252,7 +253,7 @@ test("slower, never off: the lender, the guardian and the machine all refuse a f
 
 test("the lender's four numbers: late, refused, wrong and time to restore", () => {
   const r = room(), n = () => r.stateJson().numbers; const before = n(); assert.deepEqual([before.refused, before.wrong, before.restore], [0, 0, null]); assert.ok(before.late >= 3);
-  r.restrict("OXY-0301", "SCHEDULE_PAUSE"); assert.equal(n().refused, 1); assert.equal(n().asked, before.asked + 1);
+  r.restrict("DL-AM-0301", "SCHEDULE_PAUSE"); assert.equal(n().refused, 1); assert.equal(n().asked, before.asked + 1);
   r.setOnline(S, true); const a = r.appeal(S, "paid"); r.rule(a.id, "user", "Receipt seen"); assert.equal(n().wrong, 1);
   const q = room(); q.advance(HOUR); q.paid(S, 35000, "app", "n"); q.advance(2 * HOUR); q.setOnline(S, true); assert.ok(q.stateJson().numbers.restore! >= 2 * HOUR);
 });
@@ -265,7 +266,7 @@ test("evidence taken right after an action already holds that action", async () 
 
 test("charging blocked: the gentlest limit. It drives on, will not charge, and a payment ends it", () => {
   const r = room(), p = r.get(R), d = r.restrict(R, "NO_CHARGE"); assert.equal(d.ok, true, JSON.stringify(d.checks.filter((c) => !c.ok))); assert.equal(d.delivery, "accepted");
-  assert.equal(r.restrict("PUMP-0101", "NO_CHARGE").ok, false, "nothing to charge in a pump"); assert.equal(r.restrict("OXY-0301", "NO_CHARGE").ok, false);
+  assert.equal(r.restrict("DL-AM-0301", "NO_CHARGE").ok, false);
   p.mode = "drive"; const at = r.view(p)!.chargeAt; assert.ok(at >= r.now + 2 * DAY); assert.match(r.explain(R, "en").text, /charging will be blocked, but it keeps running/);
   r.advance(at - r.now + 600); assert.equal(r.view(p)!.on, true); assert.equal(r.view(p)!.noCharge, true); assert.equal(r.get(R).speed > 0, true, "it is still on the road");
   assert.ok(r.notices.some((n) => n.pack === R && n.what === "charge" && /keeps running/.test(n.en))); p.mode = "park"; p.soc = 20; r.advance(600); assert.equal(p.agent!.chargeOk, false); assert.ok(p.soc <= 20);
@@ -278,7 +279,7 @@ test("a dispute, a freeze and the guardian's word all lift a charging block", as
   const e = await checkEvidence(JSON.parse(JSON.stringify(q.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
 });
 
-test("days that do not count: a broken machine stops the rent, until a technician repaired it", () => {
+test("days that do not count: a broken battery stops the rent, until a technician repaired it", () => {
   const r = room(), p = r.get(R), before = r.view(p)!.creditUntil, owed = p.loan.paid; const a = r.appeal(R, "fault", "It will not start", 2);
   assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(r.workJson().jobs.find((j) => j.pack === R)!.what, "fault"); r.advance(4 * DAY);
   r.visit({ id: "f1", pack: R, inspected: true, note: "New cable", at: 1 }); assert.equal(r.workJson().jobs.some((j) => j.pack === R), false);
@@ -291,7 +292,7 @@ test("a flood protects a whole area at once; a payment outage stops limits but n
   const r = room(), here = r.get(R).area; r.restrict(R, "SCHEDULE_PAUSE"); const until = r.view(r.get(R))!.creditUntil, far = [...r.packs.values()].find((p) => p.agent && p.area !== here)!;
   const x = r.protectArea(here, "flood", 2); assert.ok(x.machines >= 3); assert.equal(r.view(r.get(R))!.pauseAt, 0); assert.ok(r.view(r.get(R))!.creditUntil > until); assert.equal(r.view(far)!.protectedUntil, 0); assert.ok(x.waiting >= 1, "Sunita has no network and hears it later");
   const q = room(), was = q.view(q.get(R))!.creditUntil; q.protectArea("everywhere", "payments down", 1); assert.equal(q.view(q.get(R))!.creditUntil, was); assert.equal(q.restrict(R, "NO_CHARGE").ok, false); assert.equal(q.drill().planned.length, 0);
-  q.advance(DAY); q.advance(HOUR); assert.equal(q.restrict(R, "NO_CHARGE").ok, true); assert.throws(() => q.protectArea("Atlantis", "flood", 1), /No machine there/);
+  q.advance(DAY); q.advance(HOUR); assert.equal(q.restrict(R, "NO_CHARGE").ok, true); assert.throws(() => q.protectArea("Atlantis", "flood", 1), /No battery there/);
   const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
 });
 
@@ -304,7 +305,7 @@ test("cash: the driver is credited at the receipt, part payments add up, and a r
 
 test("an agent's visit is announced a day ahead with a code, never at the door of somebody the guardian protects", () => {
   const r = room(), v = r.planVisit(R), h = ((v.from + 19800) % DAY) / HOUR; assert.equal(h, 8); assert.equal((v.until - v.from) / HOUR, 11); assert.ok(v.from - r.now >= 8 * HOUR); assert.match(r.notices.at(-1)!.en, new RegExp(`right code is ${v.code}`)); assert.equal(r.planVisit(R), v);
-  r.appeal(R, "ill", ""); assert.equal(r.collectJson().list.find((c) => c.pack === R)!.leave, true); assert.equal(r.collectJson().list.some((c) => c.pack === "OXY-0301"), false, "nobody collects at a sickbed");
+  r.appeal(R, "ill", ""); assert.equal(r.collectJson().list.find((c) => c.pack === R)!.leave, true); assert.equal(r.collectJson().list.some((c) => c.pack === "DL-AM-0301"), false, "nobody collects from an ambulance");
 });
 
 test("papers: a closing certificate only when all is paid, a record with facts, and the papers still owed", () => {
@@ -315,7 +316,7 @@ test("papers: a closing certificate only when all is paid, a record with facts, 
 test("money stuck at a bank: believed at once, counted once, and the bank's answer decides", async () => {
   const r = room(), p = r.get(R), paid = p.loan.paid, U = "512345678901"; r.restrict(R, "SCHEDULE_PAUSE"); assert.ok(r.view(p)!.pauseAt);
   const x = r.claimPaid(R, U, 35000); assert.equal(x.protects, true); assert.equal(r.view(p)!.pauseAt, 0, "the planned stop is gone"); assert.equal(r.restrict(R, "SCHEDULE_PAUSE").ok, false); assert.equal(p.loan.paid, paid, "a claim is not a payment");
-  assert.equal(r.claimPaid(R, U, 35000), x, "sent twice, kept once"); assert.throws(() => r.claimPaid(IMRAN, U, 35000), /another machine/);
+  assert.equal(r.claimPaid(R, U, 35000), x, "sent twice, kept once"); assert.throws(() => r.claimPaid(IMRAN, U, 35000), /another battery/);
   assert.equal(r.bankAnswer(x.id, true).days, 1); assert.equal(p.loan.paid, paid + 35000); assert.ok(r.view(p)!.creditUntil > r.now); assert.equal(r.view(p)!.protectedUntil <= r.now, true); assert.throws(() => r.bankAnswer(x.id, true), /already/); assert.equal(r.claimPaid(R, U, 35000).state, "arrived"); assert.equal(p.loan.paid, paid + 35000);
   const e = await checkEvidence(JSON.parse(JSON.stringify(r.evidence(R)))); assert.deepEqual(e.checks.filter((c: any) => c.ok === false), []);
 });

@@ -1,5 +1,5 @@
 // The public API, version 1: what a lender's own software calls instead of pressing buttons in the console.
-// It goes through the same rules, the same guardian and the same machine as the console. There is no shortcut here.
+// It goes through the same rules, the same guardian and the same battery as the console. There is no shortcut here.
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";

@@ -1,7 +1,7 @@
 // The guided story on the home page. The drawing is an illustration; every answer shown next to it comes from a real demo fleet on the server.
 import { h, $, show, guard, time, rupees } from "/app.js";
 import { checkEvidence } from "/checks.js";
-import { RICK, BATT, MACHINES } from "/art.js";
+import { RICK, BATT } from "/art.js";
 
 const NS = "http://www.w3.org/2000/svg", s = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) e.setAttribute(k, v); e.append(...kids); return e; };
 const still = matchMedia("(prefers-reduced-motion: reduce)"), scene = $("#scene");
@@ -34,7 +34,7 @@ function set(p) {
   for (const k of ["moving", "on", "bus", "stranger", "net", "sealed", "paidphone"]) scene.classList.toggle(k, !!pose[k]);
   scene.dataset.show = pose.show ?? "street";
   $("#plate").textContent = pose.plate ?? "";
-  show("#machines", ...(pose.machines ?? []).map(machine)); show("#fleet24", ...(pose.fleet ? drawFleet(pose.fleet) : [])); show("#chain", ...(pose.chain ? drawChain(pose.chain) : []));
+  show("#fleet24", ...(pose.fleet ? drawFleet(pose.fleet) : [])); show("#chain", ...(pose.chain ? drawChain(pose.chain) : []));
   if (pose.clock) $("#clock").textContent = pose.clock;
 }
 const SPOT = { stranger: [545, 262], lender: [470, 210], top: [720, 92], guardian: [970, 210], battery: [690, 262] };
@@ -44,11 +44,7 @@ function slip(text) { const e = $("#slip"); e.setAttribute("class", "on"); $("#s
 async function land(ok) { $("#cross").classList.toggle("on", !ok); await wait(ok ? 350 : 900); $("#slip").setAttribute("class", ""); }
 /** Night falls and lifts again once or twice, so a skipped day reads as time passing. */
 const nights = async (n = 2) => { if (quiet || still.matches) return; await shown($(".night").animate([{ opacity: 0 }, { opacity: 0.72 }, { opacity: 0 }], { duration: 750, iterations: n })); };
-function machine([x, kind, name, on, note]) {
-  const art = s("g"); art.innerHTML = MACHINES[kind];
-  return s("g", { class: `mach ${kind} ${on ? "on" : ""}`, transform: `translate(${x} 330)` }, art, s("text", { y: 32, class: "mname" }, name), s("text", { y: 54, class: "mnote" }, note));
-}
-const drawFleet = ({ hit, planned }) => Array.from({ length: 24 }, (_, i) => { const g = s("g", { transform: `translate(${412 + (i % 8) * 88} ${132 + Math.floor(i / 8) * 88})`, class: `small ${hit ? "hit" : ""} ${hit && i < planned ? "plan" : ""}`, style: `--i:${i}` }, s("use", { href: "#rick", transform: "scale(.3)" }), s("g", { class: "mark", transform: "translate(0 -58)" }, s("circle", { r: 14 }), s("path", { d: i < planned ? "M0-8V0H6" : "M-6-6L6 6M6-6L-6 6" }))); return g; });
+const drawFleet = ({ hit, planned }) => Array.from({ length: 22 }, (_, i) => { const g = s("g", { transform: `translate(${412 + (i % 8) * 88} ${132 + Math.floor(i / 8) * 88})`, class: `small ${hit ? "hit" : ""} ${hit && i < planned ? "plan" : ""}`, style: `--i:${i}` }, s("use", { href: "#rick", transform: "scale(.3)" }), s("g", { class: "mark", transform: "translate(0 -58)" }, s("circle", { r: 14 }), s("path", { d: i < planned ? "M0-8V0H6" : "M-6-6L6 6M6-6L-6 6" }))); return g; });
 const drawChain = ({ n, broken }) => Array.from({ length: n }, (_, i) => s("g", { transform: `translate(${720 + (i - (n - 1) / 2) * 62} 92)`, class: broken && i >= n - 3 ? "link gone" : "link" }, i ? s("path", { d: "M-40 0h18" }) : "", s("rect", { x: -22, y: -28, width: 44, height: 56, rx: 2 }), s("path", { d: broken && i === n - 3 ? "M-10-8L10 12M10-8L-10 12" : "M-13-14h26M-13-4h26M-13 6h16" })));
 
 // ---- answers ----
@@ -141,27 +137,11 @@ const steps = [
     }]],
   },
   {
-    name: "Other machines", title: "The same code, in machines that must not stop at a bad moment", start: { show: "machines", net: true, sealed: true, machines: [[480, "pump", "Water pump", true, "watering a field"], [720, "meter", "Power meter", true, "a family at home"], [960, "care", "Oxygen machine", true, "someone breathes with it"]] },
-    text: "Water pumps and power meters can be switched off from far away too, and the wrong moment can ruin a field or a day. An oxygen machine must never stop. All three users here are late with money. Send all three the same stop.",
-    acts: [["Send the same stop to all three", async () => {
-      await sim("PUMP-0101", { mode: "drive" }); const out = [];
-      for (const id of ["PUMP-0101", "METER-0201", "OXY-0301"]) out.push(await call(R(`/packs/${id}/pause`), {}));
-      const say = (r) => (r.ok ? "stop planned" : "refused"), m = pose.machines.map((x, i) => [...x.slice(0, 4), say(out[i])]); set({ machines: m });
-      answer(`${out.filter((r) => r.ok).length} planned, ${out.filter((r) => !r.ok).length} refused`, h("ul", { class: "checks" }, ["Water pump", "Power meter", "Oxygen machine"].map((n, i) => row(!out[i].ok || null, `${n}.`, out[i].ok ? "Sealed twice, with at least 48 hours' notice." : out[i].checks.find((c) => !c.ok).detail))));
-    }], ["Skip to the stop time", async () => {
-      let x = await state(); const get = (id) => x.packs.find((p) => p.id === id), late = Math.max(...["PUMP-0101", "METER-0201"].map((id) => get(id).agent.pauseAt)) || x.now;
-      await Promise.all([nights(2), skip(Math.max(1, (late - x.now) / 60 + 12))]); x = await state();
-      const [pump, meter, oxy] = ["PUMP-0101", "METER-0201", "OXY-0301"].map(get);
-      set({ machines: [[480, "pump", "Water pump", pump.on, pump.on ? "waits for the field" : "stopped"], [720, "meter", "Power meter", meter.on, meter.on ? "still on" : "off, in office hours"], [960, "care", "Oxygen machine", oxy.on, oxy.on ? "never stops" : "off"]] });
-      answer("Each one behaved differently", h("ul", { class: "checks" }, row(pump.on, "Water pump.", pump.on ? `Still on. It waits because ${pump.waits}.` : "It stopped, because no watering turn was running."), row(null, "Power meter.", meter.on ? `Still on. ${meter.waits}` : "Off, but only between 10 am and 2 pm, and never on a Sunday."), row(oxy.on, "Oxygen machine.", "Its code accepts no stop at all.")));
-    }]],
-  },
-  {
     name: "Stolen keys", title: "A thief steals the lender's own keys", start: { show: "fleet", net: true, sealed: true, fleet: { hit: false, planned: 0 } },
     text: "Most systems end here: a genuine key opens everything. We give the thief every key the lender has and let them attack the whole fleet at once.",
     acts: [["Let the thief attack", async () => {
       const d = await call(R("/drill"), {}); set({ fleet: { hit: true, planned: d.planned.length } }); await wait(1500);
-      answer(`${d.machines} machines attacked, ${d.stoppedNow} stopped`, h("ul", { class: "checks" }, row(true, "With the lender's key alone:", `${Object.values(d.alone).reduce((a, b) => a + b, 0)} refused. The second seal was missing.`), row(d.planned.length ? null : true, "Asking the guardian to sign too:", d.planned.length ? `${d.planned.length} stops could be planned. Each is for someone who really is late, and starts after at least 48 hours.` : "none got through.")));
+      answer(`${d.machines} batteries attacked, ${d.stoppedNow} stopped`, h("ul", { class: "checks" }, row(true, "With the lender's key alone:", `${Object.values(d.alone).reduce((a, b) => a + b, 0)} refused. The second seal was missing.`), row(d.planned.length ? null : true, "Asking the guardian to sign too:", d.planned.length ? `${d.planned.length} stops could be planned. Each is for someone who really is late, and starts after at least 48 hours.` : "none got through.")));
       fleet.planned = d.planned.length;
     }], ["Press the emergency brake", async () => {
       const f = await call(R("/freeze"), { on: true, why: "Stolen keys" }); set({ fleet: { hit: true, planned: 0 } });
@@ -181,7 +161,7 @@ function draw(focus) {
   show("#acts", x.acts.map(([label], i) => h("button", { class: i === x.done ? "main" : "", disabled: i !== x.done, onclick: () => { halt(); run(); } }, label)), next);
   show("#answer", ...(x.out ?? [h("p", { class: "soft" }, "The battery's answer appears here.")]));
   scene.classList.add("settled");
-  set({ bus: false, stranger: false, paidphone: false, chain: null, machines: null, fleet: null, ...(x.end ?? x.start) });
+  set({ bus: false, stranger: false, paidphone: false, chain: null, fleet: null, ...(x.end ?? x.start) });
   if (focus) $("#title").focus({ preventScroll: true });
 }
 function enter(i, byHand) { if (busy) return; if (byHand) halt(); at = i; draw(byHand); }
@@ -220,11 +200,11 @@ addEventListener("keydown", (e) => { if (e.target.closest?.("input, select, text
 // ---- everything we built, in the order an order travels ----
 const visit = (path, id) => async () => { const tab = window.open("about:blank", "_blank"); try { await open(); const f = `room=${fleet.room}`; tab.location.href = path === "/console" ? `/console#${f}&key=${fleet.key}&guardian=${fleet.guardian}&second=${fleet.second}` : path === "/guardian" ? `/guardian#${f}&key=${fleet.guardian}` : path === "/driver" ? `/driver#${f}&pack=${id}&key=${(await call(R(`/packs/${id}/driver-link`), {})).key}` : `${path}#${f}${id ? `&pack=${id}` : ""}`; } catch (e) { tab?.close(); $("#say").textContent = e.message; } };
 const PLACES = [
-  ["At the lender", ["/console", null, "Open the lender console"], [["Rules decide, not AI", "Rent must be 2 days late. On a loan, 30 days for a speed limit and 60 for a stop."], ["A daily limit and a brake", "At most three machines, or a tenth of the fleet, in 24 hours. One button takes every planned stop back."], ["Careful updates", "New battery software goes to one battery, then four, then the rest. A bad version undoes itself."], ["Privacy", "The lender sees a place to about 1 km, unless someone pulls the battery out."]]],
-  ["At the guardian", ["/guardian", null, "Open the guardian's desk"], [["The second key", "It signs only when the machine's own signed report shows that the user is late."], ["Appeals", "The user objects from a phone, and the machine is protected at once. The lender can answer, but only the guardian decides."], ["Protection", "A promise to pay or a sick person at home blocks new stops too."], ["If the company disappears", "It frees every machine for good. Silence alone never stops one."]]],
+  ["At the lender", ["/console", null, "Open the lender console"], [["Rules decide, not AI", "Rent must be 2 days late. On a loan, 30 days for a speed limit and 60 for a stop."], ["A daily limit and a brake", "At most three batteries, or a tenth of the fleet, in 24 hours. One button takes every planned stop back."], ["Careful updates", "New battery software goes to one battery, then four, then the rest. A bad version undoes itself."], ["Privacy", "The lender sees a place to about 1 km, unless someone pulls the battery out."]]],
+  ["At the guardian", ["/guardian", null, "Open the guardian's desk"], [["The second key", "It signs only when the battery's own signed report shows that the user is late."], ["Appeals", "The user objects from a phone, and the battery is protected at once. The lender can answer, but only the guardian decides."], ["Protection", "A promise to pay or a sick person at home blocks new stops too."], ["If the company disappears", "It frees every battery for good. Silence alone never stops one."]]],
   ["In the battery", [3, "Watch it wait"], [["Checks every order itself", "Both seals, the battery's number, the expiry date, and that the order was not used before."], ["Refuses unfair stops", "Not while moving, not without 48 hours' notice, not inside time already paid for."], ["Works without a network", "Sealed orders by phone, nine-digit codes, and a free four-hour emergency unlock every 30 days."], ["Heat alarm", "At 60 °C it warns the driver and refuses to charge."]]],
   ["With the driver", ["/driver", ME, "Open the driver page"], [["Speaks Hindi", "It reads warnings aloud and explains why the battery is off. Nine more languages are machine translated."], ["“I will pay the day after tomorrow”", "Claude turns the driver's words into a date and an amount. The driver confirms, and the rules decide."], ["Money back", "₹250 for each hour the power came back late or a stop was wrong."]]],
-  ["For anyone who doubts us", ["/attack", null, "Open the attack page"], [["Evidence file", "Shows changed, missing or hidden entries, and orders the lender did not mention."], ["Machine passport", "Tells a buyer whether a used battery is genuine. A copied label fails."], ["Our own attack test", "15 kinds of attack, 30,000 orders sent, none got through. We wrote this test ourselves. It is not a certificate."]]],
+  ["For anyone who doubts us", ["/attack", null, "Open the attack page"], [["Evidence file", "Shows changed, missing or hidden entries, and orders the lender did not mention."], ["Battery passport", "Tells a buyer whether a used battery is genuine. A copied label fails."], ["Our own attack test", "15 kinds of attack, 30,000 orders sent, none got through. We wrote this test ourselves. It is not a certificate."]]],
   ["Not finished yet", null, [["A real circuit board", "The battery code passes its tests on an emulated ESP32 chip. It has not run on a real board yet."], ["A real UPI payment and phone call", "Both are simulated on this site."], ["An outside guardian", "Here it has its own key but runs on our server. It must be somebody the lender does not pay."]]],
 ];
 show("#map", PLACES.map(([name, link, items]) => h("section", { class: link ? "" : "later" }, h("div", {}, h("h3", {}, name), link && h("button", { onclick: typeof link[0] === "number" ? () => { enter(link[0], true); scrollTo({ top: 0, behavior: still.matches ? "auto" : "smooth" }); } : visit(link[0], link[1]) }, link.at(-1))), h("dl", {}, items.flatMap(([a, b]) => [h("dt", {}, a), h("dd", {}, b)])))));

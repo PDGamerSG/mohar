@@ -137,11 +137,11 @@ test("a separate device joins over an untrusted broker, takes sealed commands an
   } finally { await dev.stop(); }
 });
 
-test("a maker declares a machine over the API; a harsh profile is refused with the reason", async () => {
+test("a maker declares a battery over the API; a harsh profile is refused with the reason", async () => {
   const profile = { busyActivity: 10, busyMa: 2000, rest: 900, restInUse: 0, open: 39600, close: 57600, notice: 259200, workdays: true, mayLimit: true };
   assert.deepEqual((await call("/api/profiles/check", { body: { ...profile, rest: 5 } })).json, { ok: false, why: "It must rest at least 2 minutes, and at most a day, before a limit starts." });
-  const bad = await con("/machines", { title: "Cold store", busyWord: "goods inside", profile: { ...profile, open: 0 } }); assert.equal(bad.status, 422); assert.match(bad.json.error, /10:00 and 17:00/);
-  const { json } = await con("/machines", { title: "Cold store", busyWord: "goods inside", profile }); assert.match(json.id, /^NEW-/);
+  const bad = await con("/machines", { title: "Cargo loader", busyWord: "carrying goods", profile: { ...profile, open: 0 } }); assert.equal(bad.status, 422); assert.match(bad.json.error, /10:00 and 17:00/);
+  const { json } = await con("/machines", { title: "Cargo loader", busyWord: "carrying goods", profile }); assert.match(json.id, /^NEW-/);
   const nonce = "ab".repeat(32), p = await checkPassport((await call(`/api/passport/${room}/${json.id}?nonce=${nonce}`)).json, nonce); assert.equal(p.genuine, true); assert.equal(p.record.kind, "custom"); assert.match(p.record.profileHash, /^[0-9a-f]{64}$/);
 });
 
@@ -173,14 +173,14 @@ test("public API: the same rules as the console, reasons with every answer, and 
   const made = (await call("/api/rooms", { body: {} })).json, v1 = (p: string, method = "GET", body?: unknown, key = made.apiKey) => s.app.request(`/api/v1${p}`, { method, headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, ...(body !== undefined && { body: JSON.stringify(body) }) });
   assert.equal((await v1("/machines", "GET", undefined, "x")).status, 401); assert.equal((await v1("/machines", "GET", undefined, `mohar_test_${room}_${made.apiKey.split("_").at(-1)}`)).status, 401, "a key opens its own fleet only");
   assert.equal((await v1("/events", "GET", undefined, made.eventsKey)).status, 200); assert.equal((await v1("/cases", "GET", undefined, made.eventsKey)).status, 200); for (const [m, b] of [["POST", { type: "stop" }], ["DELETE", undefined]] as const) assert.equal((await v1("/machines/DL-ER-0412/limit", m, b, made.eventsKey)).status, 403, "a reading key never asks for a stop");
-  const all = await (await v1("/machines")).json() as any; assert.equal(all.machines.length, 27); assert.doesNotMatch(JSON.stringify(all), /Ramesh|lat|token|logHead/);
+  const all = await (await v1("/machines")).json() as any; assert.equal(all.machines.length, 25); assert.doesNotMatch(JSON.stringify(all), /Ramesh|lat|token|logHead/);
   assert.equal((await v1("/machines/DL-ER-0412/limit", "POST", {})).status, 400);
   const yes = await v1("/machines/DL-ER-0412/limit", "POST", { type: "stop" }); assert.equal(yes.status, 200); assert.ok(((await yes.json()) as any).machine.stopAt > all.now);
-  const no = await v1("/machines/OXY-0301/limit", "POST", { type: "stop" }); assert.equal(no.status, 422); assert.equal(((await no.json()) as any).status, "refused");
+  const no = await v1("/machines/DL-AM-0301/limit", "POST", { type: "stop" }); assert.equal(no.status, 422); assert.equal(((await no.json()) as any).status, "refused");
   assert.equal(((await (await v1("/machines/DL-ER-0412/limit", "DELETE")).json()) as any).machine.stopAt, null);
   const feed = await v1("/events?after=0"), text = await feed.text(), page = JSON.parse(text), from = (h: string) => Buffer.from(feed.headers.get(h)!, "hex");
   const key = createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), from("mohar-public-key")]), format: "der", type: "spki" }); assert.equal(verify(null, Buffer.from(text), key, from("mohar-signature")), true);
-  assert.ok(page.events.some((e: any) => e.type === "request.refused" && e.machine === "OXY-0301" && e.data.failed.length)); assert.doesNotMatch(text, /"token"/);
+  assert.ok(page.events.some((e: any) => e.type === "request.refused" && e.machine === "DL-AM-0301" && e.data.failed.length)); assert.doesNotMatch(text, /"token"/);
   await call(`/api/rooms/${made.room}/guardian/desk`, { key: made.guardianKey, body: { on: true } }); assert.equal((await v1("/machines/DL-ER-0412/limit", "POST", { type: "stop" })).status, 202);
 });
 

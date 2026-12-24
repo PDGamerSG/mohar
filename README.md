@@ -48,13 +48,13 @@ flowchart LR
     B --> S["A lender's stop works only when<br/>parked, noticed and unpaid"]
 ```
 
-The battery enforces the rules even against the lender's own key. With every lender key stolen, 24 machines were attacked and none stopped. The thief could plan at most three stops, only for drivers who really are late, with 48 hours' notice. A battery pulled out of its vehicle switches off 30 minutes after the alarm.
+The battery enforces the rules even against the lender's own key. With every lender key stolen, 22 batteries were attacked and none stopped. The thief could plan at most three stops, only for drivers who really are late, with 48 hours' notice. A battery pulled out of its vehicle switches off 30 minutes after the alarm.
 
 | Challenge area | What Mohar does |
 | --- | --- |
 | **Smart access** (our main area) | An Ed25519 seal on every order, a role for each key, a counter against replays |
 | Smart payments | A payment becomes a sealed order that works without a network. Money stuck at a bank blocks a stop. Cash receipts are signed |
-| Device integration | One C program for the ESP32, the browser and the tests. It also runs a pump, a meter and an oxygen machine |
+| Device integration | One C program for the ESP32, the browser and the tests. It also guards an e-ambulance, which accepts no stop at all |
 | Monitoring | Live fleet, heat and removal alarms, attack alerts, a record anyone can check |
 
 ## Real and simulated
@@ -75,7 +75,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 124 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 112 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 
@@ -85,7 +85,7 @@ You need Node 24 or newer. No account or key.
 
 ```bash
 npm ci
-npm run dev        # then open http://localhost:8787/three
+npm run dev        # then open http://localhost:8787
 ```
 
 `npm run test:c`, `npm test` and `npm run attack` run the tests. To use Claude, Sarvam, Gnani, Neo4j or Razorpay test mode, copy `.env.example` to `.env`. Every one of them has a fallback. For the ESP32 in Wokwi or on a board, start at the top of [`mohar_pack.ino`](firmware/esp32/mohar_pack/mohar_pack.ino).
@@ -95,19 +95,18 @@ npm run dev        # then open http://localhost:8787/three
 | `firmware/` | Battery program in C, ESP32 sketch, Wokwi circuit |
 | `server/` | Rules, vault, guardian, payments, API |
 | `web/` | Every page |
-| `charters/` | One small file for each kind of thing |
 
 ## Who would pay
 
 Battery makers and lenders, per battery per month. Our working price is ₹49 to ₹99. This is a guess: we have asked no buyer yet.
 
-## The same idea, wider
+## Who it helps
 
-Connected is not trusted. The same doubt helps at home, with other things that listen to somebody far away.
-
-- [`/things`](https://mohar.pallabdas.me/things): 14 things, from a front door to an oxygen machine. An AI assistant may ask, and a person who is there says yes.
-- [`/letter`](https://mohar.pallabdas.me/letter): what a letter tells your AI and hides from you.
-- [`/studio`](https://mohar.pallabdas.me/studio): declare when your own machine may be stopped, and test its firmware.
+- **Drivers and owners:** nobody can switch them off on the road, and paid time cannot be taken away.
+- **Buyers of a used EV:** the battery says itself if it is a copy, stolen, or still on a loan.
+- **Lenders and fleets:** a stop that is fair, safe on the road, and can be checked. [Console, guardian and more](https://mohar.pallabdas.me/note#rest).
+- **Charging companies:** a sticker over their code no longer takes the money of customers who scan with Mohar.
+- **Battery makers:** [a studio](https://mohar.pallabdas.me/studio) to declare when an EV may be stopped, and [India's wireless battery test](https://mohar.pallabdas.me/ais156).
 
 ## Limits
 

@@ -13,9 +13,7 @@ import { loanRoutes, Loans, perDay, standing } from "./loans.ts";
 import { Payments } from "./payments.ts";
 import { Room, RoomError } from "./room.ts";
 import { profileFault, FAULTS, PROFILES, type Profile } from "./agent.ts";
-import { Visits } from "./assistant.ts";
 import { answer as chargerAnswer, TRICKS } from "./charger.ts";
-import { THINGS } from "./charters.ts";
 import { apiKey, eventsKey, publicApi } from "./public-api.ts";
 import { selfTest } from "./selftest.ts";
 import { COMMANDS, fleetCap, liveRules } from "./policy.ts";
@@ -26,9 +24,9 @@ import type { Vault } from "./vault.ts";
 import { Shared, sharedRoutes } from "./shared.ts";
 import { callsReady, hear, ring, say, TONGUES, translate, translated, voiceProviders } from "./voice.ts";
 
-const PAGES: Record<string, string> = { "/": "home.html", "/home.css": "home.css", "/hour.css": "hour.css", "/house.js": "house.js", "/note": "note.html", "/story": "index.html", "/ev": "ev.html", "/ev.js": "ev.js", "/ev.css": "ev.css", "/three": "three.html", "/three.js": "three.js", "/three.css": "three.css", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "pump.webp", "meter.webp", "care.webp", "morning.webp", "dusk.webp", "night.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/finance": "finance.html", "/finance.js": "finance.js", "/finance.css": "finance.css", "/loans": "loans.html", "/loans.js": "loans.js", "/loans.css": "loans.css", "/loans-example.js": "loans-example.js", "/shared": "shared.html", "/shared.js": "shared.js", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/things": "things.html", "/things.js": "things.js", "/things.css": "things.css", "/charter.js": "charter.js", "/letter.js": "letter.js", "/secrets.js": "secrets.js", "/letter": "letter.html", "/letter-page.js": "letter-page.js", "/letter.css": "letter.css", "/register": "register.html", "/register.js": "register.js", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
+const PAGES: Record<string, string> = { "/": "home.html", "/home.css": "home.css", "/hour.css": "hour.css", "/house.js": "house.js", "/note": "note.html", "/story": "index.html", "/ev": "ev.html", "/ev.js": "ev.js", "/ev.css": "ev.css", "/three": "three.html", "/three.js": "three.js", "/three.css": "three.css", "/note.css": "note.css", "/note.js": "note.js", ...Object.fromEntries(["rickshaw.glb", "small.glb", "seal.glb", "sign.glb", "ao.webp", "battery.webp", "ride.webp", "charger.webp", "ambulance.webp", "morning.webp", "dusk.webp", "night.webp"].map((f) => [`/models/${f}`, `models/${f}`])), "/console": "console.html", "/driver": "driver.html", "/attack": "attack.html", "/battery": "battery.html", "/verify": "verify.html", "/developers": "developers.html", "/developers.js": "developers.js", "/developers.css": "developers.css", "/app": "app.html", "/phone.js": "phone.js", "/phone.css": "phone.css", "/pay.js": "pay.js", "/finance": "finance.html", "/finance.js": "finance.js", "/finance.css": "finance.css", "/loans": "loans.html", "/loans.js": "loans.js", "/loans.css": "loans.css", "/loans-example.js": "loans-example.js", "/shared": "shared.html", "/shared.js": "shared.js", "/sms": "sms.html", "/sms.js": "sms.js", "/sms.css": "sms.css", "/paper": "paper.html", "/paper.js": "paper.js", "/near.js": "near.js", "/sw.js": "sw.js", "/app.webmanifest": "app.webmanifest", "/icons/mohar-192.png": "icons/mohar-192.png", "/icons/mohar-512.png": "icons/mohar-512.png", "/ais156": "ais156.html", "/ais156.js": "ais156.js", "/ais156.css": "ais156.css", "/register": "register.html", "/register.js": "register.js", "/rules": "rules.html", "/rules.js": "rules.js", "/rules.css": "rules.css", "/simulate.js": "simulate.js", "/guardian": "guardian.html", "/guardian.js": "guardian.js", "/desk.css": "desk.css", "/studio": "studio.html", "/studio.js": "studio.js", "/studio.css": "studio.css", "/conform.js": "conform.js", "/agent-host.js": "agent-host.js", "/agent.wasm": "../firmware/mohar_agent.wasm", "/checks.js": "checks.js", "/app.js": "app.js", "/style.css": "style.css", "/story.css": "story.css", "/art.css": "art.css", "/art.js": "art.js", "/pages.css": "pages.css", "/story.js": "story.js", "/fonts/anek-latin.woff2": "fonts/anek-latin.woff2", "/fonts/anek-devanagari.woff2": "fonts/anek-devanagari.woff2", "/fonts/rozha-latin.woff2": "fonts/rozha-latin.woff2", "/fonts/rozha-devanagari.woff2": "fonts/rozha-devanagari.woff2" };
 const TYPES: Record<string, string> = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8", woff2: "font/woff2", wasm: "application/wasm", png: "image/png", webmanifest: "application/manifest+json", glb: "model/gltf-binary", webp: "image/webp" };
-/** What a page may load. Text from an assistant or a stranger can then never fetch a picture or script from somewhere else and carry data out in its address.
+/** What a page may load. Text from a stranger can then never fetch a picture or script from somewhere else and carry data out in its address.
  *  Scripts written inside a page are allowed by their hash, so an injected one is not. The payment window needs its maker's address on three pages. */
 const OUTSIDE: Record<string, { script?: string; connect?: string; frame?: string; img?: string }> = { "/app": { script: "https://checkout.razorpay.com", connect: "https://*.razorpay.com", frame: "https://*.razorpay.com", img: "https://*.razorpay.com" } };
 OUTSIDE["/driver"] = OUTSIDE["/three"] = OUTSIDE["/app"]!;
@@ -89,7 +87,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   };
   const driverRoom = async (c: Context) => {
     const id = c.req.param("room")!, pack = c.req.param("pack")!;
-    // The fleet knows how often this machine's phone was replaced, and so which link still counts.
+    // The fleet knows how often this battery's phone was replaced, and so which link still counts.
     const room = await open(id), key = c.req.header("x-mohar-key"); room.get(pack);
     if (!vault.checkLink(id, room.linkFor(pack, "driver"), key)) throw new HTTPException(403, { message: "Driver link needed. If the phone was replaced, ask the lender for a new link." });
     return { room, pack };
@@ -117,12 +115,12 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   for (const [path, file] of Object.entries(PAGES))
     app.get(path, async (c) => { const bytes = await readFile(new URL(`../../web/${file}`, import.meta.url)); return c.body(bytes, 200, { ...(file.endsWith(".html") && { "Content-Security-Policy": policyFor(path, bytes.toString()) }), "Content-Type": TYPES[file.split(".").at(-1)!]!, "Cache-Control": /\.(woff2|glb|webp)$/.test(file) ? "public, max-age=604800" : "no-cache" }); });
 
-  app.get("/wifi", (c) => c.redirect("/ev", 301)); // this page is gone, old links may not be
+  for (const gone of ["/wifi", "/letter", "/things"]) app.get(gone, (c) => c.redirect("/ev", 301)); // these pages are gone, old links may not be
   app.get("/api/health", async (c) => { await db.query("SELECT 1"); return c.json({ ok: true, liveRooms: rooms.size }); });
   app.get("/api/capabilities", (c) => c.json({
     database: db.kind, graph: graph.engine, payments: payments.provider, speech: voiceProviders(), hearing: voiceProviders().includes("Sarvam"),
     advisor: advisorReady(), languages: voiceProviders().includes("Sarvam") ? TONGUES : {}, phoneCalls: callsReady(), mqtt: link ? { broker: link.url.replace(/\/\/.*@/, "//"), connected: link.connected } : null,
-    simulated: ["vehicles and GPS", "battery, pump and meter hardware, cells and temperatures", "Bluetooth radio", "charging points", "firmware images (checked and staged, not executed)", "the guardian as a separate organisation (here it has its own key but runs on the same server)", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
+    simulated: ["vehicles and GPS", "battery hardware, cells and temperatures", "Bluetooth radio", "charging points", "firmware images (checked and staged, not executed)", "the guardian as a separate organisation (here it has its own key but runs on the same server)", ...(payments.provider === "simulated" ? ["UPI payment"] : []), ...(callsReady() ? [] : ["phone calls"])],
   }));
   app.get("/api/selftest", (c) => { limit(`self:${ip(c)}`, 10, 60_000); return c.json(selfTest(vault)); });
 
@@ -224,24 +222,11 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   app.post("/api/rooms/:room/bank/:id", async (c) => { const r = await consoleRoom(c), x = r.bankAnswer(c.req.param("id"), (await body(c, z.object({ arrived: z.boolean() }))).arrived); await r.save(db); return c.json(x); });
   app.post("/api/rooms/:room/drill", async (c) => { const r = await consoleRoom(c); limit(`drill:${r.id}`, 6, 60_000); return c.json(r.drill()); });
   app.post("/api/rooms/:room/company-gone", async (c) => c.json((await consoleRoom(c)).companyGone()));
-  // ---- a maker's own machine: a safety profile, checked by the same C code that later enforces it ----
+  // ---- a maker's own battery: a safety profile, checked by the same C code that later enforces it ----
   const count = z.number().int().min(0).max(0x7fff_ffff);
   const PROFILE = z.object({ busyActivity: count, busyMa: count, rest: count, restInUse: count, open: count, close: count, notice: count, workdays: z.boolean(), mayLimit: z.boolean(), onlySlower: z.boolean().default(false) }) satisfies z.ZodType<Profile>;
   app.get("/api/rules", (c) => c.json({ ...liveRules(), brake: fleetCap(500), hours: PROFILES.battery }));
   app.get("/api/commands", (c) => c.json(Object.values(COMMANDS)));
-  app.get("/api/things", (c) => c.json(THINGS));
-  // ---- your own AI assistant, connected to one simulated thing ----
-  const visits = new Visits(), visit = (c: Context, person = true) => { const v = visits.get(c.req.param("id")!); if (!v || (person && c.req.header("x-mohar-key") !== v.person)) throw new HTTPException(404, { message: "This connection is closed. Open a new one." }); return v; };
-  app.post("/api/assistant", async (c) => {
-    limit(`visit:${ip(c)}`, 60, 3_600_000);
-    const v = await visits.create((await body(c, z.object({ thing: z.string().max(40) }))).thing); if (!v) throw new HTTPException(503, { message: "No place is free right now. Try again in a few minutes." });
-    return c.json({ id: v.id, person: v.person, path: `/mcp/${v.id}` });
-  });
-  app.get("/api/assistant/:id", (c) => c.json(visits.json(visit(c))));
-  app.post("/api/assistant/:id/busy", async (c) => { const v = visit(c); v.busy = (await body(c, z.object({ busy: z.boolean() }))).busy; return c.json(visits.json(v)); });
-  app.post("/api/assistant/:id/asks/:ask", async (c) => { const v = visit(c); await visits.answer(v, c.req.param("ask"), (await body(c, z.object({ yes: z.boolean() }))).yes); return c.json(visits.json(v)); });
-  app.use("/mcp/*", bodyLimit({ maxSize: 100_000 }));
-  app.all("/mcp/:id", (c) => { const v = visit(c, false); limit(`mcp:${v.id}`, 120, 60_000); return v.handler.fetch(c.req.raw); });
   app.get("/api/profiles", (c) => c.json(PROFILES));
   app.post("/api/profiles/check", async (c) => { limit(`profile:${ip(c)}`, 120, 60_000); const fault = profileFault(await body(c, PROFILE)); return c.json({ ok: !fault, why: FAULTS[fault] }); });
   app.post("/api/rooms/:room/machines", async (c) => {
@@ -383,7 +368,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     const { room, pack } = await driverRoom(c), b = await body(c, z.object({ days: z.number().int().min(1).max(31), channel: z.enum(["app", "code"]).default("app") }));
     limit(`order:${ip(c)}`, 30, 60_000);
     const { loan } = room.get(pack), left = loan.principal - loan.paid;
-    if (!room.view(room.get(pack))) throw new HTTPException(409, { message: "This machine has not reported yet. Nothing was charged. Try again in a minute." });
+    if (!room.view(room.get(pack))) throw new HTTPException(409, { message: "This battery has not reported yet. Nothing was charged. Try again in a minute." });
     if (left <= 0) throw new HTTPException(409, { message: "This battery is fully paid." });
     if (b.channel === "code") {
       const bad = room.canIssueCodes(pack, b.days).find((x) => !x.ok);

@@ -9,7 +9,7 @@ export type Owner = "lender" | "guardian" | "technician" | "bank" | "driver";
 export const CASES = {
   answer: { name: "Appeal, the lender's answer", owner: "lender", days: 2, law: "Mohar's own rule" },
   decision: { name: "Appeal, the guardian's decision", owner: "guardian", days: 7, law: "Mohar's own rule" },
-  repair: { name: "Broken machine", owner: "technician", days: 7, law: "Mohar's own rule" },
+  repair: { name: "Broken battery", owner: "technician", days: 7, law: "Mohar's own rule" },
   payment: { name: "Money stuck at a bank", owner: "bank", days: 5, law: "RBI, 20 September 2019" },
   papers: { name: "Papers after the last payment", owner: "lender", days: 30, law: "RBI, 13 September 2023" },
   theft: { name: "Stolen machine", owner: "driver", days: null, law: "No deadline" },

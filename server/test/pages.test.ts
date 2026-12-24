@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createApp, policyFor } from "../src/app.ts";
+import { MemoryGraph } from "../src/graph.ts";
+import { Guardian } from "../src/guardian.ts";
+import { openStore } from "../src/store.ts";
+import { Vault } from "../src/vault.ts";
+
+test("every page has a content policy: nothing from elsewhere, and only the scripts we wrote", async (t) => {
+  const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
+  for (const page of ["/", "/ev", "/note", "/story", "/three", "/console", "/attack", "/verify", "/battery", "/driver", "/app", "/studio", "/developers"]) {
+    const r = await s.app.request(page), csp = r.headers.get("content-security-policy") ?? "", html = await r.text(); assert.match(csp, /default-src 'self'/, page); assert.doesNotMatch(/script-src [^;]*/.exec(csp)![0], /unsafe-inline|'unsafe-eval'|\*/, page);
+    assert.equal((csp.match(/'sha256-/g) ?? []).length, [...html.matchAll(/<script(?![^>]*src=)/g)].length, page); assert.doesNotMatch(html, /\son[a-z]+="/, `${page} has no inline handler`); if (!["/app", "/driver", "/three"].includes(page)) assert.doesNotMatch(csp, /https:/, page);
+  }
+  const x = policyFor("/ev", "<script>let a = 1</script>"); assert.notEqual(x, policyFor("/ev", "<script>let a = 2</script>"), "a changed script no longer matches");
+});

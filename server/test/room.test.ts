@@ -71,9 +71,9 @@ test("no network: the driver's phone carries the sealed token", () => {
   assert.equal(r.view(r.get(S))!.on, true); assert.equal(r.get(S).pending.length, 0);
 });
 
-test("no limit is ever queued for a machine that cannot hear it", () => {
+test("no limit is ever queued for a battery that cannot hear it", () => {
   const r = room(); r.get(R).online = false; const d = r.restrict(R, "SCHEDULE_PAUSE");
-  assert.equal(d.ok, false); assert.equal(d.checks.find((c) => c.rule === "The machine can answer now")!.ok, false);
+  assert.equal(d.ok, false); assert.equal(d.checks.find((c) => c.rule === "The battery can answer now")!.ok, false);
   assert.equal(r.get(R).pending.length, 0);
 });
 
@@ -110,7 +110,7 @@ test("removed battery: grace, stop, station sighting, inspection", async () => {
 
 test("a leaked lender key is replaced across the fleet and commands still work", () => {
   const r = room(), out = r.rotateKey("lender");
-  assert.equal(Object.values(out).filter((x) => x === "accepted").length, 24);
+  assert.equal(Object.values(out).filter((x) => x === "accepted").length, 22);
   assert.equal(r.restrict(R, "SCHEDULE_PAUSE").delivery, "accepted");
 });
 

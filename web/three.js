@@ -92,6 +92,6 @@ step("#b5", async () => {
 });
 step("#b6", async () => {
   const d = await call(R("/drill"), {});
-  $("#a6").textContent = `${d.machines} machines attacked, ${d.stoppedNow} stopped.${d.planned.length ? ` ${d.planned.length} stops could be planned, only for people who really are late, and with 48 hours' notice. One button takes them back.` : ""}`; $("#a6").classList.add(d.stoppedNow ? "bad" : "ok");
+  $("#a6").textContent = `${d.machines} batteries attacked, ${d.stoppedNow} stopped.${d.planned.length ? ` ${d.planned.length} stops could be planned, only for people who really are late, and with 48 hours' notice. One button takes them back.` : ""}`; $("#a6").classList.add(d.stoppedNow ? "bad" : "ok");
 });
 call("/api/capabilities").then((c) => { if (c.payments !== "simulated") $("#upi").textContent = "the bank (Razorpay test mode)"; }).catch(() => {});
