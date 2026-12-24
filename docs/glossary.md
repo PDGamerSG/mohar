@@ -19,6 +19,7 @@
 | **Permit** | What an owner's phone signed: which company, for what, for how long, up to how many rupees |
 | **Profile** | A maker's declaration of when a battery is in use and when it may be stopped |
 | **Registry** | Checks companies and signs their names. Played by a button in the demo |
+| **Removal alarm** | Raised by the battery when it is pulled out of its vehicle. It cuts its own power 30 minutes later, once parked, without a seal or notice, until the service desk or the guardian clears it |
 | **Room** | One private demo fleet, in the code and in the API |
 | **Seal** | An Ed25519 signature on an order for one battery |
 | **UPI** | India's instant payment system. Simulated here |
