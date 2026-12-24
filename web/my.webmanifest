@@ -1,0 +1,9 @@
+{
+  "name": "Mohar: my EV", "short_name": "My EV", "description": "Decide which company may use your electric vehicle, for what, and for how long.",
+  "id": "/my", "start_url": "/my", "scope": "/my", "display": "standalone", "background_color": "#f5f7fb", "theme_color": "#4f2ca3", "lang": "en",
+  "icons": [
+    { "src": "/icons/mohar-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/mohar-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/mohar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

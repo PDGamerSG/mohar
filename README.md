@@ -26,6 +26,17 @@ Open **https://mohar.pallabdas.me/ev** and play the dishonest person.
 | Parking | A thief | The battery notices that it was pulled out. A swap point that asks it reads "Reported stolen" |
 | Buying used | A seller | The battery signs its own record: copied, stolen, or still on a loan |
 
+## Your EV, and every company around it
+
+Open **https://mohar.pallabdas.me/company** on a computer and scan the first code with a phone. The phone becomes the owner's key.
+
+1. **The company proves itself.** It has its own key. The registry checked it and signed its name. An unchecked company shows red, and the phone offers no yes.
+2. **The owner decides.** The phone shows what the company needs, what is optional, for how long and up to how many rupees. Then it signs a permit.
+3. **The EV proves itself.** It signs a fresh number, so the company knows that it is not a copy.
+4. **Everything is listed, and ends.** The owner sees each use and can end a permit at once. A sale ends all of them.
+
+A charging company, a garage, an insurer, a lender and an EV maker can each ask only for their own things. No permit gives anybody the owner's name, the place of the EV or a way to stop it. There is a [web app](https://mohar.pallabdas.me/my) in English and Hindi, an [Android app](android/), and an [example for a company's server](scripts/company.mjs). All companies are invented, and no real one has joined.
+
 ## The battery in three minutes
 
 This is the part we built deepest. Open **https://mohar.pallabdas.me/three**. No login. Each answer comes from the real battery code, in a private demo fleet that starts for you.
@@ -62,7 +73,7 @@ The battery enforces the rules even against the lender's own key. With every len
 | Real code | Simulated |
 | --- | --- |
 | Battery program, seals, offline codes, log | Vehicles, sensors, temperatures |
-| Rules engine, guardian checks, record check, charger signatures | Bluetooth radio, charging points and swap points |
+| Rules engine, guardian checks, record check, charger signatures, permits and their signatures | Bluetooth radio, charging points and swap points |
 | Order, proof and one-time capture of a payment | The UPI bank, unless Razorpay test keys are set. No money moves |
 | The battery's tests on an emulated ESP32 in [GitHub Actions](.github/workflows/esp32.yml) | A physical board: the sketch compiles, and has not run on one |
 
@@ -75,7 +86,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 112 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 130 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 
@@ -95,6 +106,7 @@ npm run dev        # then open http://localhost:8787
 | `firmware/` | Battery program in C, ESP32 sketch, Wokwi circuit |
 | `server/` | Rules, vault, guardian, payments, API |
 | `web/` | Every page |
+| `android/` | The owner app for Android |
 
 ## Who would pay
 
@@ -121,7 +133,7 @@ Battery makers and lenders, per battery per month. Our working price is ₹49 to
 
 **Made before Round 2:** the concept, the Round 1 deck, and a small JavaScript model of the battery logic (19 December 2026). None of that code is in this repository.
 
-**Open source:** Monocypher 4.0.2, Hono, MQTT.js, node-postgres, node-qrcode, Zod, PGlite, the Neo4j driver, the Anthropic SDK, three.js, Lenis, GSAP, Arduino-ESP32 and PubSubClient. Fonts: Anek and Rozha One. Licences are in [DETAILS.md](docs/DETAILS.md#disclosures).
+**Open source:** Monocypher 4.0.2, Hono, MQTT.js, node-postgres, node-qrcode, Zod, PGlite, the Neo4j driver, the Anthropic SDK, three.js, Lenis, GSAP, Arduino-ESP32, PubSubClient, and for Android the AndroidX libraries and Google's ML Kit code scanner. Fonts: Anek and Rozha One. Licences are in [DETAILS.md](docs/DETAILS.md#disclosures).
 
 **Personal data:** all drivers and debts are invented.
 

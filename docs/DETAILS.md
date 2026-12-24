@@ -23,6 +23,34 @@ The short version is the [README](../README.md). This file has every feature, te
 
 It does not help if the driver scans a sticker with another app, or says yes without looking. The charger is simulated on our server (`server/src/charger.ts`), and the check runs in the browser (`web/checks.js`). No money moves. Fake codes on chargers were [reported across Europe](https://ftnnews.com/travel-news/technology/qr-code-scam-at-ev-charging-stations-spreads-across-europe/). We found no confirmed case in India.
 
+### How a company gets a permit
+
+The code is in `server/src/connect.ts`. The pages are `/my` for the owner and `/company` for the company.
+
+| Company | May ask for | At most |
+| --- | --- | --- |
+| Charging | Charge and bill up to a limit, charge level and temperature now | 30 days, ₹2,000 |
+| Garage | Charge level and temperature now, battery record and repairs, add a repair | 7 days |
+| Insurer | Battery record and repairs, theft reports | 1 year |
+| Lender | What is open on the loan, battery record and repairs | 1 year |
+| EV maker | Send safety notices, battery record and repairs | 1 year |
+
+1. The owner's phone makes a P-256 key. In the Android app the phone's keystore holds it, in a separate chip where the phone has one. In a browser it is a key that cannot be exported.
+2. The card that came with the EV makes this phone the owner's phone. One EV has one owner's phone.
+3. A company makes its own key and joins. The registry's signature on its name, type and key is good for one day.
+4. The company signs what it asks for. The code is good for ten minutes and for one phone.
+5. The phone checks both signatures and the table above by itself. Then the company's screen shows four digits, and the owner compares them. This finds a genuine code that was carried somewhere else.
+6. The phone signs the permit. Our server keeps it and cannot make one.
+7. At every use the server checks the phone's signature, the end time, the company's status and that the phone is still the owner's. Two bills at the same moment cannot pass the limit together.
+
+A new card or a sale ends the old phone and every permit. An EV with an open loan or a theft report cannot be handed over in the app. The lender's own rights come from the loan contract, so the app shows them and does not offer to end them. The lender can read the EV's log, so the log holds only fingerprints of permits and never a company's name.
+
+**From a company's server.** `node scripts/company.mjs https://mohar.pallabdas.me` runs every step with an invented company. Each call carries `Mohar-Company` and `Mohar-Signature: time.signature`, over `MOHAR-CALL:method:path:time:sha256(body)`.
+
+**Android.** `android/` holds the app. It shows the same pages, and adds three things: the key in the phone's keystore, a scanner, and its own window before a permit or a sale is signed. That window reads the text that gets signed, asks for the fingerprint or the phone's lock, and does not trust the page. Build it with `./gradlew assembleDebug`. It needs Android 9 or newer. We tried it on an Android 15 emulator, with and without a PIN, and not on a real phone. The scanner is Google's (ML Kit), and we have not scanned a printed code with it.
+
+**Limits.** The registry is played by a button. In real use a person has to compare a company's papers with public records. The lender's desk can make a new card, so it can replace an owner's phone. The old phone sees it at once, but cannot prevent it. The battery's public record (heat, removals, theft yes or no) stays open to anybody who asks the battery, as a buyer needs it. What a company has already read cannot be taken back.
+
 ## The battery inside
 
 We went deepest on the battery. Nobody far away should be able to switch off your EV all alone.
@@ -266,7 +294,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 112 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 111 pass and one is skipped |
+| Server tests, 24 December 2026 | 130 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 129 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 
