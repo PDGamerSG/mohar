@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { brotliCompress, constants } from "node:zlib";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
@@ -113,8 +114,10 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
     c.header("X-Frame-Options", "DENY");
   });
   app.use("/api/*", bodyLimit({ maxSize: 1_500_000 }));
+  // The models shrink by a third to a half, but the network in front of us does not know their type and leaves them as they are.
+  const models = new Map<string, Promise<Uint8Array<ArrayBuffer>>>(), packed = (file: string, bytes: Uint8Array) => { let b = models.get(file); if (!b) models.set(file, b = new Promise((ok, no) => brotliCompress(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }, (e, x) => (e ? no(e) : ok(new Uint8Array(x)))))); return b; };
   for (const [path, file] of Object.entries(PAGES))
-    app.get(path, async (c) => { const bytes = await readFile(new URL(`../../web/${file}`, import.meta.url)); return c.body(bytes, 200, { ...(file.endsWith(".html") && { "Content-Security-Policy": policyFor(path, bytes.toString()) }), "Content-Type": TYPES[file.split(".").at(-1)!]!, "Cache-Control": /\.(woff2|glb|webp)$/.test(file) ? "public, max-age=604800" : "no-cache" }); });
+    app.get(path, async (c) => { const bytes = await readFile(new URL(`../../web/${file}`, import.meta.url)); const small = file.endsWith(".glb") && /\bbr\b/.test(c.req.header("accept-encoding") ?? ""); return c.body(small ? await packed(file, bytes) : bytes, 200, { ...(file.endsWith(".html") && { "Content-Security-Policy": policyFor(path, bytes.toString()) }), "Content-Type": TYPES[file.split(".").at(-1)!]!, "Cache-Control": /\.(woff2|glb|webp)$/.test(file) ? "public, max-age=604800" : "no-cache", ...(small && { "Content-Encoding": "br" }), ...(file.endsWith(".glb") && { Vary: "Accept-Encoding" }) }); });
 
   for (const gone of ["/wifi", "/letter", "/things"]) app.get(gone, (c) => c.redirect("/ev", 301)); // these pages are gone, old links may not be
   // Two addresses from before: the banknote is the front page now, and the older story became the demo.

@@ -3,7 +3,7 @@ import * as T from "three";
 import gsap from "gsap";
 import { objectVertex, objectFragment, sheetFragment, printVertex, printFragment } from "./shaders.js";
 import * as M from "./models.js";
-import { engrave, loadModels, many, surroundings } from "./real.js";
+import { engrave, many, models, surroundings } from "./real.js";
 import { makePost, otherRide } from "./post.js";
 import { makeWires } from "./wires.js";
 
@@ -89,11 +89,13 @@ export function createNote(canvas, { still }) {
   function size() { w = canvas.clientWidth || innerWidth; h = canvas.clientHeight || innerHeight; narrow = w / h < 0.95; dpr = Math.min(devicePixelRatio || 1, limit); gl.setPixelRatio(dpr); gl.setSize(w, h, false); rt.setSize(Math.round(w * dpr), Math.round(h * dpr)); lit.setSize(rt.width, rt.height); u.uRes.value.set(rt.width, rt.height); u.uDpr.value = dpr; shared.uPeriod.value = 4.4 * dpr; cam.aspect = w / h; }
   size(); drawOrder();
 
+  const lean = innerWidth < 820 || !!navigator.connection?.saveData, stock = models(lean); let asked = false;
   let tick = 0, along = 0, where = 0, travelled = 0, slow = 0, frames = 0; const point = { x: 9, y: 9, tx: 9, ty: 9 };
   function view(p) { const i = Math.min(ORDER.length - 1, Math.floor(p)), a = VIEWS[ORDER[i]], b = VIEWS[ORDER[Math.min(ORDER.length - 1, i + 1)]], t = p - i, o = {}; for (const k in a) o[k] = mix(a[k], b[k], t);
     // Groups change over in the middle of a move: the old ink fades out before the new ink comes in.
     for (const k of ["street", "order", "seal", "sheet", "letters"]) o[k] = a[k] === b[k] ? a[k] : a[k] > b[k] ? mix(a[k], b[k], smooth(0, 0.46, t)) : mix(a[k], b[k], smooth(0.52, 1, t)); return o; }
   function frame(time, dt) {
+    if (loaded && !asked && along > 0.3) { asked = true; more().catch((e) => { asked = false; console.error("The seal and the fleet did not load.", e); }); }
     where += (along - where) * (still ? 1 : 1 - Math.exp(-dt * 7)); const v = view(where), intro = live.intro, speed = still ? 0 : live.speed;
     travelled += speed * dt * 4.2; const night = Math.min(1, live.night) * v.street;
     cam.fov = v.fov * (narrow ? 1.9 + 0.25 * v.sheet + 0.12 * v.order + v.tall[1] : Math.max(1, 1.5 / cam.aspect)); cam.position.set(...v.cam); cam.lookAt(...v.look); cam.updateProjectionMatrix();
@@ -126,11 +128,17 @@ export function createNote(canvas, { still }) {
   const to = (o, vars) => new Promise((r) => { if (still) { const { duration, ease, delay, repeat, yoyo, ...end } = vars; Object.assign(o, end); r(); } else gsap.to(o, { ...vars, onComplete: r }); });
   /** Brings in the Blender models. The page is already readable while they load. */
   async function load() {
-    const m = await loadModels(), ink = { body: engrave(m.rick.body), wheel: engrave(m.rick.wheel) }; add(ink.body, rickMat, rick); solid.add(m.rick.body, m.rick.glass);
+    const m = await stock.first(), ink = { body: engrave(m.rick.body), wheel: engrave(m.rick.wheel) }; if (lean) copies = many(m.rick, 24, 0.86); // before the vehicle stands in the street
+    add(ink.body, rickMat, rick); solid.add(m.rick.body, m.rick.glass);
     for (const p of M.WHEELS) { const a = add(ink.wheel, rickMat, rick), b = m.rick.wheel.clone(); a.position.set(...p); const g = new T.Group(); g.add(b); g.position.set(...p); solid.add(g); wheels.push(a, g); }
     m.rick.body.traverse((x) => { if (x.material?.userData.lamp) lamps.push(x.material); });
-    other = otherRide(m.rick.body); solid.add(other.cover); other.set(isOther); sign = m.sign; sign.position.set(-0.1, 0, -3.6); sign.scale.setScalar(0.98); real.add(sign); for (const x of hands) { const s = m.seal.clone(); s.traverse((k) => { if (k.isMesh && k.material.name === "wood") { k.material = k.material.clone(); k.material.color.set(x.tint); } }); x.g.add(s); }
-    copies = many(m.small, 24, 0.86); real.add(copies.group); gl.compile(real, cam); loaded = true;
+    other = otherRide(m.rick.body); solid.add(other.cover); other.set(isOther); sign = m.sign; sign.position.set(-0.1, 0, -3.6); sign.scale.setScalar(0.98); real.add(sign);
+    if (copies) { copies.group.visible = false; real.add(copies.group); } gl.compile(real, cam); loaded = true;
+  }
+  /** The hand seals and the fleet stand three chapters further down, so they load once somebody starts to scroll. */
+  async function more() {
+    const m = await stock.later(); for (const x of hands) { const s = m.seal.clone(); s.traverse((k) => { if (k.isMesh && k.material.name === "wood") { k.material = k.material.clone(); k.material.color.set(x.tint); } }); x.g.add(s); }
+    if (m.small) { copies = many(m.small, 24, 0.86); real.add(copies.group); } gl.compile(real, cam);
   }
   return {
     load, frame, size, drawOrder, goTo: (p) => (along = p), jump: (p) => (along = where = p), get at() { return where; }, live, VIEWS,

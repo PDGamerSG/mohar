@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { brotliDecompressSync } from "node:zlib";
 import { createApp, policyFor } from "../src/app.ts";
 import { MemoryGraph } from "../src/graph.ts";
 import { Guardian } from "../src/guardian.ts";
@@ -23,4 +24,11 @@ test("every page has a content policy: nothing from elsewhere, and only the scri
   }
   for (const [old, now] of [["/note", "/"], ["/story", "/three"], ["/things", "/ev"]] as const) { const r = await s.app.request(old); assert.equal(r.status, 301, old); assert.equal(r.headers.get("location"), now); }
   const x = policyFor("/ev", "<script>let a = 1</script>"); assert.notEqual(x, policyFor("/ev", "<script>let a = 2</script>"), "a changed script no longer matches");
+});
+
+test("a model is sent small to a browser that can unpack it, and whole to one that cannot", async (t) => {
+  const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
+  const get = async (accept: string) => { const r = await s.app.request("/models/small.glb", { headers: { "accept-encoding": accept } }); return { how: r.headers.get("content-encoding"), vary: r.headers.get("vary"), bytes: Buffer.from(await r.arrayBuffer()) }; };
+  const whole = await get("gzip"), small = await get("gzip, deflate, br"); assert.equal(whole.how, null); assert.equal(whole.bytes.subarray(0, 4).toString(), "glTF");
+  assert.equal(small.how, "br"); assert.equal(small.vary, "Accept-Encoding"); assert.ok(small.bytes.length < whole.bytes.length * 0.7); assert.deepEqual(brotliDecompressSync(small.bytes), whole.bytes);
 });
