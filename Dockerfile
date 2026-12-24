@@ -1,6 +1,6 @@
 # One server for the website, the API and the simulated fleet. It needs no database and no key to start:
 #   docker build -t mohar . && docker run --rm -p 8787:8787 --env-file .env.example mohar
-FROM node:24-slim
+FROM node:26-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund
