@@ -27,12 +27,16 @@ export function surroundings(gl) {
   add(0xffe6bd, 2.6, [10, 4], [0, -5, 10]);
   const p = new T.PMREMGenerator(gl), t = p.fromScene(s, 0.02).texture; p.dispose(); return t;
 }
-export async function loadModels() {
-  const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); const [rick, small, seal, sign, ao] = await Promise.all([...["rickshaw", "small", "seal", "sign"].map((n) => l.loadAsync(`/models/${n}.glb`)), new T.TextureLoader().loadAsync("/models/ao.webp")]);
-  ao.flipY = false; ao.channel = 0; const part = (g, n) => g.scene.getObjectByName(n);
-  const vehicle = (g, shaded) => { const body = part(g, "body"), glass = part(g, "body_clear"), wheel = part(g, "wheel"); for (const x of [body, glass, wheel]) x.traverse((m) => { if (!m.isMesh) return; m.castShadow = x !== glass; m.receiveShadow = x !== glass; m.frustumCulled = false; if (shaded && x === body) { m.material.aoMap = ao; m.material.aoMapIntensity = 1.15; } if (m.material.name === "lens") { m.material.emissive.set(0xffdf9a); m.material.userData.lamp = true; } }); return { body, glass, wheel }; };
-  sign.scene.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); seal.scene.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
-  return { rick: vehicle(rick, true), small: vehicle(small, false), seal: seal.scene, sign: sign.scene };
+/** The models come in two parts: what the first picture needs, and what later chapters need.
+ *  A phone, or a visitor who saves data, gets the small e-rickshaw everywhere. It has a tenth of the triangles, and on a small screen nobody sees the difference. */
+export function models(light) {
+  const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); const get = (n) => l.loadAsync(`/models/${n}.glb`), part = (g, n) => g.scene.getObjectByName(n), cast = (g) => { g.scene.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return g.scene; };
+  const vehicle = (g, ao) => { const body = part(g, "body"), glass = part(g, "body_clear"), wheel = part(g, "wheel"); for (const x of [body, glass, wheel]) x.traverse((m) => { if (!m.isMesh) return; m.castShadow = x !== glass; m.receiveShadow = x !== glass; m.frustumCulled = false; if (ao && x === body) { m.material.aoMap = ao; m.material.aoMapIntensity = 1.15; } if (m.material.name === "lens") { m.material.emissive.set(0xffdf9a); m.material.userData.lamp = true; } }); return { body, glass, wheel }; };
+  let small; const tiny = () => (small ??= get("small"));
+  return {
+    async first() { const [rick, sign, ao] = await Promise.all([light ? tiny() : get("rickshaw"), get("sign"), light ? null : new T.TextureLoader().loadAsync("/models/ao.webp")]); if (ao) { ao.flipY = false; ao.channel = 0; } return { rick: vehicle(rick, ao), sign: cast(sign) }; },
+    async later() { const [seal, copy] = await Promise.all([get("seal"), tiny()]); return { seal: cast(seal), small: light ? null : vehicle(copy, null) }; },
+  };
 }
 /** Many copies of one vehicle, one draw per material. */
 export function many(v, n, scale) {
