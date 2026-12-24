@@ -34,12 +34,12 @@ export async function startDevice(p: Provisioning, o: { quiet?: boolean } = {}) 
   await client.subscribeAsync([t("cmd"), t("time")], { qos: 1 });
   report();
   const beat = setInterval(report, 5000);
-  say(`${p.id} is up on ${p.broker}. Press Enter to switch between driving and parked.`);
-  return { client, agent, toggle() { driving = !driving; say(driving ? "driving" : "parked"); report(); }, async stop() { clearInterval(beat); await client.endAsync(true); agent.dispose(); } };
+  say(`${p.id} is up on ${p.broker}. Press Enter to switch between driving and parked, type a 9-digit code, or type "out" to pull the battery out.`);
+  return { client, agent, code(c: string) { const r = agent.code(Number(c), now); say(`code: ${RESULTS[r]}`); report(); return RESULTS[r]!; }, pullOut() { agent.tamper(now); say("removed from the vehicle: alarm"); report(); }, toggle() { driving = !driving; say(driving ? "driving" : "parked"); report(); }, async stop() { clearInterval(beat); await client.endAsync(true); agent.dispose(); } };
 }
 if (import.meta.main) {
   const file = process.argv[2];
   if (!file) { console.error("Usage: node scripts/device.ts provisioning.json"); process.exit(1); }
   const d = await startDevice(JSON.parse(readFileSync(file, "utf8")));
-  process.stdin.on("data", () => d.toggle());
+  process.stdin.on("data", (b) => { const t = b.toString().trim(); if (/^\d{9}$/.test(t)) d.code(t); else if (t === "out") d.pullOut(); else d.toggle(); });
 }

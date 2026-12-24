@@ -134,6 +134,14 @@ test("a separate device joins over an untrusted broker, takes sealed commands an
     assert.equal((await call(`${D}/confirm`, { key, body: { orderId: o.orderId, ...proof } })).json.results[0].delivery, "sent over MQTT");
     const p = await until((x) => x.agent.creditUntil > first.agent.creditUntil);
     assert.equal(p.on, true); assert.equal(p.logOk, true); assert.equal(p.agent.logSeq, 2);
+    // No network: the driver buys a code, types it on the board, and the fleet hears about it from the board's own log.
+    const c = (await call(`${D}/order`, { key, body: { days: 1, channel: "code" } })).json, paid = (await call(`${D}/simulate-upi`, { key, body: { orderId: c.orderId } })).json;
+    const [code] = (await call(`${D}/confirm`, { key, body: { orderId: c.orderId, ...paid } })).json.codes; assert.match(code, /^\d{9}$/);
+    assert.equal(dev.code(code), "accepted"); assert.notEqual(dev.code(code), "accepted");
+    const used = await until((x) => x.agent.codeIndex === 1); assert.ok(used.agent.creditUntil > p.agent.creditUntil); assert.equal(used.logOk, true);
+    // Pulled out of the vehicle: the lender is warned once, however often the board reports it.
+    dev.pullOut(); assert.equal((await until((x) => x.agent.tamperedAt)).removed, true); dev.toggle(); dev.toggle(); await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await con("/state")).json.alerts.filter((a: any) => a.kind === "tamper" && a.packs.includes(d.id)).length, 1);
   } finally { await dev.stop(); }
 });
 

@@ -75,7 +75,7 @@ The battery enforces the rules even against the lender's own key. With every len
 | Battery program, seals, offline codes, log | Vehicles, sensors, temperatures |
 | Rules engine, guardian checks, record check, charger signatures, permits and their signatures | Bluetooth radio, charging points and swap points |
 | Order, proof and one-time capture of a payment | The UPI bank, unless Razorpay test keys are set. No money moves |
-| The battery's tests on an emulated ESP32 in [GitHub Actions](.github/workflows/esp32.yml) | A physical board: the sketch compiles, and has not run on one. It listens to MQTT only, without the 9-digit code, the phone or the removal alarm |
+| The battery's tests on an emulated ESP32 in [GitHub Actions](.github/workflows/esp32.yml) | A physical board. The ESP32 sketch has a keypad, a removal contact and a relay, and passes its tests on a stand-in board. It has not run on a real one, and the phone over Bluetooth is missing |
 
 The guardian has its own key but runs on our server. In real use it must be somebody the lender does not control.
 
@@ -86,7 +86,8 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack, 2,000 times each | 30,000 sent, 0 got through |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 130 pass |
+| The ESP32 sketch on a stand-in board: code without a network, removal, restart | 13 of 13 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 131 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 
