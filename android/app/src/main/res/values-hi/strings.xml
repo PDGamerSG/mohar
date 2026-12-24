@@ -11,6 +11,7 @@
     <string name="no">रद्द करें</string>
     <string name="refused">आपने पुष्टि नहीं की। किसी चीज़ पर दस्तख़त नहीं हुए।</string>
     <string name="not_scanned">कोई कोड स्कैन नहीं हुआ।</string>
+    <string name="scanner_loading">स्कैनर डाउनलोड हो रहा है। थोड़ी देर में फिर कोशिश करें, या कोड लिखें।</string>
     <string name="offline">नेटवर्क नहीं है। पहली बार खोलने के लिए नेटवर्क चाहिए।</string>
     <string name="again">फिर कोशिश करें</string>
     <string name="old_view">Play Store में \"Android System WebView\" अपडेट करें, फिर Mohar दोबारा खोलें।</string>
