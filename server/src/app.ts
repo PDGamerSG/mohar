@@ -274,7 +274,7 @@ export function createApp(o: { db: Store; vault: Vault; guardian: Guardian; grap
   });
   const qr = async (c: Context, p: string) => {
     if (!/^\/[\w\-/?=&#.%]*$/.test(p) || p.startsWith("//")) throw new HTTPException(400, { message: "Only links to this site." });
-    const origin = process.env.PUBLIC_URL ?? process.env.RENDER_EXTERNAL_URL ?? new URL(c.req.url).origin;
+    const origin = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || new URL(c.req.url).origin; // empty in a copied .env.example counts as not set
     return c.body(await QRCode.toString(origin + p, { type: "svg", margin: 1 }), 200, { "Content-Type": "image/svg+xml" });
   };
   app.get("/api/qr", (c) => qr(c, c.req.query("path") ?? "/"));

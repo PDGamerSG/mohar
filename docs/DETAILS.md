@@ -312,7 +312,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 160 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 159 pass and one is skipped |
+| Server tests, 24 December 2026 | 161 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 160 pass and one is skipped |
 | The ESP32 sketch on a stand-in board | 13 of 13 pass |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
