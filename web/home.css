@@ -1,4 +1,4 @@
-/* The front page: one house, one day. The picture is a fixed canvas, the words scroll over it, and each chapter has its hour. */
+/* The front page: one street, one day. The picture is a fixed canvas, the words scroll over it, and each chapter has its hour. */
 @font-face { font-family: Rozha; src: url(/fonts/rozha-devanagari.woff2) format("woff2"); font-display: swap; unicode-range: U+0900-097F; }
 :root { --marigold: #f6b319; --air-c: #dbe7ef; --words: #171b2e; --gap: clamp(18px, 4vw, 60px); }
 .front { background: var(--air, #dbe7ef); font-size: 18px; }
@@ -17,7 +17,7 @@
 .ch p { margin: 0 0 20px; max-width: 33rem; line-height: 1.5; }
 .ch h1, .ch h2 { margin: 0 0 22px; font-weight: 720; letter-spacing: -.035em; text-wrap: balance; }
 .ch h1 { font-size: clamp(58px, 8.4vw, 148px); line-height: .84; font-stretch: 88%; } .ch h2 { font-size: clamp(40px, 5vw, 82px); line-height: .92; font-stretch: 88%; }
-.ch[data-view="charge"] h2 { max-width: 6.4em; } .ch.dusk { --air-c: #f0a883; } .ch.night { --air-c: #23285c; --words: #fff; }
+.ch[data-view="charge"] h2 { max-width: 6.4em; } .ch.gold { --air-c: #f3ddb0; } .ch.dusk { --air-c: #f0a883; } .ch.dawn { --air-c: #f4e0e2; } .ch.night { --air-c: #23285c; --words: #fff; }
 
 .acts { display: flex; flex-wrap: wrap; gap: 10px; } .front .btn { display: inline-flex; align-items: center; min-height: 52px; padding: 6px 22px 4px; border: 2px solid currentColor; border-radius: 3px; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; transition: transform .14s ease-out, background-color .2s; }
 .front .btn.main { background: var(--seal); border-color: var(--seal); color: #fff; } .front .btn:active:not(:disabled) { transform: scale(.97); } .front .btn:disabled { opacity: .55; }
@@ -34,18 +34,21 @@
 
 .rest { position: relative; z-index: 2; background: #f5f7fb; color: var(--ink); overflow: clip; } .front .fine { margin: 0; padding: 22px var(--gap); max-width: 80ch; color: var(--soft); font-size: 16px; }
 .front .rest section { border: 0; background: none; border-radius: 0; margin: 0; padding: clamp(44px, 8vh, 96px) var(--gap); } .rest h2 { font-size: clamp(34px, 4.6vw, 70px); line-height: .96; letter-spacing: -.03em; font-weight: 720; font-stretch: 88%; margin: 0 0 24px; text-wrap: balance; } .rest p { max-width: 60ch; margin: 0 0 18px; }
-.help dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 34px 48px; } .help dt { font-size: 26px; line-height: 1.1; font-weight: 750; letter-spacing: -.02em; margin-bottom: 8px; } .help dd { margin: 0 0 6px; max-width: 40ch; } .help a { color: var(--seal); font-weight: 700; text-underline-offset: 5px; display: inline-block; padding: 6px 0; }
-.proof { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 24px 6vw; align-items: center; } .proof img { width: 100%; height: auto; mix-blend-mode: multiply; }
-.front .rest .limits { background: var(--marigold); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 6vw; } .limits ul { list-style: none; margin: 0; padding: 0; } .limits li { padding: 0 0 14px; max-width: 56ch; }
-.more ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 22px 44px; } .more a { display: block; color: var(--seal); font-weight: 750; font-size: 24px; line-height: 1.15; text-underline-offset: 5px; padding: 4px 0; } .more span { color: var(--soft); }
-.end { background: var(--seal); color: #fff; padding: 60px var(--gap) 0; } .end p { font-size: clamp(24px, 3vw, 44px); line-height: 1.2; font-weight: 650; letter-spacing: -.02em; max-width: 24ch; margin: 0; } .end { overflow: clip; } .word { display: block; font: 400 46vw/1.3 Rozha, serif; text-align: center; color: var(--marigold); margin: 0 -10vw -17vw; user-select: none; }
+/* Four answers to one question. Each panel has the light of its own hour. */
+.front .rest .when { padding-bottom: 0; } .when dl { margin: 34px calc(var(--gap) * -1) 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } .when dl > div { display: flex; flex-direction: column; padding: 28px clamp(16px, 2vw, 32px) 0; overflow: hidden; } .when dt { font-size: clamp(26px, 2.7vw, 42px); line-height: 1; font-weight: 720; font-stretch: 88%; letter-spacing: -.03em; margin-bottom: 10px; } .when dd { margin: 0; font-size: 18px; line-height: 1.4; max-width: 24ch; } .when .art { margin: auto -6% -4%; max-width: none; } .when img { display: block; width: 100%; height: auto; }
+.when .blue { background: #cfe0ee; } .when .mint { background: #a9d3c8; } .when .peach { background: #f3b795; } .when .deep { background: #23285c; color: #fff; }
+/* One line for each person: who, what changes, where to try it. */
+.help dl { margin: 0; } .help dl > div { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 3fr); gap: 6px 4vw; align-items: baseline; padding: 20px 0 16px; border-top: 2px solid var(--ink); } .help dt { font-size: clamp(24px, 2.2vw, 34px); line-height: 1.05; font-weight: 720; font-stretch: 90%; letter-spacing: -.025em; } .help dd { margin: 0; max-width: 56ch; } .help a { color: var(--seal); font-weight: 700; text-underline-offset: 5px; display: inline-block; padding: 6px 0; }
+.front .rest .limits { background: var(--marigold); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 6vw; } .limits ul { list-style: none; margin: 0; padding: 0; } .limits li { padding: 0 0 14px; max-width: 56ch; } .limits a { color: inherit; font-weight: 700; text-underline-offset: 5px; display: inline-block; padding: 6px 0; }
+.end { background: var(--seal); color: #fff; padding: 60px var(--gap) 0; } .end p { font-size: clamp(24px, 3vw, 44px); line-height: 1.2; font-weight: 650; letter-spacing: -.02em; max-width: 24ch; margin: 0; } .end { overflow: clip; } .end nav { display: flex; flex-wrap: wrap; gap: 4px 34px; margin-bottom: 44px; } .end nav a { color: #fff; font-weight: 700; font-size: 20px; text-underline-offset: 6px; padding: 8px 0; } .end a:focus-visible { outline-color: #fff; } .word { display: block; font: 400 46vw/1.3 Rozha, serif; text-align: center; color: var(--marigold); margin: 0 -10vw -17vw; user-select: none; }
 
 .flat #world { display: none; } .flat .tags { position: static; height: auto; padding: 0 var(--gap) 40px; display: flex; flex-wrap: wrap; gap: 8px; } .flat .tags li { position: static; opacity: 1; } .flat .ch { height: auto; background: var(--air-c); } .flat .ch .text { position: relative; opacity: 1 !important; } .flat main::before { content: none; }
 @media (hover: none) { .hover-only { display: none; } }
 @media (max-width: 820px) {
+  .front:not(.flat)::before { background: linear-gradient(0deg, #dbe7ef 52%, transparent 78%), url(/models/morning.webp) 78% top / auto 56vh no-repeat #dbe7ef; }
   .front { font-size: 17px; } .bar { padding: 8px 16px; flex-wrap: nowrap; gap: 0 10px; } .bar .home { font-size: 22px; padding: 6px 0; } .bar nav { gap: 0 13px; font-size: 15px; padding: 0 11px; white-space: nowrap; } .bar nav a { padding: 8px 0; }
   .ch .text { width: auto; box-sizing: border-box; padding: 44svh 16px 24px; justify-content: flex-end; } .front main::before { inset: 36svh 0 0; width: auto; background: linear-gradient(0deg, var(--air) 78%, transparent); opacity: .96; }
   .ch h1 { font-size: clamp(52px, 17vw, 80px); margin-bottom: 14px; } .ch h2 { font-size: clamp(34px, 10vw, 48px); margin-bottom: 12px; } .ch p { margin-bottom: 14px; line-height: 1.42; } .answer { font-size: 18px; min-height: 2.8em; }
-  .proof, .front .rest .limits { grid-template-columns: minmax(0, 1fr); } .proof img { max-width: 300px; } .tags li { font-size: 13px; padding: 4px 7px 2px; }
+  .front .rest .limits, .help dl > div { grid-template-columns: minmax(0, 1fr); } .when dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .when dl > div { padding-top: 20px; } .when dd { font-size: 16px; } .tags li { font-size: 13px; padding: 4px 7px 2px; }
 }
 @media (prefers-reduced-motion: reduce) { .front *, .front *::after { transition: none !important; } }

@@ -41,7 +41,7 @@ Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
 ![Five moments at /ev](images/ev.png)
 
-![Guided story: an order needs two seals before the battery accepts it](images/story.png)
+![Last chapter of the front page: the battery itself, and everybody who reaches for it](images/battery.png)
 
 ![Lender console: the fleet, with the reason for every planned stop](images/console.png)
 
@@ -56,13 +56,13 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, a stranger switches off an ordinary e-rickshaw, a paid battery comes back without a network, and a stolen one is caught at a swap point. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
+Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, a stranger switches off an ordinary e-rickshaw, a lender asks for a stop and has to wait, a paid battery comes back without a network, and a stolen one is caught at a swap point. The next morning you attack the battery itself. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. From there the menu goes on in order: `/ev` lets you play five dishonest people, `/three` takes one battery through an attack, a payment and a check, and `/business` follows one loan from the battery maker to the last payment and opens every working page. The older addresses `/note` and `/story` lead into these pages. No account or key is needed. Features that need an outside service fall back, and `/three` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
 ### Take over the fleet yourself
 
-1. Open `/note` and press **Lender** at the top. It opens your own demo fleet. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
+1. Open `/business` and press **Open the lender console**. It opens your own demo fleet. In the console, press **Request pause** for Ramesh, who is two days late. The rules allow it and the battery accepts it, with at least 48 hours' notice.
 2. Skip three days. The time has passed, but Ramesh is still driving, so the power stays on. Press **Park**. Two minutes later it goes off.
 3. Open the driver page and pay. The power returns.
 4. Press **Send the same stop to both**. An e-rickshaw waits until it is parked. An e-ambulance refuses.
@@ -228,8 +228,9 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | `firmware/src` | Battery agent and its WebAssembly surface |
 | `firmware/esp32` | Arduino sketch and Wokwi circuit |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
-| `web` | Front page, the five EV moments, step-by-step story, working pages, and `checks.js`, the shared verifier |
-| `web/note` | Source of the battery's page `/note`. `npm run build:web` bundles it into `web/note.js`, which is kept in the repository |
+| `web` | Front page, the five EV moments, the demo, the page for business, working pages, and `checks.js`, the shared verifier |
+| `web/house` | Source of the front page's street. `npm run build:web` bundles it into `web/house.js`, which is kept in the repository |
+| `web/note`, `web/index.html` | Two earlier front pages. They are kept but no longer served. The street still uses two small files from `web/note` |
 | `web/note/blender` | Python scripts that build the 3D models in Blender and export them to `web/models` |
 | `scripts` | Attack run, benchmark, separate device, evidence check, conformance test |
 | `examples` | A declared safety profile |
@@ -296,7 +297,7 @@ These are software tests we wrote ourselves. They are not a certificate.
 
 **Fonts:** [Anek](https://github.com/EkType/Anek) by Ek Type and [Rozha One](https://github.com/itfoundry/rozha) by Indian Type Foundry (both SIL Open Font Licence, in `web/fonts`).
 
-**Libraries on `/note`:** [three.js](https://threejs.org) and [Lenis](https://github.com/darkroomengineering/lenis) (MIT), [GSAP](https://gsap.com) (GSAP standard licence, free to use). The 3D models are our own.
+**Libraries on the front page:** [three.js](https://threejs.org) and [Lenis](https://github.com/darkroomengineering/lenis) (MIT), [GSAP](https://gsap.com) (GSAP standard licence, free to use). The 3D models are our own.
 
 **Open source used:** [Monocypher](https://monocypher.org) 4.0.2 (BSD-2-Clause or CC0, copied into `firmware/vendor`), Hono, `@hono/node-server`, MQTT.js, node-postgres, node-qrcode and Zod (MIT), PGlite, the Neo4j driver and the Anthropic SDK (Apache-2.0). The ESP32 sketch uses Arduino-ESP32 and PubSubClient. Tests use Aedes.
 

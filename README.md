@@ -104,7 +104,7 @@ Battery makers and lenders, per battery per month. Our working price is ₹49 to
 
 - **Drivers and owners:** nobody can switch them off on the road, and paid time cannot be taken away.
 - **Buyers of a used EV:** the battery says itself if it is a copy, stolen, or still on a loan.
-- **Lenders and fleets:** a stop that is fair, safe on the road, and can be checked. [Console, guardian and more](https://mohar.pallabdas.me/note#rest).
+- **Lenders and fleets:** a stop that is fair, safe on the road, and can be checked. [Console, guardian and more](https://mohar.pallabdas.me/business).
 - **Charging companies:** a sticker over their code no longer takes the money of customers who scan with Mohar.
 - **Battery makers:** [a studio](https://mohar.pallabdas.me/studio) to declare when an EV may be stopped, and [India's wireless battery test](https://mohar.pallabdas.me/ais156).
 

@@ -17,7 +17,7 @@ import { h, $, show, api, guard, room, pack, key, time, rupees, speak } from "/a
 import { picture } from "/art.js";
 import { payRent } from "/pay.js";
 const two = (hi, en) => [hi, h("small", {}, en)]; let drawn = "";
-if (!room || !pack || !key) location.replace("/");
+if (!room || !pack || !key) location.replace("/business");
 const D = `/api/rooms/${room}/driver/${pack}`; let s;
 const say = (t, c = "") => { $("#say").textContent = t; $("#say").className = `say big ${c}`; const r = $("#say").getBoundingClientRect(); if (t && (r.top < 0 || r.bottom > innerHeight)) $("#say").scrollIntoView({ block: "center" }); };
 async function refresh() {
