@@ -1,6 +1,6 @@
 // The complaints register. The same page for the lender and the guardian; each opens it with their own key.
-import { h, $, show, api, guard, room, key, time } from "/app.js";
-if (!room || !key) location.replace("/business");
+import { h, $, show, api, guard, room, key, staff, time } from "/app.js";
+if (!room || !(key || staff)) location.replace("/business");
 let s, drawn = "";
 const WHO = { lender: "The lender", guardian: "The guardian", technician: "A technician", bank: "The bank", driver: "The driver" }, days = (n) => `${n} day${n === 1 ? "" : "s"}`;
 const left = (c) => { if (c.due === null) return "no deadline"; const d = Math.floor(Math.abs(c.due - s.now) / 86400); return c.late ? `${d ? days(d) : "less than a day"} late` : d ? `${days(d)} left` : "today"; };

@@ -11,7 +11,7 @@ export const openFleet = () => (opening ??= (async () => {
   const at = (path, rest) => `/${path}#room=${f.room}${rest && `&${rest}`}`, lender = `key=${f.consoleKey}&second=${f.secondKey}`, me = `pack=${RAMESH}&key=${driver}`;
   work = () => (working ??= fetch(`/api/rooms/${f.room}/packs/${PULLED}/tamper`, { method: "POST", headers: { "x-mohar-key": f.consoleKey, "content-type": "application/json" }, body: "{}" }).then((r) => { if (!r.ok) throw new Error("The work list could not be filled."); }).catch((e) => { working = null; throw e; }));
   return {
-    console: at("console", `${lender}&guardian=${f.guardianKey}`), finance: at("finance", lender), loans: at("loans", lender), shared: at("shared", lender), guardian: at("guardian", `key=${f.guardianKey}`), register: at("register", `key=${f.consoleKey}`),
+    console: at("console", `${lender}&guardian=${f.guardianKey}`), finance: at("finance", lender), loans: at("loans", lender), shared: at("shared", lender), guardian: at("guardian", `key=${f.guardianKey}`), register: at("register", `key=${f.consoleKey}`), staff: at("staff", `key=${f.consoleKey}`),
     driver: at("driver", me), sms: at("sms", me), battery: at("battery", `pack=${RAMESH}`), attack: at("attack", ""),
     my: at("my", `pack=${OWNED}&key=${owner}`), company: at("company", `key=${f.consoleKey}&registry=${f.registryKey}&ev=${OWNED}`),
     phone: at("app", me), hired: at("app", `key=${hired}&role=hired&pack=${RAMESH}`), technician: at("app", `key=${technician}&role=tech`), collector: at("app", `key=${collector}&role=collect`),

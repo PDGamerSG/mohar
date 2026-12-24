@@ -10,7 +10,7 @@ import { Vault } from "../src/vault.ts";
 
 test("every page shows the seal in its tab, and each icon file is served", async (t) => {
   const s = createApp({ db: await openStore("", ""), vault: new Vault("test-master-key-test-master-key-0"), guardian: new Guardian("test-guardian-key-test-guardian-0"), graph: new MemoryGraph() }); t.after(() => s.close());
-  for (const page of ["/", "/ev", "/three", "/apps", "/business", "/company", "/my", "/app", "/console", "/verify"]) {
+  for (const page of ["/", "/ev", "/three", "/apps", "/staff", "/business", "/company", "/my", "/app", "/console", "/verify"]) {
     const html = await (await s.app.request(page)).text(), icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"/g)].map((m) => m[1]!);
     assert.equal(icons.length, 3, page);
     for (const icon of icons) { const r = await s.app.request(icon); assert.equal(r.status, 200, icon); assert.match(r.headers.get("content-type") ?? "", /^image\//, icon); }

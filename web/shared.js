@@ -1,6 +1,6 @@
 // The shared register: invite a lender, answer their questions, and see which batteries two lenders finance.
-import { h, $, show, api, guard, room, key, time } from "/app.js";
-if (!room || !key) location.replace("/business");
+import { h, $, show, api, guard, room, key, staff, time } from "/app.js";
+if (!room || !(key || staff)) location.replace("/business");
 const S = `/api/rooms/${room}/shared`, second = new URLSearchParams(location.hash.slice(1)).get("second"), KEEP = `mohar-second-lender-${room}`, BATTERY = "DL-ER-0602";
 const say = (t, c = "ok") => { $("#say").textContent = t; $("#say").className = `say ${c}`; };
 /** A request in the name of the second lender. Returns the refusal as text, because here a refusal is the point. */
@@ -20,11 +20,13 @@ $("#join").onsubmit = (e) => { e.preventDefault(); guard("#say", async () => { d
 
 let other = null; try { other = JSON.parse(sessionStorage.getItem(KEEP)); } catch { /* start again */ }
 const step = (text, ok = null) => $("#steps").append(h("li", { class: ok === false ? "bad" : ok ? "ok" : "" }, text));
+/** The same for this lender, whose person may be signed in with an account. */
+const own = (path, body) => (staff ? api(`/api/rooms/${room}${path}`, body).then((j) => ({ ok: true, why: "", ...j }), (e) => ({ ok: false, why: e.message })) : as({ room, consoleKey: key }, path, body));
 const theirs = () => { if (!other) return; $("#try").textContent = "Let the second lender try again"; $("#theirs").hidden = false; $("#theirs").replaceChildren(h("a", { href: `/finance#room=${other.room}&key=${other.consoleKey}&second=${other.secondKey}`, target: "_blank" }, "Open the second lender's desk")); };
 $("#try").onclick = guard("#say", async () => {
   if (!other) {
     $("#steps").replaceChildren();
-    const mine = await as({ room, consoleKey: key }, "/loans", { loans: [{ loan: "TWICE-1", machine: BATTERY, driver: "Suresh Kumar", total: 7200000, instalment: 450000, every: "month", firstDue: new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10), paid: 0 }] });
+    const mine = await own("/loans", { loans: [{ loan: "TWICE-1", machine: BATTERY, driver: "Suresh Kumar", total: 7200000, instalment: 450000, every: "month", firstDue: new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10), paid: 0 }] });
     step(mine.added || mine.same || !mine.problems ? `Your book has loan TWICE-1 on ${BATTERY}.` : `Your book: ${mine.problems[0].reasons[0].why}`);
     const { code } = await api(`${S}/invite`, {}), r = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), made = await r.json(); if (!r.ok) throw new Error(made.error ?? "The second lender could not be made.");
     const j = await as(made, "/shared/join", { code }); if (!j.ok) throw new Error(j.why); other = made; try { sessionStorage.setItem(KEEP, JSON.stringify(made)); } catch { /* works until the page closes */ }

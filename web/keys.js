@@ -27,11 +27,11 @@ export async function openKey(name) {
 /** Signs every call: method, address, time and body. If this device's clock is wrong, the server's answer corrects it once. */
 export function caller(base, k, headers = {}) {
   let drift = 0;
-  const once = async (method, path, text) => { const at = Math.floor(Date.now() / 1000) + drift, signature = await k.sign(`MOHAR-CALL:${method}:${base}${path}:${at}:${await sha(text)}`), r = await fetch(base + path, { method, headers: { ...headers, "mohar-signature": `${at}.${signature}`, ...(text && { "content-type": "application/json" }) }, ...(text && { body: text }) }); return { r, j: await r.json().catch(() => ({})) }; };
-  return async (method, path, body) => {
-    const text = body === undefined ? "" : JSON.stringify(body); let x = await once(method, path, text);
-    if (x.r.status === 401 && x.j.now && Math.abs(x.j.now - Date.now() / 1000 - drift) > 60) { drift = x.j.now - Math.floor(Date.now() / 1000); x = await once(method, path, text); }
-    if (!x.r.ok) throw Object.assign(new Error(x.j.error ?? `Request failed (${x.r.status})`), { status: x.r.status });
+  const once = async (method, path, text, type) => { const at = Math.floor(Date.now() / 1000) + drift, signature = await k.sign(`MOHAR-CALL:${method}:${base}${path}:${at}:${await sha(text)}`), r = await fetch(base + path, { method, headers: { ...headers, "mohar-signature": `${at}.${signature}`, ...(text && { "content-type": type }) }, ...(text && { body: text }) }); return { r, j: await r.json().catch(() => ({})) }; };
+  return async (method, path, body, type = "application/json") => {
+    const text = body === undefined ? "" : typeof body === "string" ? body : JSON.stringify(body); let x = await once(method, path, text, type);
+    if (x.r.status === 401 && x.j.now && Math.abs(x.j.now - Date.now() / 1000 - drift) > 60) { drift = x.j.now - Math.floor(Date.now() / 1000); x = await once(method, path, text, type); }
+    if (!x.r.ok) throw Object.assign(new Error(x.j.error ?? `Request failed (${x.r.status})`), { status: x.r.status, answer: x.j });
     return x.j;
   };
 }

@@ -51,6 +51,7 @@ Open **https://mohar.pallabdas.me/apps**. Each app opens in the browser, or on a
 | [Simple phone](web/sms.js) | A driver without a smartphone | One word by text message. The page plays the phone |
 | [Battery passport](web/battery.html) | Buyers of a used EV | Copied, stolen, or still on a loan |
 | [Company desk](web/company.js) | Charging companies, garages, insurers, lenders, makers | Asks an owner for a permit |
+| [Staff accounts](web/staff.js) | People at a lender | Each one signs in on their own device, and the log names who did what |
 | [Lender console](web/console.html), [guardian's desk](web/guardian.js) and [more](https://mohar.pallabdas.me/business) | People at a desk | Runs a fleet, and gives the second signature |
 
 **Android file:** [download it from the latest release](https://github.com/PDGamerSG/mohar/releases/latest). It is a test build, not a Play Store app.
@@ -105,7 +106,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack, 2,000 times each | 30,000 sent, 0 got through |
 | The ESP32 sketch on a stand-in board: code without a network, removal, restart | 13 of 13 pass |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 131 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 155 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 

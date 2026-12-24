@@ -9,6 +9,7 @@ import { CANNOT_WORK, newBook, RULING, type Appeal, type Book, type Guardian, ty
 import type { Proof } from "./link.ts";
 import type { readSms } from "./sms.ts";
 import { AuditLog, sha256, type Store } from "./store.ts";
+import { who } from "./who.ts";
 import { CASES, register } from "./cases.ts";
 import { bankSaid, claimed, dataNotice, due, heat, medical, NOTICE_VERSION, promised, receipt, cashTaken, SMS, status, visiting, warning, type Lang } from "./words.ts";
 import type { Vault } from "./vault.ts";
@@ -51,7 +52,7 @@ export type Theft = { id: string; no: string; pack: string; at: number; words: s
 export type Application = {
   id: string; pack: string; driver: string; area: string; principal: number; dailyRent: number; at: number; code: string;
   proved: number | null; agreed: number | null; fitted: number | null; note: string; wrong?: number; decided: { at: number; ok: boolean; why: string } | null;
-  /** the lender's number and terms, if the loan was in the loan book already */ loan?: string; terms?: string;
+  /** the lender's number and terms, if the loan was in the loan book already */ loan?: string; terms?: string; /** the member of staff who wrote it down */ by?: string;
 };
 /** Batteries on the dealer's shelf. The maker's registry knows their keys. */
 export const STOCK = ["DL-ER-0601", "DL-ER-0602", "DL-ER-0603", "DL-ER-0604", "DL-ER-0605", "DL-ER-0606"];
@@ -68,14 +69,16 @@ type Pack = PackData & { agent: PackAgent | null };
 export type Link = { send(room: string, pack: string, token: Buffer): boolean };
 
 /** What a fleet remembers, besides its batteries and its log. One list for saving and loading, so nothing new is forgotten on a restart. */
-const KEPT = ["now", "speed", "seed", "attempts", "notices", "alerts", "restores", "limits", "frozen", "rollout", "book", "gone", "visits", "cash", "stuck", "thefts", "applications", "areas", "tally"] as const satisfies readonly (keyof Room)[];
+const KEPT = ["now", "speed", "seed", "attempts", "notices", "alerts", "restores", "limits", "frozen", "rollout", "book", "gone", "visits", "cash", "stuck", "thefts", "applications", "areas", "tally", "crew"] as const satisfies readonly (keyof Room)[];
 
 export class Room {
   now: number; speed = 1; seed: number; touched = Date.now(); dirty = true;
   packs = new Map<string, Pack>();
   attempts: Attempt[] = []; notices: Notice[] = []; alerts: Alert[] = []; restores: { pack: string; seconds: number }[] = [];
   limits: { pack: string; at: number }[] = []; frozen: { at: number; why: string } | null = null; rollout: Rollout | null = null;
-  audit = new AuditLog();
+  audit: AuditLog;
+  /** The links of technicians and cash agents. gen goes up when somebody who took one leaves, and then the old links stop. */
+  crew: { gen: number; taken: string[] } = { gen: 0, taken: [] };
   #lastMinute = 0;
   /** Warnings already sent for one limit, so a big fleet does not search all old notices every minute. */
   #told = new Map<string, number[]>();
@@ -85,7 +88,7 @@ export class Room {
   book: Book = newBook(); gone = false; visits: string[] = []; cash: Cash[] = []; stuck: Stuck[] = []; thefts: Theft[] = []; applications: Application[] = []; areas: { area: string; why: string; until: number; machines: number }[] = []; tally = { asked: 0, refused: 0, wrong: 0 };
 
   constructor(id: string, trust: Trust, now = Math.floor(Date.now() / 1000)) {
-    this.id = id; this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
+    this.id = id; this.audit = new AuditLog(id); this.trust = trust; this.vault = trust.vault; this.guardian = trust.guardian; this.graph = trust.graph; this.now = now;
     this.seed = Number.parseInt(sha256(id).slice(0, 7), 16) + 1;
   }
   static create(id: string, trust: Trust, now?: number) {
@@ -450,6 +453,17 @@ export class Room {
     if (r.ok && (r.delivery === RESULTS[0] || p.pending.some((t) => t.action === "ROTATE_KEY"))) { p.generations[slot] = next; p.counters[slot] = 0; }
     this.dirty = true; return { gen: p.linkGen, battery: r.ok ? r.delivery : "not changed" };
   }
+  crewLink(who: "technician" | "collector") { return `${who}${this.crew.gen ? `/${this.crew.gen}` : ""}`; }
+  /** Written down once for each person and link. The link itself never goes into the log. */
+  linkGiven(to: "technician" | "collector" | "driver" | "hired", pack: string) {
+    const person = who(this.id), crew = to === "technician" || to === "collector", what = `${person}:${to}${crew ? "" : `:${pack}`}`; if (!person || this.crew.taken.includes(what)) return;
+    this.crew.taken.push(what); this.audit.add(this.now, "link.given", crew ? null : pack, { to }); this.dirty = true;
+  }
+  /** Somebody left. If they ever held a link of the crew, everybody in the crew needs a new one. */
+  crewLeft(person: string) {
+    const had = this.crew.taken.some((x) => x === `${person}:technician` || x === `${person}:collector`); if (!had) return false;
+    this.crew = { gen: this.crew.gen + 1, taken: this.crew.taken.filter((x) => !/:(technician|collector)$/.test(x) && !x.startsWith(`${person}:`)) }; this.audit.add(this.now, "links.renewed", null, {}); this.dirty = true; return true;
+  }
   linkFor(id: string, who: "driver" | "hired") { const g = this.get(id).linkGen; return `${who}/${id}${g ? `/${g}` : ""}`; }
   /** Everything held about one driver, in one file. */
   myData(id: string) {
@@ -548,7 +562,7 @@ export class Room {
     if (this.packs.has(o.pack)) throw new RoomError(409, `${o.pack} is financed already. One battery cannot carry two loans.`);
     if (this.applications.some((a) => a.pack === o.pack && !a.decided)) throw new RoomError(409, `${o.pack} already has an open application.`);
     if (!AREAS[o.area]) throw new RoomError(400, "Unknown area.");
-    const a: Application = { ...o, id: `F-${sha256(randomUUID()).slice(0, 5).toUpperCase()}`, at: this.now, code: String(1000 + (randomBytes(2).readUInt16BE(0) % 9000)), proved: null, agreed: null, fitted: null, note: "", decided: null };
+    const a: Application = { ...o, id: `F-${sha256(randomUUID()).slice(0, 5).toUpperCase()}`, at: this.now, code: String(1000 + (randomBytes(2).readUInt16BE(0) % 9000)), proved: null, agreed: null, fitted: null, note: "", decided: null, ...(who(this.id) && { by: who(this.id)! }) };
     this.applications.push(a); this.audit.add(this.now, "finance.applied", o.pack, { id: a.id, principal: o.principal, dailyRent: o.dailyRent }); this.dirty = true;
     return a;
   }
@@ -574,6 +588,7 @@ export class Room {
    *  book = how a loan from the loan book stands right now. Its machine starts with a clean clock: days that were late before do not count against the driver. */
   decideNew(id: string, ok: boolean, why: string, book?: { principal: number; paid: number; dailyRent: number; paidUntil: number }) {
     const a = this.#application(id), missing = [!a.proved && "the battery's proof", !a.agreed && "the driver's agreement", !a.fitted && "the fitting"].filter(Boolean);
+    if (a.by && a.by === who(this.id)) throw new RoomError(403, "You wrote this application down. Somebody else has to decide on it.");
     if (ok && missing.length) throw new RoomError(409, `Still missing: ${missing.join(", ")}.`);
     if (ok && this.packs.has(a.pack)) throw new RoomError(409, `${a.pack} was financed in the meantime.`);
     a.decided = { at: this.now, ok, why }; this.audit.add(this.now, ok ? "finance.approved" : "finance.refused", a.pack, { id, why }); this.dirty = true;
@@ -1003,7 +1018,7 @@ export class Room {
     const p = this.get(id), v = this.view(p), a = p.agent?.attest(), facts = { loan: p.loan, state: v };
     const report = a ? { report: a.report.toString("hex"), signature: a.signature.toString("hex"), ...this.vault.certifyDevice(this.id, id) } : p.proof ? { report: p.proof.attest[0], signature: p.proof.attest[1], ...this.vault.certifyDevice(this.id, id, p.proof.key) } : null;
     // Entries about other batteries are other people's business. They go in as digests, which keep the chain checkable.
-    const mine = (entry: string) => { const e = JSON.parse(entry); return e.pack === id || (e.pack === null && (!e.data.packs || e.data.packs.includes(id))); };
+    const mine = (entry: string) => { const e = JSON.parse(entry); return !e.kind.startsWith("staff.") && (e.pack === id || (e.pack === null && (!e.data.packs || e.data.packs.includes(id)))); }; // the names of a lender's staff are not for the driver, so these show as digests
     return {
       what: "Everything Mohar recorded for one battery, with what you need to check it yourself. Entries about other machines are digests only. Run: node scripts/verify-evidence.mjs <this file>",
       simulated: "Vehicle, radio and machine hardware are simulated.", room: this.id, pack: id, exportedAt: this.now,

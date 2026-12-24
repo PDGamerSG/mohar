@@ -47,6 +47,7 @@ figure { margin: 8pt 0 12pt; break-inside: avoid; } img, svg { width: 100%; } fi
 <tr><th>Days that do not count</th><td>If the battery is broken, the vehicle was seized, or the driver is ill, the guardian can grant days without rent. The contract ends that much later. A flood or a curfew protects a whole area at once.</td></tr>
 <tr><th>Cash with proof</th><td>An agent's visit is announced with a code. The driver is credited when the receipt is made. Receipts and the fully paid certificate are signed, and a changed amount shows as forged.</td></tr>
 <tr><th>Simple phones</th><td>One word by text message, in Hindi or English, to pay, ask or appeal. The page /sms plays the phone; no message gateway is connected.</td></tr>
+<tr><th>Staff accounts</th><td>Each person at a lender signs in on their own device, without a password, in one of four roles. Every log entry names who caused it, and a driver's evidence shows only a number. Nobody decides on a loan that they wrote down.</td></tr>
 <tr><th>Financing day</th><td>No money moves before the battery signed a fresh number, the driver agreed on their own phone, and a second person approved.</td></tr>
 <tr><th>Shared register</th><td>A battery that proved itself to one lender is refused to every other lender in the register. A loan that is only on paper gets a question first. Names and amounts stay private.</td></tr>
 <tr><th>Money stuck at a bank</th><td>The driver gives the bank's 12-digit reference. No limit can start while the bank looks for it, for at most five days. A claim credits nothing; the bank's answer does. The bank is simulated.</td></tr>
@@ -114,7 +115,7 @@ npm run dev        # then open http://localhost:8787</pre>
 <tr><td>Hostile commands, native C tests</td><td>4,200 sent, 0 accepted</td></tr>
 <tr><td>The ESP32 sketch on a stand-in board</td><td>13 of 13 passed</td></tr><tr><td>Genuine commands, native C tests</td><td>1,200 sent, 1,200 accepted</td></tr>
 <tr><td>Random simulated rides with a stop due</td><td>2,000 rides, 0 cuts while moving</td></tr>
-<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>131 of 131 passed, 18 of them on companies and permits</td></tr>
+<tr><td>Server tests on GitHub Actions, real Postgres and Neo4j</td><td>155 of 155 passed, 18 of them on companies and permits and 21 on staff accounts</td></tr>
 <tr><td>Android app on an emulated Android 16 phone, with camera, fingerprint and PIN</td><td>14 of 14 checks. It scans the codes, and a stranger's finger signs nothing</td></tr>
 </table>
 <p>We wrote these software tests ourselves. They are not a safety certificate.</p>

@@ -81,7 +81,7 @@ test("cloud and battery agree on seals, codes and the log chain", () => {
 });
 
 test("audit log: an edit, a gap or a swap is found", () => {
-  const log = new AuditLog();
+  const log = new AuditLog("roomroom22");
   for (let i = 0; i < 10; i++) log.add(now + i, "k", "P", { i });
   assert.equal(log.verify().ok, true);
   assert.equal(verifyChain(log.rows.with(4, { ...log.rows[4]!, entry: log.rows[4]!.entry.replace('"i":4', '"i":5') })).brokenAt, 5);

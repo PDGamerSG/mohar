@@ -92,7 +92,7 @@ export async function checkEvidence(e, registry) {
     prev = await sha(prev + (r.entry ? await sha(r.entry) : r.digest));
   }
   const own = log.filter((x) => x.pack === e.pack), count = e.audit.entriesAboutThisMachine, gap = own.findIndex((x, i) => x.n !== i + 1);
-  checks.push(row("No log entry was changed, removed or reordered", rows.length > 0 && !broken && prev === e.audit.head, broken ? `Entry ${broken} is out of place.` : `${rows.length} entries, ${rows.length - log.length} of them about other batteries and shown only as digests.`));
+  checks.push(row("No log entry was changed, removed or reordered", rows.length > 0 && !broken && prev === e.audit.head, broken ? `Entry ${broken} is out of place.` : `${rows.length} entries, ${rows.length - log.length} of them about other batteries or the lender's staff, and shown only as digests.`));
   checks.push(row("Nothing about this battery is hidden", gap < 0 && own.length === count, gap < 0 && own.length === count ? `All ${count} entries are here.` : `${own.length} of ${count} are here.`));
   checks.push(row("Mohar signed the end of this log and the summary", await signed(hex(e.audit.publicKey), enc.encode(`MOHAR-AUDIT:${e.room}:${e.audit.head}:${e.pack}:${count}:${await sha(JSON.stringify({ loan: e.loan, state: e.state }))}`), hex(e.audit.signature))));
   checks.push(registry ? row("The signing key is the one you expected", registry.toLowerCase() === e.audit.publicKey) : row("The signing key is the one you expected", null, `Not checked. Compare this fingerprint with the lender's published one: ${await fingerprint(e.audit.publicKey)}.`));
