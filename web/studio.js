@@ -62,11 +62,14 @@ $("#add").onclick = guard("#asay", async () => {
 });
 $("#fw").onchange = update;
 $("#run").onclick = guard("#verdict", async () => {
-  const kind = $("#fw").value, groups = {}; show("#rows"); $("#verdict").className = "verdict"; $("#verdict").textContent = "Testing…";
-  const r = await conform(read().profile, kind === "anyone" ? obeysAnyone : () => agent.machine({ careless: kind === "careless" }), (x) => {
+  const kind = $("#fw").value, groups = {}, { profile } = read(), fault = agent.fault(profile); show("#rows"); $("#verdict").className = "verdict";
+  // The battery refuses such rules, so a test against them would fail good firmware.
+  if (fault) throw new Error(`Not tested, because the battery would refuse these rules. ${WHY[fault]}`);
+  $("#verdict").textContent = "Testing…";
+  const r = await conform(profile, kind === "anyone" ? obeysAnyone : () => agent.machine({ careless: kind === "careless" }), (x) => {
     const g = (groups[x.group] ??= (() => { const l = h("ul", { class: "checks" }); $("#rows").append(h("div", {}, h("h3", {}, x.group), l)); return l; })());
     g.append(h("li", { class: x.ok ? "yes" : "no" }, `${x.what}. `, h("span", { class: x.ok ? "soft" : "bad" }, x.saw)));
   });
   stale = false; last = { ...r, title: read().title, firmware: $("#fw").selectedOptions[0].textContent, at: new Date() }; $("#report").hidden = false; $("#verdict").textContent = r.passed ? `Passed all ${r.checks} checks` : `Failed ${r.failed} of ${r.checks} checks`; $("#verdict").className = `verdict ${r.passed ? "ok" : "bad"}`;
 });
-fill("Cold store");
+fill("E-rickshaw");
