@@ -4,6 +4,27 @@ The short version is the [README](../README.md). This file has every feature, te
 
 *Mohar (मोहर) is the Hindi word for an official seal.*
 
+**Keep fishy people off your electric vehicle.** The page `/ev` has five moments when somebody can cheat a driver or a buyer. You play the dishonest person, and real code answers.
+
+| Moment | Who is fishy | What Mohar does |
+| --- | --- | --- |
+| Charging | A sticker or a fake charger | The charger signs its name, its price and the phone's fresh number. The driver compares a number on its screen |
+| Driving | A stranger with an app | The battery refuses every order without a seal |
+| Paying | A lender or a cash collector | Rules refuse to cut paid time. Receipts are signed, so a changed amount shows as forged |
+| Parking | A thief | The battery notices that it was pulled out. A swap point that asks it reads "Reported stolen" |
+| Buying used | A seller | The battery signs its own record: copied, stolen, or still on a loan |
+
+### How the charger check works
+
+1. The phone scans the code and makes up a random number.
+2. The charger signs an offer: its name, its price, who gets the money, that number, and an end time two minutes away.
+3. The phone checks two signatures. The registry's says that this key belongs to this charger and this payee. The charger's says that the offer is its own.
+4. The charger shows four digits, worked out from its number and the phone's. The driver compares them. This finds a genuine code that was carried over from another charger, which no signature can find.
+
+It does not help if the driver scans a sticker with another app, or says yes without looking. The charger is simulated on our server (`server/src/charger.ts`), and the check runs in the browser (`web/checks.js`). No money moves. Fake codes on chargers were [reported across Europe](https://ftnnews.com/travel-news/technology/qr-code-scam-at-ev-charging-stations-spreads-across-europe/). We found no confirmed case in India.
+
+## The same idea at home
+
 **Connected is not trusted.**
 
 Your phone joins any Wi-Fi. Your AI assistant reads any letter. Your door, car and pump take orders from far away. Being connected says nothing about being honest. Mohar answers three questions:
@@ -28,7 +49,9 @@ The same code guards a water pump, an electricity meter, an oxygen machine, and 
 
 Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".
 
-![Front page: a house in the morning, with a wire running from far away to every thing in it](images/front.png)
+![Front page: a public charger with a false payment sticker, and an e-rickshaw beside it](images/front.png)
+
+![Five moments at /ev](images/ev.png)
 
 ![Guided story: an order needs two seals before the battery accepts it](images/story.png)
 
@@ -45,7 +68,7 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:8787. The front page is one day in one house. Scroll from the morning to the night: names leave a phone at a tea stall, a letter hides a line, a door waits for your yes, and nine machines answer “switch everything off”. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the three pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
+Open http://localhost:8787. The front page is one day in one street. Scroll from the morning to the night: a charger wears a false code, names leave a phone at a tea stall, a letter hides a line, a door waits for your yes, and nine machines answer “switch everything off”. The picture is drawn in 3D and the people are invented, but every answer comes from the code behind the pages above. The battery has its own page, `/note`: one long security-printed note. Scroll through it and press the buttons: send a stranger's order, hold to press the lender's seal, carry a paid order with no network. The picture is an illustration, and every answer beside it comes from the real battery code. The older step-by-step story, with **Play the whole story**, is at `/story`. No account or key is needed. Features that need an outside service fall back, and `/note` lists what is live and what is simulated.
 
 To use the outside services, copy `.env.example` to `.env` and fill in what you have.
 
@@ -282,7 +305,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Genuine commands | 1,200 sent, 1,200 accepted |
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests, 24 December 2026 | 129 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 128 pass and one is skipped |
+| Server tests, 24 December 2026 | 134 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 133 pass and one is skipped |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 

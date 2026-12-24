@@ -31,6 +31,23 @@ export async function checkPassport(x, nonce) {
   };
 }
 
+/** The number a charger must show on its screen for this phone's random number. */
+export async function chargerNumber(id, nonce) { const d = new DataView(await sub.digest("SHA-256", enc.encode(`MOHAR-SCREEN:${id}:${nonce}`))); return String(d.getUint32(0) % 10000).padStart(4, "0"); }
+/** x = the answer of /api/charger, nonce = the random number this checker made up itself, now = seconds.
+ *  Passing means: a registered charger answered just now, and this is its price and its payee. It does not say that the driver
+ *  stands in front of it. Only the number on the screen shows that, so the page has to ask the driver. */
+export async function checkCharger(x, nonce, now = Math.floor(Date.now() / 1000)) {
+  if (!x.answer) return { genuine: false, offer: null, checks: [row("Something behind the code can prove who it is", false, "It is only a printed payment code. Nothing answered.")] };
+  const a = x.answer; let o; try { o = JSON.parse(a.offer); } catch { o = {}; }
+  const checks = [
+    row("The registry knows this charger and who gets the money", await signed(hex(a.registryKey), enc.encode(`MOHAR-CHARGER:${JSON.stringify([x.room, o.id, o.name, o.payee, a.chargerKey])}`), hex(a.certificate))),
+    row("The charger itself signed this price", o.kind === "charge-offer" && o.room === x.room && await signed(hex(a.chargerKey), enc.encode(`MOHAR-OFFER:${a.offer}`), hex(a.signature))),
+    row("It answered this phone, just now", o.nonce === nonce && Number.isInteger(o.until) && o.until >= now && o.until <= now + 600, "It signed a random number this page made up a moment ago."),
+  ];
+  const genuine = checks.every((c) => c.ok);
+  return { genuine, checks, offer: genuine ? { id: o.id, name: o.name, payee: o.payee, price: o.price, number: await chargerNumber(o.id, nonce) } : null };
+}
+
 const ROLE = ["payments", "lender", "service", "root", "guardian"], ACTION = ["", "ADD_CREDIT", "SCHEDULE_PAUSE", "CANCEL_PAUSE", "RELEASE", "CLEAR_TAMPER", "LIMP", "ROTATE_KEY", "UPDATE", "PROTECT", "NO_CHARGE"];
 const LIMITS = ["SCHEDULE_PAUSE", "LIMP", "NO_CHARGE"], KEYED = ["ROTATE_KEY", "UPDATE"];
 /** e = an evidence file. registry = the registry public key, obtained some other way.

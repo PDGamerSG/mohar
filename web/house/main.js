@@ -3,6 +3,7 @@ import gsap from "gsap";
 import Lenis from "lenis";
 import { h } from "../note/h.js";
 import { readCapture, visible } from "../capture.js";
+import { checkCharger } from "../checks.js";
 import { answerOf, charters } from "../charter.js";
 import { readLetter } from "../letter.js";
 import { makeWorld } from "./world.js";
@@ -14,21 +15,21 @@ await document.fonts.load('700 50px Anek', "Dinner").catch(() => {});
 let world; try { world = makeWorld($("#world"), { still }); } catch { document.body.classList.add("flat"); world = new Proxy({}, { get: (_, k) => (k === "spot" ? () => [0, 0] : async () => {}) }); }
 
 // ---- the walk through the day ----
-const views = [...document.querySelectorAll("[data-view]")], texts = views.map((v) => v.querySelector(".text")), rest = $("#rest"), lenis = still ? null : new Lenis({ lerp: 0.11 }); let here = 0;
+const views = [...document.querySelectorAll("[data-view]")], texts = views.map((v) => v.querySelector(".text")), rest = $("#rest"), DOOR = views.findIndex((v) => v.dataset.view === "door"), lenis = still ? null : new Lenis({ lerp: 0.11 }); let here = 0;
 function place() {
   const y = scrollY, vh = innerHeight, tops = views.map((v) => v.offsetTop); let i = 0; while (i + 1 < tops.length && y >= tops[i + 1]) i++;
   // Each chapter holds still first. The camera walks on while the next words come up.
   const span = (tops[i + 1] ?? tops[i] + 1e6) - tops[i], t = Math.min(1, Math.max(0, (y - tops[i] - (span - vh * 1.1)) / vh)), p = i + (still ? Math.round(t) : t);
   // The words of one hour leave before the light changes, so dark words never stand on a dark sky.
   for (const [k, e] of texts.entries()) e.style.opacity = k === i ? 1 - Math.min(1, t / 0.38) : k === i + 1 ? Math.min(1, Math.max(0, (t - 0.5) / 0.35)) : 0;
-  world.go(p); here = Math.round(p); document.body.classList.toggle("after-dark", p > 2.55); document.body.classList.toggle("past", y > rest.offsetTop - 60);
+  world.go(p); here = Math.round(p); document.body.classList.toggle("after-dark", p > DOOR - 0.45); document.body.classList.toggle("past", y > rest.offsetTop - 60);
 }
 addEventListener("scroll", place, { passive: true }); addEventListener("resize", () => { place(); world.wake(); }); addEventListener("pointermove", (e) => world.pointer(e.clientX / innerWidth, e.clientY / innerHeight), { passive: true });
 for (const b of document.querySelectorAll("[data-go]")) b.onclick = () => { const v = views[Number(b.dataset.go)]; lenis ? lenis.scrollTo(v, { duration: 2.4 }) : v.scrollIntoView(); };
 
 const spots = new Map(); // the answers that hang beside the machines
 function hang() {
-  const w = innerWidth, off = here === 4 && scrollY < rest.offsetTop - innerHeight * 0.4, low = w > 820 ? $("[data-view=all] .text").getBoundingClientRect().right + 6 : 6, put = [];
+  const w = innerWidth, off = here === DOOR + 1 && scrollY < rest.offsetTop - innerHeight * 0.4, low = w > 820 ? $("[data-view=all] .text").getBoundingClientRect().right + 6 : 6, put = [];
   for (const [id, e] of spots) { const [x, y] = world.spot(id), W = e.offsetWidth, H = e.offsetHeight; put.push({ e, W, H, x: Math.max(low, Math.min(w - W - 8, e.dataset.side === "left" ? x - W - 14 : x + 14)), y: y - H / 2 }); }
   put.sort((a, b) => a.y - b.y); for (let i = 1; i < put.length; i++) for (let j = 0; j < i; j++) { const a = put[j], b = put[i]; if (b.x < a.x + a.W + 6 && a.x < b.x + b.W + 6 && b.y < a.y + a.H + 5 && a.y < b.y + b.H) { b.y = a.y + a.H + 5; j = -1; } }
   for (const { e, x, y } of put) { e.classList.toggle("up", off && e.dataset.told === "1"); e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; }
@@ -36,6 +37,22 @@ function hang() {
 let last = 0; gsap.ticker.add((t) => { lenis?.raf(t * 1000); const dt = Math.min(0.1, t - last); last = t; if (scrollY < rest.offsetTop && !document.hidden) { world.frame(t, dt); document.body.classList.add("drawn"); if (spots.size && !document.body.classList.contains("flat")) hang(); } }); gsap.ticker.lagSmoothing(0); place();
 
 const fail = (sel) => (e) => { console.error(e); $(sel).textContent = "This answer could not be worked out. Load the page again."; }, count = (n, one) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+// ---- morning: the charger. A private demo street on our server plays the charger, and the check runs here ----
+let street = null, step = 0; // 0: the sticker is on, 1: it is off, 2: both were scanned
+$("#scan").onclick = async () => {
+  const b = $("#scan"), say = $("#a-charge");
+  if (step === 2) { step = 0; world.peel(false); world.screen("Ready"); say.textContent = ""; b.textContent = "Scan the code"; return; }
+  b.disabled = true;
+  try {
+    if (!street) { const r = await fetch("/api/rooms", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }), j = await r.json(); if (!r.ok) throw new Error(j.error); street = j.room; }
+    const nonce = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, "0")).join(""), res = await fetch(`/api/charger/${street}?nonce=${nonce}&trick=${step ? "none" : "sticker"}`), x = await res.json(); if (!res.ok) throw new Error(x.error);
+    const r = await checkCharger(x, nonce);
+    if (!step) { if (r.genuine) throw new Error("The sticker passed."); say.textContent = `Do not pay. This code only asks for money for “${x.sticker.asksFor}”. Nothing behind it can prove who it is.`; world.peel(true); b.textContent = "Scan the code under it"; }
+    else { if (!r.genuine || r.offer.number !== x.screen) throw new Error("The charger did not pass."); world.screen(x.screen); say.textContent = `Your phone says ${r.offer.number}, and so does the charger's screen. It signed its price: ₹${r.offer.price / 100} a unit, to ${r.offer.payee}.`; b.textContent = "Start again"; }
+    step++;
+  } catch (e) { street = null; fail("#a-charge")(e); } finally { b.disabled = false; }
+};
 
 // ---- noon: the Wi-Fi ----
 const wifi = (async () => {
@@ -75,4 +92,4 @@ press("#tonight", "#a-all", async () => {
   await Promise.all(got.map(async ({ t, r }, i) => { await pause(i * 160); await world.send(t.id, 1.6); spots.get(t.id).dataset.told = "1"; world.mark(t.id, r ? 1 : -1); if (!r) world.room(t.id, false); }));
   const no = got.filter((x) => x.r), breath = no.find((x) => x.t.id === "oxygen-machine"); $("#a-all").textContent = `${got.length - no.length} machines did it. ${no.length} refused${breath ? ", and the oxygen machine is one of them" : ""}. You did not have to think of that, because the rule sits in the machine.`; $("#tonight").textContent = "Say it again";
 });
-Promise.all([wifi, ready]).then(() => ($("#live").textContent = "The answers above were worked out in your browser by the code behind each page. The house, the people and the names are invented."), () => {});
+Promise.all([wifi, ready]).then(() => ($("#live").textContent = "The answers above come from the code behind each page, and were checked in your browser. The street, the charger, the people and the names are invented."), () => {});

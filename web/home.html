@@ -1,16 +1,24 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mohar: connected is not trusted</title><meta name="description" content="See what your phone tells a café's Wi-Fi, what a letter tells your AI behind your back, and who may give orders to your door. Then decide yourself."><meta name="theme-color" content="#dbe7ef"><link rel="icon" href="data:,"><link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/home.css"></head><body class="front">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mohar: keep fishy people away from your EV</title><meta name="description" content="Fake chargers, strangers with an app, unfair lenders, thieves and lying sellers. Mohar checks them before your electric vehicle, or your money, trusts them."><meta name="theme-color" content="#dbe7ef"><link rel="icon" href="data:,"><link rel="preload" href="/fonts/anek-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/home.css"></head><body class="front">
 <canvas id="world" aria-hidden="true"></canvas>
-<header class="bar"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/wifi">Wi-Fi</a><a href="/letter">Letters</a><a href="/things">Things</a><a href="/note">The battery</a></nav></header>
+<header class="bar"><a class="home" href="/">Mohar</a><nav aria-label="Pages"><a href="/ev">Your EV</a><a href="/three">Demo</a><a href="/note">Battery</a><a href="/#home">At home</a></nav></header>
 <main>
 <section class="ch" data-view="hero"><div class="text">
-  <h1>Connected is not trusted</h1>
-  <p>Your phone joins any Wi-Fi. Your assistant reads any letter. Your door takes orders from far away. Mohar shows you what gets out, and keeps the last yes in your hand for anything risky.</p>
-  <p class="acts"><a class="btn main" href="/three">See it work in three minutes</a><button class="btn" data-go="1">Spend a day in this house</button></p>
+  <h1>Keep fishy people off your EV</h1>
+  <p>Fake chargers, strangers with an app, unfair lenders, thieves, lying sellers. Mohar checks them before your vehicle, or your money, trusts them.</p>
+  <p class="acts"><a class="btn main" href="/ev">Try five of them</a><button class="btn" data-go="1">Start at the charger</button></p>
 </div></section>
 
-<section class="ch" data-view="wifi"><div class="text">
+<section class="ch" data-view="charge"><div class="text">
+  <h2>Is this the charger's own code?</h2>
+  <p>You stop to charge, and a bright code says “Pay here”. Anybody can print one of those and stick it over the real one.</p>
+  <p class="acts"><button class="btn main" id="scan">Scan the code</button></p>
+  <p class="answer" id="a-charge" aria-live="polite"></p>
+  <p><a class="more-link" href="/ev">See the stranger, the lender, the thief and the seller</a></p>
+</div></section>
+
+<section class="ch" data-view="wifi" id="home"><div class="text">
   <h2>What does the <span class="one">Wi-Fi</span> learn about you?</h2>
-  <p>You drink tea and use the free Wi-Fi. Your pages are encrypted. Their names are not, and the stranger at the next table collects them.</p>
+  <p>The same doubt helps you everywhere, not only on the road. You drink tea and use the free Wi-Fi. Your pages are encrypted. Their names are not, and the stranger at the next table collects them.</p>
   <fieldset class="switches"><legend class="unseen">What if you turn on</legend><label><input type="checkbox" role="switch" id="dns"><i></i>Encrypted DNS</label><label><input type="checkbox" role="switch" id="vpn"><i></i>A VPN</label></fieldset>
   <p class="answer" id="a-wifi" aria-live="polite">Reading a recording of four minutes.</p><ul class="names" id="names" aria-label="Names the stranger can read"></ul>
   <p><a class="more-link" href="/wifi">Open a recording of your own phone</a></p>
@@ -42,9 +50,9 @@
 
 <div class="rest" id="rest">
 <p class="fine" id="live">The people and names above are invented.</p>
-<section class="proof"><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000" loading="lazy"><div><h2>We went deepest on one battery</h2><p>In July 2026 people switched off e-rickshaws in the middle of a ride, with a free phone app. The batteries were connected, and they trusted anybody in range. We built a battery that checks every order itself. It never stops a moving vehicle, and not even its lender can switch it off alone. When the driver pays by UPI, it comes back, even with no network.</p><p class="acts"><a class="btn main" href="/three">Attack it, pay it, check it</a><a class="btn" href="/note">The whole battery</a></p></div></section>
-<section class="limits"><h2>What we do not stop</h2><div><p>Nobody can stop all hacking, and we do not claim to.</p><ul><li><b>Investment scams.</b> By far the largest losses from online fraud in India. No tool here would have caught them.</li><li><b>Fake apps and shared screens.</b> Your phone and your bank have to protect you there.</li><li><b>An order in plain words that your assistant believes.</b> We do not find it. We limit what the assistant can do next.</li><li><b>A person who says yes to a lie.</b></li></ul></div></section>
-<section class="more"><h2>If you build or run things</h2><ul><li><a href="/studio">Machine studio</a><span>Declare when your machine may be stopped, and test its firmware</span></li><li><a href="/rules">Rule simulator</a><span>See whom a stop rule would hit</span></li><li><a href="/ais156">Battery makers</a><span>What we can show for India's wireless battery test</span></li><li><a href="/developers">API</a><span>Ask for a stop, and get every reason back</span></li><li><a href="/verify">Check a record</a><span>Test an evidence file yourself</span></li><li><a href="/note#rest">A lender's demo fleet</a><span>Console, guardian, complaints, loans, a simple phone</span></li></ul></section>
+<section class="proof"><img src="/models/battery.webp" alt="A yellow e-rickshaw battery with its cables" width="1000" height="1000" loading="lazy"><div><h2>We went deepest on the battery</h2><p>In July 2026 people switched off e-rickshaws in the middle of a ride, with a free phone app. The batteries were connected, and they trusted anybody in range. We built a battery that checks every order itself. It never stops a moving vehicle, and not even its lender can switch it off alone. When the driver pays by UPI, it comes back, even with no network.</p><p class="acts"><a class="btn main" href="/three">Attack it, pay it, check it</a><a class="btn" href="/note">The whole battery</a></p></div></section>
+<section class="limits"><h2>What we do not stop</h2><div><p>Nobody can stop all hacking, and we do not claim to.</p><ul><li><b>A fake dealer website.</b> If you pay a booking there, nothing here sees it.</li><li><b>A sticker you scan with another app.</b> Mohar can only check what it is asked.</li><li><b>Fake apps and shared screens.</b> Your phone and your bank have to protect you there.</li><li><b>An order in plain words that your assistant believes.</b> We do not find it. We limit what the assistant can do next.</li><li><b>A person who says yes to a lie.</b></li></ul></div></section>
+<section class="more"><h2>If you build or run EVs</h2><ul><li><a href="/studio">Machine studio</a><span>Declare when your machine may be stopped, and test its firmware</span></li><li><a href="/rules">Rule simulator</a><span>See whom a stop rule would hit</span></li><li><a href="/ais156">Battery makers</a><span>What we can show for India's wireless battery test</span></li><li><a href="/developers">API</a><span>Ask for a stop, and get every reason back</span></li><li><a href="/verify">Check a record</a><span>Test an evidence file yourself</span></li><li><a href="/note#rest">A lender's demo fleet</a><span>Console, guardian, complaints, loans, a simple phone</span></li></ul></section>
 <footer class="end"><p>Mohar is the Hindi word for an official seal. The last yes stays with the person who is there.</p><span class="word" lang="hi" aria-hidden="true">मोहर</span></footer>
 </div>
 <script type="module" src="/house.js"></script></body></html>

@@ -11,3 +11,4 @@ g.batt rect { fill: #59617f; stroke: #fff; stroke-width: 3; } g.batt path { fill
 .lane { stroke: #8b93b5; stroke-width: 4; stroke-dasharray: 60 50; }
 .pic { display: block; overflow: visible; width: 100%; height: auto; background: var(--sky); } .pic .ground { fill: var(--road); }
 @media (prefers-reduced-motion: reduce) { .wheel > g, .lane, .bob, .mach .water { animation: none; } }
+.mach .red { fill: #c22a5a; } .mach .grn { fill: var(--green); } .mach .yel { fill: var(--marigold); } .mach .glass { fill: #a9cbe6; } .mach .pole { stroke: #59617f; stroke-width: 12; fill: none; stroke-linecap: round; stroke-linejoin: round; } .mach .cable { stroke: #1c2030; stroke-width: 5; fill: none; } .mach .fire { fill: #2f8fd6; } .mach .tyre { fill: #1c2030; stroke: #8b93b5; stroke-width: 5; }

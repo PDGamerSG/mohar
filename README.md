@@ -1,28 +1,38 @@
 # Mohar
 
-**A battery bought on credit that obeys only sealed orders, never stops a moving vehicle, and comes back when the driver pays by UPI, even with no network.**
+**Keeps fishy people off your electric vehicle: fake chargers, strangers with an app, unfair lenders, thieves and lying sellers.**
 
 *Mohar (मोहर) is the Hindi word for an official seal. Built for Baloon National Hackathon 2.0, theme "Smartify the Physical World".*
 
-**Live:** https://mohar.pallabdas.me &nbsp;·&nbsp; **Start here:** [three minutes, three steps](https://mohar.pallabdas.me/three) &nbsp;·&nbsp; [Documentation (PDF)](docs/Mohar-Documentation.pdf) &nbsp;·&nbsp; [Every detail](docs/DETAILS.md)
+**Live:** https://mohar.pallabdas.me &nbsp;·&nbsp; **Start here:** [five moments, five cheats](https://mohar.pallabdas.me/ev) &nbsp;·&nbsp; [the battery in three minutes](https://mohar.pallabdas.me/three) &nbsp;·&nbsp; [Documentation (PDF)](docs/Mohar-Documentation.pdf) &nbsp;·&nbsp; [Every detail](docs/DETAILS.md)
 
-![Two e-rickshaws get the same switch-off command: the ordinary battery obeys, the one with Mohar refuses](docs/images/three.png)
+![A public charger with a false payment sticker on it, and an e-rickshaw beside it](docs/images/front.png)
 
 ## The problem
 
 In July 2026 strangers switched off e-rickshaws in Ujjain, Bhopal and Delhi in the middle of a ride. A free phone app reached the batteries over Bluetooth, and the batteries obeyed anybody in range ([Business Today](https://www.businesstoday.in/india/story/why-e-rickshaws-are-suddenly-stopping-on-the-road-the-chinese-bat-bms-app-behind-it-540746-2026-07-03)).
 
-Many of these batteries are bought on credit, and lenders want a switch of their own for late rent. If that switch is as open as the Bluetooth one, every driver carries the same risk.
+The stranger is one of many. A sticker on a charger can send your money elsewhere. A lender can cut a driver unfairly. A battery can be stolen, copied, or sold with a loan still on it. Each time, somebody has to be trusted without proof.
 
-## Three minutes for a judge
+## Five moments
 
-Open **https://mohar.pallabdas.me/three**. No login. Each answer comes from the real battery code, in a private demo fleet that starts for you.
+Open **https://mohar.pallabdas.me/ev** and play the dishonest person.
+
+| Moment | Who is fishy | What Mohar does |
+| --- | --- | --- |
+| Charging | A sticker or a fake charger | The charger signs its name, its price and the phone's fresh number. The driver compares a number on its screen |
+| Driving | A stranger with an app | The battery refuses every order without a seal |
+| Paying | A lender or a cash collector | Rules refuse to cut paid time. Receipts are signed, so a changed amount shows as forged |
+| Parking | A thief | The battery notices that it was pulled out. A swap point that asks it reads "Reported stolen" |
+| Buying used | A seller | The battery signs its own record: copied, stolen, or still on a loan |
+
+## The battery in three minutes
+
+This is the part we built deepest. Open **https://mohar.pallabdas.me/three**. No login. Each answer comes from the real battery code, in a private demo fleet that starts for you.
 
 1. **Attack it.** The same command goes to an ordinary battery and to ours. The first loses power while moving. The second refuses.
 2. **Pay it.** A driver is late, so the lender asks for a stop. It needs a second seal from a guardian, at least 48 hours' notice, and a parked vehicle. Then the driver pays ₹350 by UPI (simulated here) with no network at the battery. His phone carries the sealed order, and the power is back.
 3. **Check it.** Your browser checks the record of what just happened. Hide one entry, and it is caught.
-
-Then scan the code on that page and attack the battery from your own phone.
 
 ## How it works
 
@@ -38,9 +48,7 @@ flowchart LR
     B --> S["A lender's stop works only when<br/>parked, noticed and unpaid"]
 ```
 
-Nothing between the vault and the battery is trusted. The battery enforces the rules even against the lender's own key. With every lender key stolen, 24 machines were attacked and none stopped. The thief could plan at most three stops, only for drivers who really are late, with 48 hours' notice, and one button takes them back.
-
-One other thing switches a battery off: being pulled out of its vehicle. That works 30 minutes after the alarm, and also only while parked.
+The battery enforces the rules even against the lender's own key. With every lender key stolen, 24 machines were attacked and none stopped. The thief could plan at most three stops, only for drivers who really are late, with 48 hours' notice. A battery pulled out of its vehicle switches off 30 minutes after the alarm.
 
 | Challenge area | What Mohar does |
 | --- | --- |
@@ -54,7 +62,7 @@ One other thing switches a battery off: being pulled out of its vehicle. That wo
 | Real code | Simulated |
 | --- | --- |
 | Battery program, seals, offline codes, log | Vehicles, sensors, temperatures |
-| Rules engine, guardian checks, record check | Bluetooth radio (an HTTP address anyone can reach) |
+| Rules engine, guardian checks, record check, charger signatures | Bluetooth radio, charging points and swap points |
 | Order, proof and one-time capture of a payment | The UPI bank, unless Razorpay test keys are set. No money moves |
 | The battery's tests on an emulated ESP32 in [GitHub Actions](.github/workflows/esp32.yml) | A physical board: the sketch compiles, and has not run on one |
 
@@ -67,7 +75,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 129 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 134 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 
@@ -95,7 +103,7 @@ Battery makers and lenders, per battery per month. Our working price is ₹49 to
 
 ## The same idea, wider
 
-Connected is not trusted. The rule inside the battery also fits other things that listen to somebody far away.
+Connected is not trusted. The same doubt helps at home, with other things that listen to somebody far away.
 
 - [`/things`](https://mohar.pallabdas.me/things): 14 things, from a front door to an oxygen machine. An AI assistant may ask, and a person who is there says yes.
 - [`/letter`](https://mohar.pallabdas.me/letter): what a letter tells your AI and hides from you.
@@ -105,6 +113,8 @@ Connected is not trusted. The rule inside the battery also fits other things tha
 ## Limits
 
 - It does not stop all hacking. Somebody with tools can rewire a battery.
+- The charger check runs on our server, not in a real charger. It cannot help if you scan a sticker with another app. We found fake charger codes reported in Europe, and none confirmed in India.
+- Our demo vehicle is an e-rickshaw. We have not tried a scooter or a car.
 - All of the lender's keys come from one master secret in this prototype.
 - Whether a lender may limit a vehicle somebody lives on is not settled law.
 - The complete list is in [DETAILS.md](docs/DETAILS.md#limits-you-should-know), with [the rules we looked at](docs/DETAILS.md#rules-we-looked-at).
