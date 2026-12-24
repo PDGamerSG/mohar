@@ -4,12 +4,11 @@ import gsap from "gsap";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { WHEELS } from "../note/models.js";
-import { BOX, charger, CHARGER, ENDS, Kit, paint, PAINT, PHONE, READER, street, town } from "./build.js";
+import { BOX, charger, CHARGER, ENDS, Kit, paint, PAINT, street, town } from "./build.js";
 
 /** The hours of the day. high: top of the sky, air: horizon and mist, sun: [colour, strength, x, y, z], fill: light from the sky, lamps: how far the lamps are on. */
 const HOURS = {
   morning: { high: 0x8fb9de, air: 0xdbe7ef, ground: 0xc9d6dc, sun: [0xfff0d6, 3.9, 14, 17, 17], fill: 1.9, lamps: 0, near: 26, far: 88 },
-  noon: { high: 0x86b7da, air: 0xe6ebe4, ground: 0xd3d8cf, sun: [0xfff6e4, 3.6, 9, 20, 22], fill: 2, lamps: 0, near: 18, far: 74 },
   dusk: { high: 0x5b5a9e, air: 0xf0a883, ground: 0xb98e8c, sun: [0xffa062, 2.7, 22, 7.5, 13], fill: 0.95, lamps: 0.55, near: 20, far: 76 },
   night: { high: 0x10143a, air: 0x2b3068, ground: 0x4a5190, sun: [0x93a6ff, 0.95, -10, 18, 16], fill: 0.5, lamps: 1, near: 20, far: 84 },
 };
@@ -17,7 +16,6 @@ const HOURS = {
 const VIEWS = {
   hero: { at: [13.5, 5.6, 25.5], to: [1.6, 2.3, 3], fov: 30, hour: "morning", side: 0.17, tall: { at: [17, 8, 34], to: [2.4, 2.2, 3] } },
   charge: { at: [3.1, 2.0, 14.6], to: [4.3, 1.3, 6.2], fov: 32, hour: "morning", side: 0.19, tall: { at: [3.6, 2.4, 19], to: [4.3, 1.1, 6.2] } },
-  wifi: { at: [-8.0, 2.1, 22.6], to: [-8.8, 1.72, 13], fov: 30, hour: "noon", side: 0.185, tall: { at: [-8.3, 2.4, 27.5], to: [-8.8, 1.7, 13] } },
   letter: { at: [3.5, 2.35, 10.2], to: [1.75, 2.62, 4.6], fov: 32, hour: "dusk", side: 0.18, tall: { at: [3.2, 2.6, 12.4], to: [1.75, 2.6, 4.6] } },
   door: { at: [1.05, 1.95, 6.5], to: [0.25, 1.72, 1], fov: 38, hour: "night", side: 0.17, tall: { at: [0.7, 2, 7.4], to: [0.25, 1.75, 1] } },
   all: { at: [16.5, 11, 29], to: [-3.4, 2.7, 0], fov: 32, hour: "night", side: 0.18, tall: { at: [9, 13, 46], to: [-3.8, 2.4, 0] } },
@@ -62,17 +60,6 @@ export function makeWorld(canvas, { still }) {
     const front = id === "solar-home" ? 0.1 : 1.1, near = e.clone().add(new T.Vector3(Math.sign(away.x) * 1.1, 1.5 + (i % 3) * 0.35, front)), mid = e.clone().lerp(away, 0.42); mid.y = mix(e.y, high, 0.62) + 1; mid.z += 1.5;
     const g = new T.TubeGeometry(new T.CatmullRomCurve3([away, mid, near, e], false, "centripetal"), 420, 0.034, 8), w = new Float32Array(g.attributes.position.count * 2); for (let j = 0; j < w.length; j += 2) { w[j] = i; w[j + 1] = i * 0.37; } g.setAttribute("aWire", new T.BufferAttribute(w, 2)); const m = new T.Mesh(g, wireMat); m.frustumCulled = false; scene.add(m);
   });
-
-  // slips with the names that leave the phone
-  const slips = new T.Group(); scene.add(slips); const phone = new T.Mesh(new T.BoxGeometry(0.17, 0.018, 0.32), new T.MeshStandardMaterial({ color: 0x23263d, emissive: 0xffe2a8, emissiveIntensity: 0.4 })); phone.position.set(PHONE[0] - 0.12, PHONE[1], PHONE[2] - 0.02); phone.rotation.y = 0.5; scene.add(phone);
-  const slipBack = page(640, 128, (x, w, h) => { x.fillStyle = "#4f2ca3"; x.fillRect(0, 0, w, h); x.strokeStyle = "#8f74d6"; x.lineWidth = 5; for (let i = -2; i < 14; i++) { x.beginPath(); x.arc(i * 54, h / 2, 46, 0, 7); x.stroke(); } });
-  function names(list) {
-    slips.clear(); list.forEach((name, i) => {
-      const w = 640, front = page(w, 128, (x, cw, ch) => { x.fillStyle = "#f6b319"; x.fillRect(0, 0, cw, ch); x.fillStyle = "#1c2030"; let s = 54; do x.font = `700 ${s--}px Anek, sans-serif`; while (x.measureText(name).width > cw - 56); x.textBaseline = "middle"; x.fillText(name, 28, ch / 2 + 4); });
-      const g = new T.Group(), geo = new T.PlaneGeometry(1.75, 0.35), a = new T.Mesh(geo, new T.MeshBasicMaterial({ map: front, fog: false, toneMapped: false })), b = new T.Mesh(geo, new T.MeshBasicMaterial({ map: slipBack, fog: false, toneMapped: false })); b.rotation.y = Math.PI; g.add(a, b);
-      const t = i % 2 ? 0.25 : 0.75, from = v3(PHONE), to = v3(READER); g.userData = { x: mix(from.x, to.x, 0.5) + (i % 2 ? 0.94 : -0.94) + Math.sin(i * 2.1) * 0.05, y: 1.72 + Math.floor(i / 2) * 0.42 + (i % 2) * 0.1, z: mix(from.z, to.z, t) + 0.75, tilt: (i % 2 ? 1 : -1) * 0.035, i }; g.position.set(g.userData.x, g.userData.y, g.userData.z); g.rotation.z = g.userData.tilt; slips.add(g);
-    }); dirty = true;
-  }
 
   // the letter, with ink that only the lamp shows
   const lamp = { value: new T.Vector2(0.3, 0.45) }, reveal = { value: 0 }, blank = page(4, 4, (x) => { x.fillStyle = "#000"; x.fillRect(0, 0, 4, 4); }), letterMat = new T.ShaderMaterial({ side: T.DoubleSide, uniforms: { seen: { value: blank }, unseen: { value: blank }, lamp, reveal, light: { value: 1 } }, vertexShader: "varying vec2 u; void main(){ u = uv; vec3 p = position; p.z += 0.05 * sin(uv.x * 3.1416) + 0.03 * uv.y * uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }",
@@ -121,13 +108,13 @@ export function makeWorld(canvas, { still }) {
   const ray = new T.Raycaster(), tip = new T.Vector2(); let aim = null, seen = 0;
   const size = () => { const w = canvas.clientWidth, h = canvas.clientHeight, s = `${w}x${h}`; if (s === lastSize) return; lastSize = s; gl.setPixelRatio(Math.min(devicePixelRatio, w > 820 ? 1.75 : 2)); gl.setSize(w, h, false); cam.aspect = w / h; dirty = true; };
   const world = {
-    live, names, write, screen, wake: () => { dirty = true; },
+    live, write, screen, wake: () => { dirty = true; },
     /** p counts chapters: 0 is the first view, 1 the second. */
     go(p) { const q = Math.max(0, Math.min(ORDER.length - 1, p)); if (q !== live.p) { live.p = q; dirty = true; } },
     pointer(x, y) { tip.set(x * 2 - 1, 1 - y * 2); aim = tip; },
     frame(t, dt) {
       size(); if (still && !dirty) return; dirty = false; seen += dt;
-      if (!still) { wires.time.value = t; live.px += ((aim?.x ?? 0) - live.px) * Math.min(1, dt * 3); live.py += ((aim?.y ?? 0) - live.py) * Math.min(1, dt * 3); for (const g of slips.children) { const u = g.userData; g.position.y = u.y + Math.sin(t * 0.9 + u.i * 1.7) * 0.025; }
+      if (!still) { wires.time.value = t; live.px += ((aim?.x ?? 0) - live.px) * Math.min(1, dt * 3); live.py += ((aim?.y ?? 0) - live.py) * Math.min(1, dt * 3);
         if (live.p < LETTER - 0.4) {
           // It drives through the street, and stands at the charger while that chapter is open.
           const x = rick.position.x, near = Math.abs(live.p - CHARGE) < 0.6, d = near ? (BAY - x) * Math.min(1, dt * 2.2) : 3.4 * dt; rick.position.x = !near && x > 46 ? -46 : x + d; for (const w of wheels) w.rotation.z -= d / 0.27; } }
@@ -135,8 +122,6 @@ export function makeWorld(canvas, { still }) {
       if (Math.abs(live.p - LETTER) < 0.6 && reveal.value < 1) { let hit = null; if (aim && matchMedia("(hover: hover)").matches) { ray.setFromCamera(aim, cam); hit = ray.intersectObject(letter)[0]; } if (hit) lamp.value.lerp(hit.uv, 0.25); else if (!still) lamp.value.lerp(tip2.set(0.5 + Math.sin(t * 0.5) * 0.36, 0.5 + Math.sin(t * 0.83) * 0.22), 0.05); }
       gl.render(scene, cam);
     },
-    /** Turns a slip over when its name can no longer be read. */
-    readable(flags) { slips.children.forEach((g, i) => gsap.to(g.rotation, { y: flags[i] ? 0 : Math.PI, duration: still ? 0 : 0.7, delay: still ? 0 : i * 0.05, ease: "power3.inOut", onUpdate: world.wake, onComplete: world.wake })); },
     reveal(on) { gsap.to(reveal, { value: on ? 1 : 0, duration: still ? 0 : 0.6, ease: "power2.out", onUpdate: world.wake, onComplete: world.wake }); },
     /** The false code comes off the charger and falls, or is stuck on again. */
     peel(off) { const d = still ? 0 : 0.9; if (off) gsap.timeline({ onUpdate: world.wake, onComplete: world.wake }).to(sticker.rotation, { x: -0.9, duration: d * 0.4, ease: "power2.in" }).to(sticker.position, { y: 0.2, z: CHARGER[2] + 0.62, duration: d * 0.6, ease: "power2.in" }).to(sticker.rotation, { x: -1.5, z: 0.5, duration: d * 0.6 }, "<"); else { sticker.rotation.set(0, 0, 0.09); sticker.position.set(CHARGER[0], 1.08, CHARGER[2] + 0.25); world.wake(); } },

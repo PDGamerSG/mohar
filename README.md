@@ -75,7 +75,7 @@ The guardian has its own key but runs on our server. In real use it must be some
 | Hostile commands against the battery program | 4,200 sent, 0 accepted |
 | Random rides with a stop due | 2,000 rides, 0 cuts while moving |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
-| Server tests on GitHub Actions, with real Postgres and Neo4j | 134 pass |
+| Server tests on GitHub Actions, with real Postgres and Neo4j | 124 pass |
 
 Measured on 23 and 24 December 2026. We wrote these tests ourselves. They are not a certificate.
 
@@ -107,7 +107,6 @@ Connected is not trusted. The same doubt helps at home, with other things that l
 
 - [`/things`](https://mohar.pallabdas.me/things): 14 things, from a front door to an oxygen machine. An AI assistant may ask, and a person who is there says yes.
 - [`/letter`](https://mohar.pallabdas.me/letter): what a letter tells your AI and hides from you.
-- [`/wifi`](https://mohar.pallabdas.me/wifi): what a café's Wi-Fi learns about you.
 - [`/studio`](https://mohar.pallabdas.me/studio): declare when your own machine may be stopped, and test its firmware.
 
 ## Limits
