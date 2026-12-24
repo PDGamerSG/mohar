@@ -952,7 +952,9 @@ export class Room {
     // The device makes its own key. The first one it shows is the one it is held to.
     if (proof && this.guardian.enrol(this.book, id, Buffer.from(proof.key, "hex"), PROFILES[KINDS[v.kind] as keyof typeof PROFILES] ?? PROFILES.care, p.loan.plan)) p.proof = proof;
     else if (proof && p.proof) { p.proof = null; this.#alert("copy", `${id} answered with another key than before. It may have been swapped for a copy.`, [id]); }
-    p.remoteView = v; p.remoteSeen = Date.now(); p.speed = v.on ? speed : 0;
+    // The board noticed by itself that it left its vehicle. A simulated battery warns the lender in tamper().
+    if (v.tamperedAt && v.tamperedAt !== p.remoteView?.tamperedAt) this.#alert("tamper", `${id} was removed from its vehicle in ${p.area}.`, [id]);
+    p.removed = !!v.tamperedAt; p.remoteView = v; p.remoteSeen = Date.now(); p.speed = v.on ? speed : 0;
     this.#collect(p, v, () => events.filter((e) => e.seq > p.logSeq));
     if (!p.online) this.setOnline(id, true);
     this.dirty = true;

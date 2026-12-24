@@ -254,7 +254,7 @@ Claude is not in this path. It can read the fleet and explain it, and it can fil
 | Folder | What is there |
 | --- | --- |
 | `firmware/src` | Battery agent and its WebAssembly surface |
-| `firmware/esp32` | Arduino sketch and Wokwi circuit |
+| `firmware/esp32` | Arduino sketch and Wokwi circuit. `firmware/test/board` is the stand-in board for its tests |
 | `server/src` | Rules, vault, fleet, payments, voice, graph, API |
 | `web` | Front page, the five EV moments, the demo, the page for business, working pages, and `checks.js`, the shared verifier |
 | `web/house` | Source of the front page's street. `npm run build:web` bundles it into `web/house.js`, which is kept in the repository |
@@ -274,7 +274,9 @@ Postgres holds rooms, payments and the log. Without a server, an embedded Postgr
 | Postgres, Neo4j, MQTT | UPI payment, unless Razorpay test keys are set. Live keys are refused |
 | Sarvam and Gnani speech, Claude, when keys are set | Running the new firmware image. It is hashed, staged and rolled back, not executed |
 
-The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch has a temperature sensor, two buttons, and lamps in place of the power switch. It listens to MQTT only: the nine-digit code, the phone and the removal alarm are in the C program and its tests, and not wired up in the sketch. It has not run on a real board. Firmware updates are not wired up on the ESP32.
+The ESP32 sketch compiles (949,377 bytes of flash, 72%). The battery's C test suite also passes on an emulated ESP32 (QEMU) on every change to the firmware: 4,200 hostile commands and none accepted, 1,200 of 1,200 genuine ones accepted, and 2,000 random rides with no power cut while moving. See `.github/workflows/esp32.yml`. The emulator does not copy the chip's speed, so the signature-check time is still unknown. The sketch takes sealed orders over MQTT and the nine-digit code from a keypad, without a network. A contact raises the alarm when the battery is out of its vehicle for a second. The load runs through the closed contact of a relay, and the coil is powered only to cut it, so a dead chip or a restart leaves the vehicle running.
+
+The sketch file itself runs in `npm run test:c`, on a stand-in for the board that plays pins, keys and time: 13 tests, among them two days without a network, five wrong codes, a bump in the road and a restart in the middle of a ride. That does not show timing on the chip, wiring or radio. The circuit was loaded in Wokwi once, with a small test program: contact and keypad answered. The sketch has not run on a real board. The driver's phone over Bluetooth is not in the sketch. Firmware updates are not wired up on the ESP32.
 
 ## Tests
 
@@ -295,6 +297,7 @@ Measured on 23 December 2026 on an Apple M1 Max that was busy with other work:
 | Random stop-and-go rides with a stop due | 2,000 rides, 0 cuts while moving, 0 cuts before two minutes parked |
 | `npm run attack -- 2000`, 15 kinds of attack | 30,000 sent, 0 got through |
 | Server tests, 24 December 2026 | 130 on GitHub Actions with real Postgres 17 and Neo4j 5. Without a Neo4j server, 129 pass and one is skipped |
+| The ESP32 sketch on a stand-in board | 13 of 13 pass |
 | Conformance test | Our agent passes with all four built-in profiles and a declared one. Three faulty firmwares are caught |
 | Sealing in the cloud, one process | about 660 commands a second while the computer was heavily loaded, and 2,600 in an earlier, quieter run |
 

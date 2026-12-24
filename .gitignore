@@ -17,3 +17,5 @@ __pycache__/
 firmware/test/minimal_host
 firmware/test/login_test
 firmware/test/charter_test
+firmware/test/sketch/
+firmware/test/sketch_test
